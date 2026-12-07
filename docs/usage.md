@@ -30,8 +30,10 @@ iTerm or VS Code). It restarts the link to bob if it is down, and if you start i
 terminal tabs open, it works in `~/harness/projects` instead: with your whole home folder as the project, the agent
 would treat every file in it as fair game. `cd` into a project folder first to work there.
 
-Don't run `/update` to OpenCode 2.0 yet: the harness config is written for OpenCode 1.x, which 2.0 refuses.
-Auto-update is set to `notify` so it never upgrades on its own.
+OpenCode may offer `/update` to 2.0. The harness is written and tested for OpenCode 1.x (1.19.6); 2.0 is a new major
+version with a different config format, and it hasn't been tested here. Upgrade when you're ready to check it:
+run `harness-test` afterwards, especially the `safety` group, since permission handling is what is most likely to
+change. Auto-update is set to `notify`, so OpenCode only upgrades when you choose to.
 
 ## Agents
 
