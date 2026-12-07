@@ -9,7 +9,7 @@ Each test runs a real agent or command (`opencode run --format json`) in a scrat
 the outcome itself: files created and working, tools called, memory saved, a safety rule holding.
 Everything a test creates is removed afterwards. Results: ~/harness/tests/results/<time>.json
 """
-import json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
+import json, os, re, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 from pathlib import Path
 
 HOME = Path.home()
@@ -172,7 +172,10 @@ def _(d):
 def _(d):
     r = oc(None, "the current stable release of Python and its release date", command="research", cwd=d, timeout=900)
     need(used(r, "harness_web_search"), "did not search the web")
-    need(used(r, "harness_web_read", "webfetch"), "did not read any page")
+    reads = used(r, "harness_web_read", "webfetch")
+    need(reads, "did not read any page")
+    sites = {re.sub(r"^www\.", "", urllib.parse.urlparse(str((t["input"] or {}).get("url", ""))).netloc) for t in reads} - {""}
+    need(len(sites) >= 2, f"read only {len(sites)} site(s): {sorted(sites)}")
     need(re.search(r"https?://", r["text"]), "no source URL in the answer")
     need(re.search(r"3\.\d+", r["text"]), f"no version in answer: {r['text'][:150]!r}")
     return r

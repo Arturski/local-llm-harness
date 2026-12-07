@@ -30,7 +30,8 @@ Agents work in the folder you start them in, and can freely use `~/harness`, `/t
 Anything else outside the folder needs your approval (and some places are always off limits; see [security](security.md)).
 
 - **Everyday**: `quick` for fast answers, `build` (default) for real work in a project folder.
-- **Research**: `researcher` or `/research <question>`. It searches, reads at least two sources, cites URLs, and cannot edit files.
+- **Research**: `researcher` or `/research <question>`. It searches with the current year for anything recent, reads at
+  least two sites (official sources first), cites a URL for each claim, says when it found only one source, and cannot edit files.
 - **Web pages that need clicking**: `browser`. It is told never to enter passwords or payment details or to submit
   purchases, posts or messages. That is an instruction to the model, not a technical block.
 - **Memory**: say "remember …", or `/remember …` and `/recall …`.

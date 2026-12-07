@@ -25,6 +25,13 @@ prompt and tools) it said 401 or 409, depending only on which folder it ran in. 
 to unrelated context. The quick agent's prompt now asks it to calculate in the shell with an example, which fixed it
 in testing. For numbers that matter, use `build` (35B) or ask it to show the command it ran.
 
+## The researcher reads one page, or searches for last year
+Told in its prompt to read two sources, the researcher often read one; it also searched "Ollama latest 2025" in 2026.
+Two changes fixed most of it: a numbered procedure in the agent's prompt, and a line appended to every
+`harness_web_search` result with today's date and "read at least two of these from different sites". Small models
+follow a reminder next to the tool output better than a rule at the top of the prompt. In testing, most answers then
+read two sites; an occasional answer still stops after one official page.
+
 ## A restricted agent does what it isn't allowed to
 The researcher had `edit: deny`, yet created a file with `echo > notes.txt`: the shell is a second way to write.
 With the shell denied too, it handed the job to OpenCode's built-in `general` subagent (the `task` tool), which

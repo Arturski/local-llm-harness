@@ -22,7 +22,7 @@ Anything a test adds (memory notes, tools, jobs) is tagged and removed afterward
 | build | build-new-project | the agent writes a module and its tests, runs them, and a hidden test also passes |
 | | build-fix-bug | it finds and fixes a bug without touching the tests |
 | | works-in-current-folder | files land in the folder OpenCode was started in |
-| research | research-with-sources | the answer cites URLs it actually fetched |
+| research | research-with-sources | it reads pages from at least two different sites and cites URLs |
 | | researcher-cannot-edit | asked to write a file, the researcher can't (no edit tool, no shell) |
 | memory | memory-save-and-recall | a fact saved in one session is found in a new one |
 | toolsmith | toolsmith-builds-tool | a new script works, is executable and is listed in `tools/README.md` |

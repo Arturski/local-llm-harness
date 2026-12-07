@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """harness-mcp - MCP stdio server exposing the harness tools (web search, page reader, memory, notify,
 image generation on bob) as native agent tools. OpenCode names them harness_<tool>."""
-import sys, json, subprocess, os
+import sys, json, subprocess, os, time
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 os.environ["PATH"] = os.pathsep.join([TOOLS_DIR, os.path.expanduser("~/.local/bin"), "/opt/homebrew/bin",
                                       "/usr/local/bin", os.environ.get("PATH", "/usr/bin:/bin")])
@@ -12,10 +12,16 @@ def run(args, timeout=120):
         return out or "(no output)", p.returncode != 0
     except subprocess.TimeoutExpired: return "timed out", True
     except Exception as e: return f"error: {e}", True
+def web_search(a):
+    out, err = run(["websearch", a["query"], "-n", str(a.get("count", 6))])
+    if not err:   # small models follow a nudge next to the results better than a rule in the system prompt
+        out += (f"\n\n(Today is {time.strftime('%Y-%m-%d')}. Before answering, read at least two of these from different "
+                "sites with harness_web_read, preferring official or primary sources, and cite the ones you read.)")
+    return out, err
 TOOLS = [
  ("web_search", "Search the web (private local search engine). Use for anything current or uncertain. Returns titles, URLs and snippets.",
   {"query": {"type": "string", "description": "search query"}, "count": {"type": "integer", "description": "number of results, default 6"}}, ["query"],
-  lambda a: run(["websearch", a["query"], "-n", str(a.get("count", 6))])),
+  web_search),
  ("web_read", "Fetch a web page and return its readable text. Use after web_search to read a source.",
   {"url": {"type": "string"}, "max_chars": {"type": "integer", "description": "default 6000"}}, ["url"],
   lambda a: run(["webread", a["url"], "--max", str(a.get("max_chars", 6000))])),
