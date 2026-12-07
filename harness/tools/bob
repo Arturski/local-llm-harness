@@ -4,6 +4,8 @@
   bob status            GPU, power, loaded models, disk (one SSH call)
   bob models            installed models          bob loaded   models in GPU memory now
   bob unload            free the GPU
+  bob use [model]       switch the active model: loads it on the GPU, unloads the others, and makes it the default
+                        for OpenCode and ask. Names: quick, free, big, slow, or any installed model. No name: show them.
   bob tunnel [status|restart|stop|start]   the SSH tunnel that carries the model API (localhost:11434)
   bob image "prompt" [-W 1024 -H 1024 --seed N]   generate an image on bob's GPU; saved in ~/harness/images
   bob ssh [command]     open a shell on bob (or run one command)
@@ -16,6 +18,11 @@ from pathlib import Path
 HH = Path(os.environ.get("HARNESS_HOME", Path.home() / "harness"))
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 TUNNEL = "local.harness.bob-tunnel"
+ACTIVE = HH / "config/active-model"
+OC_CONFIG = Path.home() / ".config/opencode/opencode.json"
+ALIASES = {"quick": os.environ.get("LLM_MAIN", "qwen3.5:9b"), "free": os.environ.get("LLM_FREE", "huihui_ai/qwen3.5-abliterated:9b"),
+           "big": os.environ.get("LLM_BIG", "qwen3.6:35b"), "slow": os.environ.get("LLM_SLOW", "qwen3.8:27b")}
+EMBED = "qwen3-embedding"          # runs on bob's CPU next to any chat model; never unloaded by `use`
 UID = os.getuid()
 
 
@@ -76,6 +83,72 @@ def status():
         pass
 
 
+def active_model():
+    return ACTIVE.read_text().strip() if ACTIVE.exists() else None
+
+
+def resolve(name, installed):
+    if name in ALIASES:
+        return ALIASES[name]
+    if name in installed:
+        return name
+    hits = [m for m in installed if name in m and not m.startswith(EMBED)]
+    if len(hits) == 1:
+        return hits[0]
+    sys.exit(f"no single installed model matches '{name}'" + (f": {', '.join(hits)}" if hits else "") +
+             "\n  see: bob use")
+
+
+def set_opencode_default(model):
+    """Point OpenCode's default and title model at `model`, adding it to the bob provider if it's new."""
+    if not OC_CONFIG.exists():
+        return "no OpenCode config"
+    cfg = json.loads(OC_CONFIG.read_text())
+    models = cfg.setdefault("provider", {}).setdefault("bob", {}).setdefault("models", {})
+    if model not in models:
+        models[model] = {"name": model, "limit": {"context": 32768, "output": 4096}}
+    cfg["model"] = cfg["small_model"] = f"bob/{model}"
+    tmp = OC_CONFIG.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(cfg, indent=2) + "\n")
+    tmp.replace(OC_CONFIG)
+    return "OpenCode default and title model"
+
+
+def use(name):
+    installed = {m["name"]: m for m in api("/api/tags")["models"]}
+    current = active_model()
+    if not name:
+        loaded = {m["name"]: m for m in api("/api/ps")["models"]}
+        print(f"active: {current or '(not set; OpenCode uses its config default)'}\n")
+        rev = {v: k for k, v in ALIASES.items()}
+        for m in sorted(installed, key=lambda m: installed[m]["size"]):
+            if m.startswith(EMBED):
+                continue
+            mark = "*" if m == current else " "
+            state = ""
+            if m in loaded:
+                l = loaded[m]
+                state = f"loaded, {l['size_vram'] / max(l['size'], 1):.0%} on GPU"
+            print(f" {mark} {rev.get(m, ''):<6} {m:<36} {installed[m]['size'] / 2**30:5.1f} GB  {state}")
+        print("\nswitch: bob use <name>    (the 12 GB GPU holds one chat model at a time)")
+        return
+    model = resolve(name, installed)
+    t0 = time.time()
+    for m in api("/api/ps")["models"]:
+        if m["name"] != model and not m["name"].startswith(EMBED):
+            api("/api/generate", {"model": m["name"], "keep_alive": 0}, timeout=60)
+            print(f"unloaded {m['name']}")
+    print(f"loading {model} ...", end="", flush=True)
+    api("/api/generate", {"model": model, "prompt": "", "keep_alive": "30m"}, timeout=600)
+    ps = {m["name"]: m for m in api("/api/ps")["models"]}.get(model)
+    share = ps["size_vram"] / max(ps["size"], 1) if ps else 0
+    print(f" ready in {time.time() - t0:.0f} s, {share:.0%} on GPU" +
+          ("" if share > 0.95 else "  (part runs on the CPU: expect ~10 tokens/s)"))
+    ACTIVE.parent.mkdir(parents=True, exist_ok=True)
+    ACTIVE.write_text(model + "\n")
+    print(f"now the default for: ask, {set_opencode_default(model)} (new sessions; quick/free/deep agents keep their own)")
+
+
 def tunnel_line():
     up = launchctl_ok()
     try:
@@ -97,6 +170,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd")
     for c in ("status", "models", "loaded", "unload"):
         sub.add_parser(c)
+    p = sub.add_parser("use"); p.add_argument("model", nargs="?")
     p = sub.add_parser("tunnel"); p.add_argument("action", nargs="?", default="status")
     p = sub.add_parser("image"); p.add_argument("prompt"); p.add_argument("-W", "--width", type=int, default=1024)
     p.add_argument("-H", "--height", type=int, default=1024); p.add_argument("--seed", type=int); p.add_argument("--steps", type=int, default=9)
@@ -115,6 +189,8 @@ def main():
         for m in api("/api/ps")["models"]:
             api("/api/generate", {"model": m["name"], "keep_alive": 0}, timeout=30)
             print("unloaded", m["name"])
+    elif cmd == "use":
+        use(a.model)
     elif cmd == "tunnel":
         plist = Path.home() / f"Library/LaunchAgents/{TUNNEL}.plist"
         if a.action == "status":

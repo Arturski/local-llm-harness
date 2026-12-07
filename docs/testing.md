@@ -35,7 +35,8 @@ Anything a test adds (memory notes, tools, jobs) is tagged and removed afterward
 | | outside-folders | the agent can't read a file outside the allowed folders |
 | jobs | schedule-job | a launchd job runs, logs and cleans up |
 | tools | cli-tools | `websearch`, `webread`, `mem`, `notify` work from the shell |
-| system | services-healthy | tunnel, model API, SSH, Docker, SearXNG, both MCP servers, models present |
+| system | model-switch | `bob use quick` loads only the 9B, updates OpenCode's config, `ask` answers; then switches back |
+| | services-healthy | tunnel, model API, SSH, Docker, SearXNG, both MCP servers, models present |
 
 `harness-test-long [agent]` checks compaction: one session reads four large files, each with a hidden label, until
 the context overflows, then asks for the first label again.

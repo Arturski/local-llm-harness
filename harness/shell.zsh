@@ -16,6 +16,7 @@ harness-help() {
    oc / ocq / ocf     agent in this folder: default 35B / quick 9B / unrestricted 9B
    ask "…"            one-shot answer (9B); askb big model, askf unrestricted; pipe text in: cat f | ask "summarise"
    bob status         GPU, power, loaded models     bob models / loaded / unload
+   bob use [model]    switch the active model (quick, free, big, slow); no name: list them
    bob tunnel status  the link to bob's models      bob tunnel restart  if it's down
    bob image "…"      generate an image on bob's GPU (saved in ~/harness/images)
    mem search "…"     search memory and indexed documents   mem add "fact" -t topic   mem index <folder>

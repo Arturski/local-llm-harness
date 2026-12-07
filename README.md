@@ -15,7 +15,7 @@ No cloud models, no API keys. Built and tested with a Lenovo laptop (RTX 4080 La
 
 | Piece | Where | What it does |
 |---|---|---|
-| **Models** (Ollama) | server | Quick 9B, unrestricted 9B, big 35B MoE (default), slow 27B, plus a small embedding model. 32K context. |
+| **Models** (Ollama) | server | Quick 9B, unrestricted 9B, big 35B MoE (default), slow 27B, plus a small embedding model. 32K context. `bob use slow` switches the active one. |
 | **Agents** (OpenCode) | Mac | `build`, `plan`, `orchestrator`, `quick`, `free`, `deep`, `researcher`, `browser`, `memory`, `toolsmith`. |
 | **Native tools** (MCP) | Mac | `harness_web_search`, `harness_web_read`, `harness_memory_search`, `harness_memory_save`, `harness_notify`, `harness_generate_image`. |
 | **Web search** | Mac | A private SearXNG in Docker on `localhost`. |

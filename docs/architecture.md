@@ -65,7 +65,7 @@ Everything lives in `~/harness` (`HARNESS_HOME`):
 | `bench/` | `tasks.yaml` and results |
 | `projects/` | scratch space agents may use freely |
 | `tests/` | `harness-test` results |
-| `config/` | `bob-host` (how to reach the server), optional `ntfy-url` |
+| `config/` | `bob-host` (how to reach the server), `active-model` (set by `bob use`), optional `ntfy-url` |
 | `searxng/` | SearXNG settings with its secret key |
 
 ### Tunnel
@@ -94,6 +94,8 @@ manages it. Port 11434 must be free on the Mac (no local Ollama).
 | memory | all | default | saves and recalls notes |
 | toolsmith | all | default, thinking off | builds, tests and documents scripts in `~/harness/tools` |
 
+- **One model at a time**: the 12 GB GPU fits one chat model. OpenCode's `model` (default) and `small_model`
+  (session titles) are both set to the active model, so starting a session doesn't swap models. `bob use` changes both.
 - **Commands** (`harness/opencode/commands/`): `/research`, `/remember`, `/recall`, `/tool`, `/job`.
 - **Compaction**: automatic summary when the context nears the limit, keeping the last 6,000 tokens verbatim,
   20% buffer. OpenCode's system prompt and tool definitions take about 7,600 tokens, which is why the context is 32K.
@@ -103,7 +105,7 @@ manages it. Port 11434 must be free on the Mac (no local Ollama).
 | Script | Purpose |
 |---|---|
 | `harness-mcp` | MCP stdio server that exposes the tools as native `harness_*` agent tools |
-| `bob` | the server: `status`, `models`, `loaded`, `unload`, `tunnel`, `image`, `ssh` |
+| `bob` | the server: `status`, `use` (switch the active model), `models`, `loaded`, `unload`, `tunnel`, `image`, `ssh` |
 | `ask` | one-shot question, streamed, no thinking; reads piped text |
 | `websearch`, `webread` | search through SearXNG; fetch a page as readable text |
 | `mem` | `add`, `search`, `index <folder>`, `sync`, `stats` for memory and document search |

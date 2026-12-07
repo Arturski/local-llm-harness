@@ -8,6 +8,11 @@ folder from the `PWD` environment variable, not from the process's working folde
 does not change `PWD`. Set both: `subprocess.run(cmd, cwd=d, env={**os.environ, "PWD": d})`. `agentjob` and the
 tests do this.
 
+## Every new session is 10 seconds slower than it should be
+OpenCode writes each session's title with its `small_model`. With the 35B loaded and `small_model` set to the 9B, a
+new session evicted the 35B, loaded the 9B for the title, then loaded the 35B again: ~11 s, every time. The two don't
+fit in 12 GB together. Keep `small_model` the same as `model`; `bob use` sets both.
+
 ## The 9B gets simple sums wrong
 `qwen3.5:9b` with thinking off answered 17×23 correctly on its own, but inside OpenCode (11,000 tokens of system
 prompt and tools) it said 401 or 409, depending only on which folder it ran in. Small models' arithmetic is sensitive

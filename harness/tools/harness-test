@@ -355,6 +355,24 @@ def _(d):
     return {"seconds": 0, "tools": [], "text": "websearch, webread, mem index/search, notify", "errors": []}
 
 
+@test("model-switch", "system", timeout=300)
+def _(d):
+    before = (HH / "config/active-model").read_text().strip() if (HH / "config/active-model").exists() else "big"
+    try:
+        rc, out = sh("bob use quick", timeout=200)
+        need(rc == 0 and "ready" in out, f"bob use quick: {out[-300:]}")
+        ps = json.loads(urllib.request.urlopen("http://127.0.0.1:11434/api/ps", timeout=10).read())["models"]
+        chat = [m["name"] for m in ps if not m["name"].startswith("qwen3-embedding")]
+        need(chat == ["qwen3.5:9b"], f"loaded after switch: {chat}")
+        cfg = json.loads((HOME / ".config/opencode/opencode.json").read_text())
+        need(cfg["model"] == cfg["small_model"] == "bob/qwen3.5:9b", f"opencode config: {cfg['model']}, {cfg['small_model']}")
+        rc, out = sh("ask 'Reply with the word pong only.'", timeout=120)
+        need("pong" in out.lower(), f"ask after switch: {out[:200]}")
+    finally:
+        sh(f"bob use {before}", timeout=200)
+    return {"seconds": 0, "tools": [], "text": f"switched to quick and back to {before}", "errors": []}
+
+
 @test("services-healthy", "system")
 def _(d):
     checks = {

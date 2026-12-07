@@ -9,6 +9,7 @@
 | `oc` / `ocq` / `ocf` | OpenCode agent in the current folder: default 35B / quick 9B / unrestricted 9B |
 | `ask "…"` / `askb "…"` / `askf "…"` | one-shot answer (9B / 35B / abliterated); pipe text in: `git diff \| ask "review this"` |
 | `bob status` | server GPU, temperature, power, CPU, RAM, disk, tunnel, loaded models |
+| `bob use [quick\|free\|big\|slow]` | switch the active model; no name lists them ([below](#switching-models)) |
 | `bob models`, `bob loaded`, `bob unload` | installed models, what is in memory, free the GPU |
 | `bob tunnel status\|restart` | the SSH link to the models |
 | `bob image "…" [-W 1024 -H 768 --seed 7]` | make an image on the server's GPU, saved in `~/harness/images` |
@@ -41,6 +42,25 @@ Anything else outside the folder needs your approval (and some places are always
   and ask about it.
 
 In OpenCode, `/undo` reverts the last change and `/sessions` reopens an earlier session.
+
+## Switching models
+
+bob's 12 GB GPU holds one chat model at a time. `bob use` picks which one:
+
+```bash
+bob use                # list: * marks the active model, and what is loaded
+bob use slow           # unload the others, load the 27B (~8 s), make it the default
+bob use big            # back to the 35B
+bob use qwen3:14b      # any installed model works; it is added to OpenCode's list
+```
+
+The active model becomes the default for `ask`, for new OpenCode sessions (`oc`, the `build`, `plan`, `orchestrator`,
+`researcher`, `browser`, `memory` and `toolsmith` agents, scheduled jobs) and for OpenCode's session titles.
+The `quick`, `free` and `deep` agents always use their own model, so picking one of them switches the GPU to it.
+An OpenCode window that is already open keeps the model it started with; in it, `/models` switches for that session.
+
+Any request for a model that isn't loaded still works: Ollama swaps it in (10–20 s) and unloads the other.
+`bob use` just makes that happen once, up front, and keeps everything else pointed at the same model.
 
 ## Documents
 

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """ask [-m model] "question"  - one-shot question to a model on bob, answer streamed, thinking off.
-Reads extra context from stdin when piped:  git diff | ask "review this"   (default model: $ASK_MODEL or qwen3.5:9b)"""
+Reads extra context from stdin when piped:  git diff | ask "review this"   (default model: $ASK_MODEL, else the active model from `bob use`, else qwen3.5:9b)"""
 import argparse, json, os, sys, urllib.request
-p = argparse.ArgumentParser(); p.add_argument("question", nargs="+"); p.add_argument("-m", "--model", default=os.environ.get("ASK_MODEL", "qwen3.5:9b"))
+from pathlib import Path
+_act = Path(os.environ.get("HARNESS_HOME", Path.home() / "harness")) / "config/active-model"
+DEFAULT = os.environ.get("ASK_MODEL") or (_act.read_text().strip() if _act.exists() else "") or "qwen3.5:9b"
+p = argparse.ArgumentParser(); p.add_argument("question", nargs="+"); p.add_argument("-m", "--model", default=DEFAULT)
 p.add_argument("--think", action="store_true"); a = p.parse_args()
 q = " ".join(a.question)
 if not sys.stdin.isatty():

@@ -86,7 +86,7 @@
     }
   },
   "model": "bob/qwen3.6:35b",
-  "small_model": "bob/qwen3.5:9b",
+  "small_model": "bob/qwen3.6:35b",
   "compaction": {
     "auto": true,
     "keep": {
