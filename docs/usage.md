@@ -30,10 +30,10 @@ iTerm or VS Code). It restarts the link to bob if it is down, and if you start i
 terminal tabs open, it works in `~/harness/projects` instead: with your whole home folder as the project, the agent
 would treat every file in it as fair game. `cd` into a project folder first to work there.
 
-OpenCode may offer `/update` to 2.0. The harness is written and tested for OpenCode 1.x (1.19.6); 2.0 is a new major
-version with a different config format, and it hasn't been tested here. Upgrade when you're ready to check it:
-run `harness-test` afterwards, especially the `safety` group, since permission handling is what is most likely to
-change. Auto-update is set to `notify`, so OpenCode only upgrades when you choose to.
+The harness targets OpenCode 2.x (tested on 2.4.5). The config is the native 2.0 format: a `providers` block, an
+ordered `permissions` array (last match wins), `policies` for provider access, and `mcp.servers` with `codemode`
+off so the harness tools stay exposed as `harness_*`. Auto-update is set to `notify`, so OpenCode upgrades only
+when you choose to; run `harness-test` after any upgrade, especially the `safety` group.
 
 ## Agents
 
@@ -70,8 +70,9 @@ bob use qwen3:14b      # any installed model works; it is added to OpenCode's li
 The active model becomes the default for `ask`, for new OpenCode sessions (`oc`, the `build`, `plan`, `orchestrator`,
 `researcher`, `browser`, `memory` and `toolsmith` agents, scheduled jobs) and for OpenCode's session titles.
 The `quick`, `free` and `deep` agents always use their own model, so picking one of them switches the GPU to it.
-`bob use` also updates OpenCode servers started with `opencode serve`. An `oc` window that is already open keeps the model
-it started with: there, `/models` (or ctrl+p, "switch model") switches. You can also ask any agent to "switch to the 27B".
+`bob use` just writes OpenCode's config; the background service reads it live, so new sessions use the new model at once.
+An `oc` window that is already open keeps the model it started with: there, `/models` (or ctrl+p, "switch model")
+switches. You can also ask any agent to "switch to the 27B".
 
 `ollama` on the Mac runs Ollama's own CLI on the server over SSH, so `ollama list`, `ollama ps`, `ollama pull qwen3:14b`
 and `ollama run <model>` work as usual. Agents may use it too; `ollama rm` asks first.

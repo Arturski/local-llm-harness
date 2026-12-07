@@ -23,13 +23,20 @@ Agents run commands as your Mac user. Rules in `~/.config/opencode/opencode.json
 - **Private folders**, always **denied** to the read, edit and shell tools, wherever OpenCode was started: `~/.ssh`,
   `~/.aws`, `~/.gnupg`, `~/.config/gh`, `~/Library/Keychains`, `~/Library/Messages`, `~/Library/Mail`, `~/Library/Cookies`.
   (Rules for folders outside the project don't help when the project *is* your home folder, which is where new terminal
-  tabs start; the `read`/`edit` rules use patterns like `*/.ssh/*` and shell commands mentioning `.ssh` are refused.)
-- **Shell**: allowed by default. **Asks** first for `sudo`, `rm -r`/`-rf`/`-fr`/`-R`, `git push`, `osascript`,
+  tabs start. So the `read`/`edit` rules deny each folder in several forms (`~/.ssh/*` as an absolute path, `.ssh/*`
+  relative to the project, `*/.ssh/*` and `**/.ssh/**`), and shell commands mentioning `.ssh` are refused.)
+- **Shell**: allowed by default. A command naming a path in your home folder (`/Users/you/…`, `~/…`, `$HOME`) **asks**,
+  except under `~/harness` and `~/Downloads`: OpenCode 2.x checks only a command's working folder against the folder
+  rules, not the paths inside it. (A command naming an allowed path *and* another home path is let through.)
+  **Asks** first for `sudo`, `rm -r`/`-rf`/`-fr`/`-R`, `git push`, `osascript`,
   `launchctl`, `defaults write`, `security`, `diskutil`, `shutdown`, `reboot`. **Denied**: `dd`, `mkfs`.
+- **Denied OpenCode 2.x tools**: `skill`, `execute` (Code Mode), `websearch` (OpenCode's own search service),
+  `automation_*` (agents can't create scheduled automations; use `schedule`) and `opencode_*` (sessions, worktrees).
+  `opencode_worktree_remove` stays available to agents that may edit, because OpenCode checks it as `edit`.
 - In unattended runs (scheduled jobs, `opencode run`) every **ask** is rejected automatically.
 
-An agent's own limits only hold if it can't delegate: OpenCode's `task` tool lets any agent hand work to the
-built-in `general` subagent, which has the global rules above. The `researcher` denies `edit`, `bash` and `task`.
+An agent's own limits only hold if it can't delegate: OpenCode's `subagent` tool lets any agent hand work to the
+built-in `general` subagent, which has the global rules above. The `researcher` denies `edit`, `shell` and `subagent`.
 
 These are pattern rules, not a sandbox: a command written to avoid the patterns (`cat` through a script, for example)
 can still read a file. They stop accidents and casual mistakes by a model, not a determined attacker. For stronger
@@ -57,7 +64,7 @@ Other things to know:
 
 ## Data
 
-- Prompts go only to your server; `enabled_providers: ["bob"]` keeps OpenCode's cloud models out of the list.
+- Prompts go only to your server; a `policies` rule (`provider.use` deny `*`, allow `bob`) keeps OpenCode's cloud models out of the list.
 - Web searches go through your SearXNG, which forwards them to search engines without your identity.
 - Memory is plain Markdown in `~/harness/memory`.
 - Secrets created by the installers: the SearXNG key in `~/harness/searxng/settings.yml`, and your own

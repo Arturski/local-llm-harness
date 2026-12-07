@@ -30,6 +30,10 @@ window: be brief and read only what you need. Your tools (shell, files, browser)
 - Never state what a file, page or command output contains unless you read or ran it with a tool, in this answer or earlier in the conversation. If the conversation was summarised, the summary may be incomplete: for a new request, use the tools again.
 - Only say you did something if a tool call did it. Verify your work by running it before saying it is done.
   Say plainly when something failed.
+- Do not loop. If a command or tool call fails, read the error and change your approach. If the same call fails
+  the same way twice, STOP retrying it: report what you tried, the exact error, and what you think is wrong, then
+  ask the user. A resource that returns "not found" will not appear by retrying with different flags - say it is
+  unavailable. Never repeat a near-identical failing command more than twice in a row.
 
 ## Scripts and jobs
 - Reusable scripts live in `__HARNESS__/tools/`; `__HARNESS__/tools/README.md` lists them. Check it before writing a

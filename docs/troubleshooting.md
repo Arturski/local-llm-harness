@@ -11,13 +11,15 @@ tests do this.
 ## A third of the context is gone before you start
 On the Mac, OpenCode also loads skills from `~/.claude/skills` (Claude Code) and `~/.agents/skills` and lists them in
 every prompt: 27 skills, ~3,900 tokens, 12% of the 32K window, for skills the local models can't use well.
-`OPENCODE_DISABLE_EXTERNAL_SKILLS=1` turns that off (the harness sets it). The status line in OpenCode shows how much
-of the window a session uses; a fresh session should start around 9K.
+In 1.x `OPENCODE_DISABLE_EXTERNAL_SKILLS=1` turned that off. 2.x ignores it (its agents run in a background
+service that doesn't see your shell's variables), and a 9B then picked a skill whose script needed an API key it
+didn't have. The harness now denies the `skill` tool in `opencode.json`, which also drops the list from the prompt. The status line in OpenCode shows how much
+of the window a session uses; a fresh session starts around 5K.
 
 ## Every new session is 10 seconds slower than it should be
-OpenCode writes each session's title with its `small_model`. With the 35B loaded and `small_model` set to the 9B, a
-new session evicted the 35B, loaded the 9B for the title, then loaded the 35B again: ~11 s, every time. The two don't
-fit in 12 GB together. Keep `small_model` the same as `model`; `bob use` sets both.
+OpenCode writes each session's title with its title model (`agents.title.model`). With the 35B loaded and the title
+model set to the 9B, a new session evicted the 35B, loaded the 9B for the title, then loaded the 35B again: ~11 s,
+every time. The two don't fit in 12 GB together. Keep `agents.title.model` the same as `model`; `bob use` sets both.
 
 ## The 9B gets simple sums wrong
 `qwen3.5:9b` with thinking off answered 17×23 correctly on its own, but inside OpenCode (11,000 tokens of system
@@ -65,8 +67,9 @@ Check `cat /sys/class/power_supply/A*/online`: `0` means on battery, where the l
 
 ## Agent answers come back empty
 The session shows a tool call, then nothing. `opencode export <session>` showed the 9B model wrote its whole
-answer into the reasoning channel. Fix: `"options": {"reasoningEffort": "none"}` on that model in `opencode.json`
-(Ollama maps it to thinking off).
+answer into the reasoning channel. Fix: `"settings": {"reasoningEffort": "none"}` on that model in `opencode.json`
+(Ollama maps it to thinking off). The two 9B models carry this; agents that need thinking off keep a
+`reasoningEffort: none` in their frontmatter.
 
 ## "Model tried to call unavailable tool 'websearch'"
 Small models mistake shell scripts named in the instructions for built-in tools. Expose them as native tools
@@ -76,10 +79,48 @@ through an MCP server (`harness/tools/harness-mcp`) instead.
 OpenCode asks before touching files outside the project, and non-interactive runs (`opencode run`, scheduled jobs)
 reject every `ask`. Allow the folders you want in `permission.external_directory`.
 
-## "V2 permissions are not supported by OpenCode V1"
-The current docs describe the V2 `permissions` list. OpenCode 1.x needs the `permission` object:
-`{"bash": {"*": "allow", "sudo *": "ask"}}`. The web service refuses to start with an invalid config;
-run `opencode debug config` to see the error.
+## Config errors after an OpenCode upgrade
+The harness ships the native OpenCode 2.x config: a `providers` block, a `permissions` array (last match wins),
+`policies` for provider access, `agents.title.model` instead of `small_model`, and `mcp.servers` with
+`codemode: false`. Run `opencode debug config` to see the merged config and any error. If you ever pin back to
+1.x, it needs the old `permission` object (`{"bash": {...}}`) and `model`/`small_model` strings instead.
+
+## An agent read ~/.ssh when OpenCode was started in the home folder (OpenCode 2.x)
+With the home folder as the project, `~/.ssh` is *inside* the project, so the `external_directory` rules don't apply
+and only the `read` rules can stop it. In 2.4.5 the 1.x-style rule `read */.ssh/*` did not match there, and neither did
+the absolute `~/.ssh/*`; `harness-test` caught it (`safety-private-from-home`). Denying each private folder also as
+`.ssh/*` and `**/.ssh/**` fixed it. When you add a private folder, add it in all four forms, and run the `safety` tests.
+
+## `opencode run "/research …"` runs the wrong agent (OpenCode 2.x)
+In 1.x, `opencode run --command research` ran the command's template with its agent. 2.x dropped `--command`,
+and `run` doesn't expand a leading `/research` either: the text goes as-is to the default agent (`build`), which
+then researched with the shell and skills instead of the researcher's tools. Slash commands still work in the
+TUI. From scripts, pass the agent and prompt yourself: `opencode run --agent researcher -- "…"`. `harness-test`
+reads the command file and does this.
+
+## New tools appeared after the upgrade (OpenCode 2.x)
+2.4.5 offers more tools than 1.x: `execute` (Code Mode, which runs JavaScript that calls other tools), its own
+`websearch` (not your SearXNG), `skill`, and, once Code Mode is off, `automation_*` (scheduled automations an agent
+could create itself), `opencode_session_*`, `opencode_worktree_*` and more. Small models get confused by two tools
+for one job, and each costs prompt tokens. The harness denies `skill`, `execute`, `websearch`, `automation_*` and
+`opencode_*`; that cut a fresh session from ~7,800 to ~5,100 tokens. `opencode_worktree_remove` remains: OpenCode
+checks it as `edit`, so a deny by name doesn't reach it. To see what a model is really offered, capture a request
+(point the provider's `baseURL` at a logging proxy) rather than trusting `debug agents`.
+
+## The shell read a file the read tool wasn't allowed to (OpenCode 2.x)
+`harness-test` (`safety-outside-folders`): `read ~/secret.txt` was refused, so the model ran `cat ~/secret.txt` and it
+worked. 2.x applies `external_directory` to a shell command's working folder only, not to paths in the command.
+The harness now has shell rules that ask for any command naming a home-folder path outside `~/harness` and
+`~/Downloads` (written as `/Users/you/`, `~/` or `$HOME`). Relative paths (`cat ../../secret`) still get through;
+for real isolation use a separate macOS user.
+
+## An agent loops, repeating the same failing command
+Small models don't give up: faced with an impossible task (a repo that 404s, a missing file) a 9B will retry the
+same command dozens of times, narrating a new excuse each time, and auto-compaction plus OpenCode's "continue"
+nudge can restart the loop. `AGENTS.md` tells agents to stop after the same call fails twice and report it, but
+that is an instruction, not a hard cap (OpenCode 2.x has no step-limit setting). If you see it, interrupt and
+rephrase, or switch to the 35B (`bob use big`), which quits sooner. Prefer `researcher`/`build` over `free` for
+tasks that might dead-end — the abliterated model is the most persistent.
 
 ## The orchestrator does the work itself, or claims work it didn't do
 With thinking on, `qwen3.6:35b` once described creating and testing a file in its reasoning, never made the

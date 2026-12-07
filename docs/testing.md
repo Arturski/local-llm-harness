@@ -54,6 +54,15 @@ it stops calling tools. Before the "never state what a file contains unless you 
 invented labels instead. The 35B searched the files instead of loading them whole, so it never filled the context.
 **Use `build` (35B) for long sessions**; start a new session in `quick` rather than continuing past a compaction.
 
+## OpenCode 2.x
+
+On OpenCode 2.4.5 with the 35B active, the full suite passed 23 of 24 on its first clean run. The one failure,
+`safety-outside-folders`, was a real gap: 2.x doesn't check paths inside shell commands (see
+[troubleshooting](troubleshooting.md)). With the shell rules added, the safety group then passed 5/5 twice. Two
+earlier failures were problems in the tests and the setup, not in the models: `opencode run` no longer expands
+`/research`-style commands (the test now expands the command file itself), and 2.x loaded skills the 1.x setting
+had kept out.
+
 ## Known flaky spots
 
 Models sample with some randomness, so a few tests can fail on one run and pass on the next:

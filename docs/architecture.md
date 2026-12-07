@@ -1,5 +1,8 @@
 # Architecture
 
+For an interactive version (click through the parts, step through requests, see the context sizes), open
+[how-it-works.html](how-it-works.html) in a browser.
+
 ```
  Mac (the harness)                                                 GPU server "bob" (only models)
  ┌──────────────────────────────────────────────────────┐          ┌──────────────────────────────────────┐
@@ -75,8 +78,8 @@ manages it. Port 11434 must be free on the Mac (no local Ollama).
 
 ### OpenCode
 - Config in `~/.config/opencode/`, rendered from `harness/opencode/` by the installer.
-- Provider `bob` points at the tunnel. `enabled_providers: ["bob"]` hides OpenCode's cloud models, so nothing
-  leaves your machines by accident.
+- Provider `bob` points at the tunnel. A `policies` rule (`provider.use` deny `*`, then allow `bob`) hides
+  OpenCode's cloud models, so nothing leaves your machines by accident.
 - `AGENTS.md` is the instruction file every agent gets: work in the current folder, which tools exist, and
   "only say you did something if a tool did it".
 - **Agents** (`harness/opencode/agents/`):
@@ -94,13 +97,16 @@ manages it. Port 11434 must be free on the Mac (no local Ollama).
 | memory | all | default | saves and recalls notes |
 | toolsmith | all | default, thinking off | builds, tests and documents scripts in `~/harness/tools` |
 
-- **One model at a time**: the 12 GB GPU fits one chat model. OpenCode's `model` (default) and `small_model`
-  (session titles) are both set to the active model, so starting a session doesn't swap models. `bob use` changes both.
+- **One model at a time**: the 12 GB GPU fits one chat model. OpenCode's `model` (default) and the title model
+  (`agents.title.model`, which writes session titles) are both set to the active model, so starting a session
+  doesn't swap models. `bob use` changes both.
 - **Commands** (`harness/opencode/commands/`): `/research`, `/remember`, `/recall`, `/tool`, `/job`.
 - **Compaction**: automatic summary when the context nears the limit, keeping the last 6,000 tokens verbatim,
-  20% buffer. OpenCode's system prompt, tool definitions and `AGENTS.md` take about 9,100 tokens on the Mac, which is why
-  the context is 32K. `OPENCODE_DISABLE_EXTERNAL_SKILLS=1` (set in `shell.zsh` and `agentjob`) keeps skills from
-  `~/.claude/skills` and `~/.agents/skills` out of that: on the reference Mac they added ~3,900 tokens.
+  20% buffer. OpenCode's system prompt, tool definitions and `AGENTS.md` take about 5,100 tokens (3,500 for the researcher, 10,000 for
+  the browser agent with its Playwright tools); [how-it-works.html](how-it-works.html) breaks this down per agent.
+  Permission rules keep OpenCode 2.x's extras out of the prompt: skills from `~/.claude/skills` and
+  `~/.agents/skills` (`skill`, ~3,900 tokens on the reference Mac), Code Mode (`execute`), OpenCode's own
+  `websearch`, and the internal `automation_*`/`opencode_*` tools.
 
 ### Tools (`harness/tools/`)
 

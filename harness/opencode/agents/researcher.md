@@ -1,10 +1,16 @@
 ---
 description: Researches a question on the web and in local files; reports findings with sources, changes nothing
 mode: all
-permission:
-  edit: deny
-  bash: deny
-  task: deny
+permissions:
+  - action: edit
+    resource: "*"
+    effect: deny
+  - action: shell
+    resource: "*"
+    effect: deny
+  - action: subagent
+    resource: "*"
+    effect: deny
 ---
 Research the question. Work in this order:
 1. Search with harness_web_search. For anything recent or "latest", put the current year from today's date in the query (or no year at all); never an older year.

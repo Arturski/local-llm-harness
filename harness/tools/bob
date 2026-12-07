@@ -100,36 +100,23 @@ def resolve(name, installed):
 
 
 def set_opencode_default(model):
-    """Point OpenCode's default and title model at `model`, adding it to the bob provider if it's new."""
+    """Point OpenCode's default and title model at `model`, adding it to the bob provider if it's new.
+    OpenCode 2.x: the background service reads opencode.json live, so writing the file is the whole switch -
+    new sessions pick it up at once. An already-open `opencode` window keeps its model (use /models there)."""
     if not OC_CONFIG.exists():
         return "no OpenCode config"
     cfg = json.loads(OC_CONFIG.read_text())
-    models = cfg.setdefault("provider", {}).setdefault("bob", {}).setdefault("models", {})
+    models = cfg.setdefault("providers", {}).setdefault("bob", {}).setdefault("models", {})
     if model not in models:
-        models[model] = {"name": model, "limit": {"context": 32768, "output": 4096}}
-    cfg["model"] = cfg["small_model"] = f"bob/{model}"
+        models[model] = {"name": model, "capabilities": {"input": ["text", "image"], "output": ["text"]},
+                         "limit": {"context": 32768, "output": 4096}}
+    ref = {"providerID": "bob", "model": model}
+    cfg["model"] = ref                                    # default model for new sessions
+    cfg.setdefault("agents", {}).setdefault("title", {})["model"] = ref   # v2: replaces small_model
     tmp = OC_CONFIG.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(cfg, indent=2) + "\n")
     tmp.replace(OC_CONFIG)
-    live = update_running_servers(cfg["model"], models[model])
-    return "OpenCode default and title model" + (f" (also {live} running OpenCode server{'s' if live > 1 else ''})" if live else "")
-
-
-def update_running_servers(ref, model_def):
-    """OpenCode reads its config at startup; tell servers started with `opencode serve` about the switch.
-    A plain `opencode` window has no reachable server: there, /models switches."""
-    r = subprocess.run(["lsof", "-a", "-c", "opencode", "-iTCP", "-sTCP:LISTEN", "-nP", "-Fn"], capture_output=True, text=True)
-    n = 0
-    for addr in {l[1:] for l in r.stdout.splitlines() if l.startswith("n")}:
-        port = addr.rsplit(":", 1)[-1]
-        body = {"model": ref, "small_model": ref, "provider": {"bob": {"models": {ref.split("/", 1)[1]: model_def}}}}
-        req = urllib.request.Request(f"http://127.0.0.1:{port}/global/config", json.dumps(body).encode(),
-                                     {"Content-Type": "application/json"}, method="PATCH")
-        try:
-            urllib.request.urlopen(req, timeout=5); n += 1
-        except OSError:
-            pass
-    return n
+    return "OpenCode default and title model (new sessions; open windows keep theirs - use /models)"
 
 
 def use(name):

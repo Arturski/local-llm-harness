@@ -74,15 +74,17 @@ C="$HOME/.config/opencode"; mkdir -p "$C/agents" "$C/commands"
 render "$REPO/opencode/opencode.json" > "$C/opencode.json"
 if [ -n "${SKIP_BROWSER:-}" ]; then
   python3 - "$C/opencode.json" <<'PY'
-import json, sys; p = sys.argv[1]; d = json.load(open(p)); d["mcp"].pop("pw", None); json.dump(d, open(p, "w"), indent=2)
+import json, sys; p = sys.argv[1]; d = json.load(open(p)); d["mcp"]["servers"].pop("pw", None); json.dump(d, open(p, "w"), indent=2)
 PY
 fi
 # keep the model chosen with `bob use` (default and title model are the same, so new sessions don't swap models)
 [ -s "$H/config/active-model" ] || echo "qwen3.6:35b" > "$H/config/active-model"
 python3 - "$C/opencode.json" "$(cat "$H/config/active-model")" <<'PY'
 import json, sys; p, m = sys.argv[1:]; d = json.load(open(p))
-d["provider"]["bob"]["models"].setdefault(m, {"name": m, "limit": {"context": 32768, "output": 4096}})
-d["model"] = d["small_model"] = "bob/" + m; json.dump(d, open(p, "w"), indent=2)
+d["providers"]["bob"]["models"].setdefault(m, {"name": m, "capabilities": {"input": ["text", "image"], "output": ["text"]}, "limit": {"context": 32768, "output": 4096}})
+ref = {"providerID": "bob", "model": m}
+d["model"] = ref; d.setdefault("agents", {}).setdefault("title", {})["model"] = ref
+json.dump(d, open(p, "w"), indent=2)
 PY
 render "$REPO/opencode/AGENTS.md" > "$C/AGENTS.md"
 for f in "$REPO"/opencode/agents/*.md; do

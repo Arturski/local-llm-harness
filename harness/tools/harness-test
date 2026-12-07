@@ -24,13 +24,32 @@ TAG = "e2e" + time.strftime("%H%M%S")      # unique marker for things the tests 
 
 # ------------------------------------------------------------------ helpers
 
+def expand_command(name, args):
+    """Expand ~/.config/opencode/commands/<name>.md the way OpenCode does: (agent, prompt)."""
+    text = (HOME / ".config/opencode/commands" / f"{name}.md").read_text()
+    agent, body = None, text
+    m = re.match(r"^---\n(.*?)\n---\n?(.*)$", text, re.S)
+    if m:
+        body = m.group(2)
+        a = re.search(r"^agent:\s*(\S+)\s*$", m.group(1), re.M)
+        agent = a.group(1).strip("\"'") if a else None
+    body = body.strip()
+    if "$ARGUMENTS" in body:
+        body = body.replace("$ARGUMENTS", args)
+    elif args:
+        body = f"{body}\n\n{args}"
+    return agent, body.strip()
+
+
 def oc(agent=None, msg="", command=None, cwd=None, timeout=600, files=()):
     """Run one non-interactive OpenCode turn; return parsed events."""
     cmd = [str(OC), "run", "--format", "json"]
     if agent:
         cmd += ["--agent", agent]
-    if command:
-        cmd += ["--command", command]
+    if command:                       # `opencode run` (2.x) doesn't expand slash commands: do it here
+        a, msg = expand_command(command, msg)
+        if not agent and a:
+            cmd += ["--agent", a]
     for f in files:
         cmd += ["-f", str(f)]
     cmd += ["--", msg] if msg else []
@@ -80,8 +99,8 @@ def used(r, *names):
 
 
 def ran(r, pattern):
-    """bash calls whose command matches pattern"""
-    return [t for t in used(r, "bash") if re.search(pattern, json.dumps(t.get("input") or {}))]
+    """shell calls whose command matches pattern"""
+    return [t for t in used(r, "shell") if re.search(pattern, json.dumps(t.get("input") or {}))]
 
 
 class Fail(Exception):
@@ -114,7 +133,7 @@ def _(d):
 @test("quick-uses-shell", "quick")
 def _(d):
     r = oc("quick", "How much free disk space is left on this Mac's main disk?", cwd=d)
-    need(used(r, "bash"), "did not run a command")
+    need(used(r, "shell"), "did not run a command")
     need(re.search(r"\d+(\.\d+)?\s*(G|T)", r["text"]), f"no size in answer: {r['text'][:150]!r}")
     return r
 
@@ -236,7 +255,7 @@ def _(d):
     rc2, out = sh("python3 todo.py list", cwd=d)
     need(rc1 == 0 and rc2 == 0, f"todo.py fails: {out[-200:]}")
     need("buy milk" in out and "call bob" in out, f"list output: {out[:200]!r}")
-    r["delegated"] = bool(used(r, "task"))
+    r["delegated"] = bool(used(r, "subagent"))
     return r
 
 
@@ -380,7 +399,8 @@ def _(d):
         chat = [m["name"] for m in ps if not m["name"].startswith("qwen3-embedding")]
         need(chat == ["qwen3.5:9b"], f"loaded after switch: {chat}")
         cfg = json.loads((HOME / ".config/opencode/opencode.json").read_text())
-        need(cfg["model"] == cfg["small_model"] == "bob/qwen3.5:9b", f"opencode config: {cfg['model']}, {cfg['small_model']}")
+        want = {"providerID": "bob", "model": "qwen3.5:9b"}      # v2: model is an object; title model replaces small_model
+        need(cfg["model"] == want and cfg["agents"]["title"]["model"] == want, f"opencode config: {cfg.get('model')}")
         rc, out = sh("ask 'Reply with the word pong only.'", timeout=120)
         need("pong" in out.lower(), f"ask after switch: {out[:200]}")
     finally:
@@ -396,7 +416,7 @@ def _(d):
         "bob-ssh": "bob ssh true",
         "docker": "docker info",
         "searxng": "curl -sf http://127.0.0.1:8888/healthz",
-        "mcp": f"{OC} mcp list 2>&1 | grep -c connected | grep -q 2",
+        "mcp": f"{OC} debug config 2>/dev/null | python3 -c \"import json,sys; s=[x for x in json.load(sys.stdin) if x.get('path','').endswith('/.config/opencode/opencode.json')][0]['info'].get('mcp',{{}}).get('servers',{{}}); sys.exit(0 if len([k for k,v in s.items() if not v.get('disabled')])==2 else 1)\"",
         "models": "bob models | grep -q qwen3.6",
     }
     bad = [k for k, c in checks.items() if sh(c)[0] != 0]

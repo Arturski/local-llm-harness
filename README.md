@@ -47,6 +47,8 @@ Full steps: [setup](docs/setup.md).
 
 ## Documentation
 
+- [How it works (interactive)](docs/how-it-works.html): a map of both machines, step-through data flows, what the
+  model's context is made of, tools and permissions per agent, memory, files. A single HTML file: open it in a browser.
 - [Architecture](docs/architecture.md): what runs where and why
 - [Setup](docs/setup.md): server hardware, OS, driver and installer; Mac installer
 - [Usage](docs/usage.md): shortcuts, agents, memory, jobs, images, the server shell
