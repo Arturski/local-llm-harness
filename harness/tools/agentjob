@@ -20,7 +20,7 @@ with open(log, "w") as f:
     f.write(f"# {name}  {time.strftime('%Y-%m-%d %H:%M')}  agent={job.get('agent', 'build')}\n\n")
     f.flush()
     try:
-        p = subprocess.run(["opencode", "run", "--agent", job.get("agent", "build"), "--", prompt], cwd=d, env={**os.environ, "PWD": str(d)},
+        p = subprocess.run(["opencode", "run", "--agent", job.get("agent", "build"), "--", prompt], cwd=d, env={**os.environ, "PWD": str(d), "OPENCODE_DISABLE_EXTERNAL_SKILLS": "1"},
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=1800)
         out, rc = p.stdout + p.stderr, p.returncode
     except subprocess.TimeoutExpired:

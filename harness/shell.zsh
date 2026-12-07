@@ -1,6 +1,8 @@
 # Harness shell setup (sourced from ~/.zshrc). Models run on bob; everything else runs on this Mac.
 export HARNESS_HOME="$HOME/harness"
 export PATH="$HARNESS_HOME/tools:$HOME/.opencode/bin:$HOME/.local/bin:$PATH"
+# keep Claude Code / ~/.agents skills out of the local models' prompts (~3,900 tokens of a 32K window)
+export OPENCODE_DISABLE_EXTERNAL_SKILLS=1
 export LLM_MAIN="qwen3.5:9b" LLM_FREE="huihui_ai/qwen3.5-abliterated:9b" LLM_BIG="qwen3.6:35b" LLM_SLOW="qwen3.8:27b"
 
 alias oc='opencode'                                  # agent in this folder, default model (35B)

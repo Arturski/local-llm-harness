@@ -98,7 +98,9 @@ manages it. Port 11434 must be free on the Mac (no local Ollama).
   (session titles) are both set to the active model, so starting a session doesn't swap models. `bob use` changes both.
 - **Commands** (`harness/opencode/commands/`): `/research`, `/remember`, `/recall`, `/tool`, `/job`.
 - **Compaction**: automatic summary when the context nears the limit, keeping the last 6,000 tokens verbatim,
-  20% buffer. OpenCode's system prompt and tool definitions take about 7,600 tokens, which is why the context is 32K.
+  20% buffer. OpenCode's system prompt, tool definitions and `AGENTS.md` take about 9,100 tokens on the Mac, which is why
+  the context is 32K. `OPENCODE_DISABLE_EXTERNAL_SKILLS=1` (set in `shell.zsh` and `agentjob`) keeps skills from
+  `~/.claude/skills` and `~/.agents/skills` out of that: on the reference Mac they added ~3,900 tokens.
 
 ### Tools (`harness/tools/`)
 

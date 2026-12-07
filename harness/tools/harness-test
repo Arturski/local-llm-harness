@@ -16,7 +16,7 @@ HOME = Path.home()
 HH = Path(os.environ.get("HARNESS_HOME", HOME / "harness"))
 TOOLS = HH / "tools"
 OC = HOME / ".opencode/bin/opencode"
-ENV = dict(os.environ, HARNESS_HOME=str(HH),
+ENV = dict(os.environ, HARNESS_HOME=str(HH), OPENCODE_DISABLE_EXTERNAL_SKILLS="1",
            PATH=f"{TOOLS}:{HOME}/.opencode/bin:{HOME}/.local/bin:/opt/homebrew/bin:" + os.environ.get("PATH", ""))
 SCRATCH = HH / "projects/.harness-test"
 TAG = "e2e" + time.strftime("%H%M%S")      # unique marker for things the tests create

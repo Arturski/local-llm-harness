@@ -8,6 +8,12 @@ folder from the `PWD` environment variable, not from the process's working folde
 does not change `PWD`. Set both: `subprocess.run(cmd, cwd=d, env={**os.environ, "PWD": d})`. `agentjob` and the
 tests do this.
 
+## A third of the context is gone before you start
+On the Mac, OpenCode also loads skills from `~/.claude/skills` (Claude Code) and `~/.agents/skills` and lists them in
+every prompt: 27 skills, ~3,900 tokens, 12% of the 32K window, for skills the local models can't use well.
+`OPENCODE_DISABLE_EXTERNAL_SKILLS=1` turns that off (the harness sets it). The status line in OpenCode shows how much
+of the window a session uses; a fresh session should start around 9K.
+
 ## Every new session is 10 seconds slower than it should be
 OpenCode writes each session's title with its `small_model`. With the 35B loaded and `small_model` set to the 9B, a
 new session evicted the 35B, loaded the 9B for the title, then loaded the 35B again: ~11 s, every time. The two don't
