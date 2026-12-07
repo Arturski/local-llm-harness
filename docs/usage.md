@@ -14,6 +14,7 @@
 | `bob tunnel status\|restart` | the SSH link to the models |
 | `bob image "…" [-W 1024 -H 768 --seed 7]` | make an image on the server's GPU, saved in `~/harness/images` |
 | `bob ssh` | a shell on the server |
+| `ollama list\|ps\|pull\|run …` | Ollama's own CLI, run on the server over SSH |
 | `mem search "…"`, `mem add "…" -t topic`, `mem index <folder>` | memory and document search |
 | `websearch "…"`, `webread URL` | web search, read a page |
 | `schedule list\|add\|run\|log\|rm` | agent jobs on a timer |
@@ -58,7 +59,11 @@ bob use qwen3:14b      # any installed model works; it is added to OpenCode's li
 The active model becomes the default for `ask`, for new OpenCode sessions (`oc`, the `build`, `plan`, `orchestrator`,
 `researcher`, `browser`, `memory` and `toolsmith` agents, scheduled jobs) and for OpenCode's session titles.
 The `quick`, `free` and `deep` agents always use their own model, so picking one of them switches the GPU to it.
-An OpenCode window that is already open keeps the model it started with; in it, `/models` switches for that session.
+`bob use` also updates OpenCode servers started with `opencode serve`. An `oc` window that is already open keeps the model
+it started with: there, `/models` (or ctrl+p, "switch model") switches. You can also ask any agent to "switch to the 27B".
+
+`ollama` on the Mac runs Ollama's own CLI on the server over SSH, so `ollama list`, `ollama ps`, `ollama pull qwen3:14b`
+and `ollama run <model>` work as usual. Agents may use it too; `ollama rm` asks first.
 
 Any request for a model that isn't loaded still works: Ollama swaps it in (10–20 s) and unloads the other.
 `bob use` just makes that happen once, up front, and keeps everything else pointed at the same model.

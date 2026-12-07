@@ -3,6 +3,7 @@ One line per script: `name` - what it does and how to call it. Agents add their 
 
 - `ask` - one-shot question to a model on bob: `ask "question"`, `git diff | ask "review this"`, `ask -m qwen3.6:35b "..."`
 - `bob` - the GPU server: `bob status`, `bob models`, `bob loaded`, `bob unload`, `bob use quick|free|big|slow` (switch the active model), `bob tunnel status|restart`, `bob image "prompt"`, `bob ssh`
+- `ollama` - Ollama's CLI, run on bob over SSH: `ollama list`, `ollama ps`, `ollama pull <model>`, `ollama run <model>`
 - `mem` - long-term memory and document search: `mem add "fact" -t topic`, `mem search "question"`, `mem index <folder>`, `mem sync`, `mem stats`
 - `websearch` - web search through local SearXNG: `websearch "query" -n 5`
 - `webread` - a web page as readable text: `webread https://example.com --max 6000`

@@ -107,6 +107,7 @@ manages it. Port 11434 must be free on the Mac (no local Ollama).
 | Script | Purpose |
 |---|---|
 | `harness-mcp` | MCP stdio server that exposes the tools as native `harness_*` agent tools |
+| `ollama` | Ollama's CLI, run on the server over SSH |
 | `bob` | the server: `status`, `use` (switch the active model), `models`, `loaded`, `unload`, `tunnel`, `image`, `ssh` |
 | `ask` | one-shot question, streamed, no thinking; reads piped text |
 | `websearch`, `webread` | search through SearXNG; fetch a page as readable text |

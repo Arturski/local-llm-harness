@@ -21,7 +21,8 @@ window: be brief and read only what you need. Your tools (shell, files, browser)
   `bob status` (GPU, temperature, power, loaded models), `bob models`, `df -h`, `schedule list`.
 - The harness commands (`bob`, `ask`, `mem`, `schedule`, ...) are in `__HARNESS__/tools/`; use that full path if one
   isn't found.
-- The models run on the GPU server "bob"; there is no `ollama` command on this Mac. To switch models, run
+- The models run on the GPU server "bob". `ollama` here runs Ollama's CLI on bob over SSH (`ollama list`, `ollama ps`,
+  `ollama pull <model>`, `ollama run <model> "prompt"`). To switch models, run
   `bob use <name>`: quick (qwen3.5:9b), free (huihui_ai/qwen3.5-abliterated:9b), big (qwen3.6:35b), slow (qwen3.8:27b),
   or any name from `bob models`. It loads that model and makes it the default for new sessions and `ask`. The current
   window keeps its model: tell the user to pick the new one with /models (or ctrl+p, "switch model").

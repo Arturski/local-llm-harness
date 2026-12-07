@@ -118,6 +118,7 @@
       "rm -fr *": "ask",
       "rm -R *": "ask",
       "git push *": "ask",
+      "ollama rm *": "ask",
       "osascript *": "ask",
       "launchctl *": "ask",
       "defaults write *": "ask",
