@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# gpu-temp - print the GPU temperature in Celsius as a single number
+set -euo pipefail
+# 1) NVIDIA
+if command -v nvidia-smi &>/dev/null; then
+    val=$(nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>/dev/null | head -1 | tr -d '[:space:]')
+    if [[ -n "$val" && "$val" =~ ^[0-9]+\.?[0-9]*$ ]]; then printf '%.0f\n' "$val"; exit 0; fi
+fi
+# 2) hwmon sensors of GPU drivers (AMD / Intel)
+for d in /sys/class/hwmon/hwmon*/; do
+    case "$(cat "$d/name" 2>/dev/null || true)" in amdgpu|radeon|i915|xe) ;; *) continue ;; esac
+    for f in "$d"/temp*_input; do
+        [ -f "$f" ] || continue
+        val=$(cat "$f" 2>/dev/null || true)
+        [[ "$val" =~ ^[0-9]+$ ]] && { printf '%d\n' $(( val / 1000 )); exit 0; }   # millidegrees
+    done
+done
+echo "N/A" >&2; exit 1

@@ -1,0 +1,26 @@
+#!/bin/bash
+# schedule - run agent jobs on a timer (systemd user timers).
+#   schedule add <name> "<when>" <agent> "<prompt>" [dir]   when = systemd OnCalendar, e.g. "daily", "*-*-* 08:00", "Mon *-*-* 09:00", "hourly"
+#   schedule list | schedule run <name> | schedule log <name> | schedule rm <name>
+set -e
+U="$HOME/.config/systemd/user"; J="$HOME/jobs"; mkdir -p "$U" "$J/logs"
+cmd="${1:-list}"; shift || true
+case "$cmd" in
+  add)
+    [ $# -ge 4 ] || { sed -n '2,5p' "$0"; exit 2; }
+    name=$(echo "$1" | tr -c 'a-zA-Z0-9_-' '-' | sed 's/-*$//'); when="$2"; agent="$3"; prompt="$4"; dir="${5:-$HOME/projects}"
+    systemd-analyze calendar "$when" >/dev/null 2>&1 || { echo "bad time spec: $when (try: systemd-analyze calendar '$when')"; exit 2; }
+    printf 'AGENT=%q\nDIR=%q\nNOTIFY=always\nPROMPT=%q\n' "$agent" "$dir" "$prompt" > "$J/$name.job"
+    printf '[Unit]\nDescription=agent job %s\n\n[Service]\nType=oneshot\nExecStart=%s/tools/agentjob %s\n' "$name" "$HOME" "$name" > "$U/agentjob-$name.service"
+    printf '[Unit]\nDescription=timer for agent job %s\n\n[Timer]\nOnCalendar=%s\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n' "$name" "$when" > "$U/agentjob-$name.timer"
+    systemctl --user daemon-reload; systemctl --user enable --now "agentjob-$name.timer" >/dev/null
+    echo "scheduled $name ($when), next: $(systemctl --user show agentjob-$name.timer -p NextElapseUSecRealtime --value)";;
+  list)
+    systemctl --user list-timers 'agentjob-*' --all --no-pager 2>/dev/null | sed 's/agentjob-//g' | head -30;;
+  run) systemctl --user start --no-block "agentjob-$1.service" && echo "started $1 (results: schedule log $1)";;
+  log) f=$(ls -t "$J/logs/$1"-*.md 2>/dev/null | head -1); [ -n "$f" ] && cat "$f" || echo "no runs yet";;
+  rm)
+    systemctl --user disable --now "agentjob-$1.timer" >/dev/null 2>&1 || true
+    rm -f "$U/agentjob-$1.timer" "$U/agentjob-$1.service" "$J/$1.job"; systemctl --user daemon-reload; echo "removed $1";;
+  *) sed -n '2,5p' "$0";;
+esac

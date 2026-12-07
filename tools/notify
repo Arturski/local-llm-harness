@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+"""notify "message" [-t title] [-p 1-5] [--tags x,y]  - push a notification to the phone via the local ntfy server."""
+import argparse, os, urllib.request, sys
+p = argparse.ArgumentParser(); p.add_argument("message"); p.add_argument("-t", "--title", default="bob")
+p.add_argument("-p", "--priority", default="3"); p.add_argument("--tags", default=""); a = p.parse_args()
+topic = open(os.path.expanduser("~/.config/ntfy-topic")).read().strip()
+h = {"Title": a.title.encode("utf-8").decode("latin-1", "ignore"), "Priority": a.priority}
+if a.tags: h["Tags"] = a.tags
+try:
+    urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:8090/{topic}", data=a.message[:4000].encode(), headers=h), timeout=10)
+    print("sent")
+except Exception as e: sys.exit(f"notify failed: {e}")

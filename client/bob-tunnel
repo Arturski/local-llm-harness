@@ -1,0 +1,15 @@
+#!/bin/bash
+# Opens/closes an SSH tunnel so bob's Ollama is reachable on this Mac at localhost:11434.
+# Usage: bob-tunnel [start|stop|status]     Override the address with BOB_HOST=...
+HOST="${BOB_HOST:?set BOB_HOST, e.g. BOB_HOST=user@bob.your-tailnet.ts.net}"
+PORT=11434
+running() { pgrep -f "ssh .*-L ${PORT}:127.0.0.1:${PORT} .*${HOST}" >/dev/null; }
+case "${1:-start}" in
+  start)
+    if running; then echo "tunnel already up (localhost:${PORT} -> bob)"; exit 0; fi
+    ssh -f -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ConnectTimeout=8 -L ${PORT}:127.0.0.1:${PORT} "$HOST" \
+      && echo "tunnel up: localhost:${PORT} -> bob" || { echo "could not reach bob at $HOST"; exit 1; } ;;
+  stop)   pkill -f "ssh .*-L ${PORT}:127.0.0.1:${PORT} .*${HOST}" && echo "tunnel closed" || echo "no tunnel running" ;;
+  status) if running; then echo "tunnel up"; curl -s --max-time 3 http://127.0.0.1:${PORT}/api/ps | grep -o '"name":"[^"]*"' | cut -d'"' -f4 | sed 's/^/loaded: /'; else echo "tunnel down"; fi ;;
+  *) echo "usage: bob-tunnel [start|stop|status]"; exit 2 ;;
+esac
