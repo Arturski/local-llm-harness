@@ -1,6 +1,11 @@
 # Setup
 
-## 1. Hardware
+Two machines: the **server** (Ubuntu + NVIDIA GPU) serves models; the **Mac** runs the harness.
+Set up the server first.
+
+## Server
+
+### 1. Hardware
 
 Reference machine: laptop with RTX 4080 Laptop GPU (12 GB VRAM), i9-13900HX (32 threads), 32 GB RAM, 1 TB NVMe.
 
@@ -8,9 +13,8 @@ Reference machine: laptop with RTX 4080 Laptop GPU (12 GB VRAM), i9-13900HX (32 
   dense models that spill to the CPU drop to ~10 tokens/s. Mixture-of-experts models (like `qwen3.6:35b`)
   are the exception: only the active part needs to be fast.
 - **Run it plugged in.** On battery the laptop GPU is limited to ~40 W and speeds roughly halve.
-- 30 GB of system RAM is enough for one large model plus the services.
 
-## 2. Install Ubuntu
+### 2. Install Ubuntu
 
 Ubuntu Server 26.04 LTS, using the whole disk, with **"Install OpenSSH server"** ticked.
 The default LVM layout only gives the root volume 100 GB; models need more:
@@ -19,8 +23,8 @@ The default LVM layout only gives the root volume 100 GB; models need more:
 sudo lvextend -r -l +100%FREE /dev/ubuntu-vg/ubuntu-lv
 ```
 
-### Wi-Fi on Ubuntu Server
-Server installs use netplan + systemd-networkd. `tools/` does not cover Wi-Fi; do it once:
+#### Wi-Fi on Ubuntu Server
+Server installs use netplan + systemd-networkd. Do it once (type the password yourself; don't commit the file):
 
 ```bash
 sudo tee /etc/netplan/60-wifi.yaml >/dev/null <<'EOF'
@@ -38,55 +42,87 @@ EOF
 sudo chmod 600 /etc/netplan/60-wifi.yaml && sudo netplan apply
 ```
 
-If the adapter stays `DOWN`, check `cat /sys/class/rfkill/rfkill*/soft`. A `1` means the radio is
-soft-blocked; on Lenovo laptops the Fn+airplane key toggles it. Unblock with
-`echo 0 | sudo tee /sys/class/rfkill/rfkill*/soft`. See [troubleshooting](troubleshooting.md).
+If the adapter stays `DOWN`, see [troubleshooting](troubleshooting.md#wi-fi-adapter-stays-down).
 
-## 3. Optional: passwordless sudo
-
-The installer and the agents' `sudo` steps prompt for your password unless you allow passwordless sudo.
-The reference machine uses it; read [security](security.md) before you do the same:
+### 3. SSH key from the Mac
 
 ```bash
-echo "$USER ALL=(ALL) NOPASSWD:ALL" | sudo tee /etc/sudoers.d/$USER && sudo chmod 440 /etc/sudoers.d/$USER
+ssh-copy-id you@server       # on the Mac
+ssh you@server true          # must work without a password
 ```
 
-## 4. Run the installer
+### 4. Run the server installer
 
 ```bash
-git clone https://github.com/<you>/<this-repo>.git && cd <this-repo>
-LID_IGNORE=1 ./install.sh          # LID_IGNORE=1: keep running with the lid closed
+git clone https://github.com/Arturski/local-llm-harness.git && cd local-llm-harness
+LID_IGNORE=1 IMAGES=1 ./server/install.sh
 ```
 
-What it does, in order (each step can be read in `install.sh`):
+What it does (read `server/install.sh`):
 
-1. Installs `git`, `docker.io`, `python3-numpy`, enables lingering for scheduled jobs.
-2. Installs the recommended NVIDIA driver with `ubuntu-drivers` if none is loaded. Ubuntu ships these
-   pre-signed, so they load with Secure Boot on. **Reboot afterwards.**
-3. Installs Ollama, applies the 32K context / 30 min keep-alive override, pulls the models
-   (`MODELS="..."` to choose, `SKIP_MODELS=1` to skip).
-4. Starts SearXNG on `127.0.0.1:8888` with a generated secret.
-5. Starts ntfy on port 8090 and generates a random topic in `~/.config/ntfy-topic`.
-6. Copies `tools/` to `~/tools`, creates `~/memory`, `~/projects`, `~/jobs`.
-7. Installs Node.js 22, Playwright MCP (into `~/.npm-global`) and headless Chromium (`SKIP_BROWSER=1` to skip).
-8. Installs OpenCode, writes the config, agents and commands into `~/.config/opencode/`.
-9. Generates a web password, installs and starts `opencode-web.service` on port 4096.
-10. Installs `~/.llmrc` and hooks it into `~/.bashrc`.
+1. Installs `curl`, `git`, `zstd` and `ubuntu-drivers-common`.
+2. Installs the recommended NVIDIA driver if none is loaded. Ubuntu ships these pre-signed, so they load with
+   Secure Boot on. **Reboot afterwards.**
+3. Installs Ollama on `127.0.0.1:11434`, applies the 32K context / 30-minute keep-alive override, and pulls the
+   models (`MODELS="..."` to choose, `SKIP_MODELS=1` to skip).
+4. With `IMAGES=1`: creates `~/imagegen` (Python venv, ~5 GB of packages) and downloads Z-Image-Turbo (~30 GB).
+   Nothing runs until an image is requested.
+5. Installs OpenCode with a plain local config, for working on the server directly.
+6. Installs `~/.llmrc` (status box and shortcuts) and hooks it into `~/.bashrc`.
+7. With `LID_IGNORE=1`: ignores the lid switch and masks suspend.
 
-Re-running is safe: secrets (web password, ntfy topic, SearXNG key) and your `tools/README.md` are kept;
-the previous `opencode.json` is backed up.
+The server needs nothing else. Optional: [Tailscale](remote-access.md) to reach it from anywhere.
 
-## 5. Check it
+### Optional: passwordless sudo
+The installer prompts for your password at each `sudo` unless you allow passwordless sudo. Agents run on the Mac,
+not the server, so this no longer gives agents root; it is only convenience for you.
+
+## Mac
+
+### 1. Prerequisites
+
+- [Homebrew](https://brew.sh)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/), running (for web search; `SKIP_SEARCH=1` to skip)
+- Node.js (`brew install node`; for the browser agent; `SKIP_BROWSER=1` to skip)
+- [OpenCode](https://opencode.ai): `curl -fsSL https://opencode.ai/install | bash`
+- No Ollama running on the Mac: the tunnel needs port 11434.
+
+### 2. Run the harness installer
 
 ```bash
-llm-status                         # status box
-ask "Say hello in five words"      # model answers
+git clone https://github.com/Arturski/local-llm-harness.git && cd local-llm-harness
+BOB_HOST=you@server ./harness/install.sh
+```
+
+`BOB_HOST` is anything `ssh` accepts: `you@192.168.1.20`, `you@bob.local`, a `~/.ssh/config` alias, or a Tailscale name.
+It is saved in `~/harness/config/bob-host`, so re-runs don't need it.
+
+What it does (read `harness/install.sh`):
+
+1. Checks that it can reach Ollama on the server over SSH.
+2. Creates `~/harness` and copies the tools (keeping lines agents added to `tools/README.md`); installs `uv`.
+3. Installs and starts the launchd tunnel `local.harness.bob-tunnel` (`localhost:11434` → the server).
+4. Starts SearXNG in Docker on `127.0.0.1:8888` with a generated secret.
+5. Installs Playwright MCP and its Chromium.
+6. Writes OpenCode's config, agents, commands and `AGENTS.md` into `~/.config/opencode/` (the old
+   `opencode.json` is backed up).
+7. Adds `~/harness/shell.zsh` to `~/.zshrc`.
+8. Builds the memory index.
+
+### 3. Check it
+
+Open a new terminal:
+
+```bash
+bob status                         # server: GPU, power, tunnel, loaded models
+ask "Say hello in five words"      # a model answers through the tunnel
 websearch "ubuntu 26.04" -n 3      # web search works
 mem add "test note" -t test && mem search "test"
-notify "hello from the harness"    # arrives on the phone once ntfy is set up
-opencode mcp list                  # bob and pw connected
+notify "hello"                     # macOS notification
+opencode mcp list                  # harness and pw connected
+harness-test                       # everything, end to end (~15 minutes)
 ```
 
-## 6. Phone and remote access
-
-See [usage](usage.md#phone) and [remote access](remote-access.md).
+### Phone notifications (optional)
+`notify` also posts to an [ntfy](https://ntfy.sh) topic URL if you put one in `~/harness/config/ntfy-url`
+(for example `https://ntfy.sh/<long-random-topic>`). Anyone who knows the topic can read it, so make it unguessable.

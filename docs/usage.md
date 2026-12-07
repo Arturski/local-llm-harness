@@ -1,97 +1,89 @@
 # Usage
 
-## Shell shortcuts
+## On the Mac
 
-Every interactive login (terminal or SSH) shows a status box and the shortcut list. A dim line above each
-prompt shows `[battery | loaded model]`.
+`harness-help` prints this list.
 
 | Shortcut | What it does |
 |---|---|
-| `q` / `qf` / `qb` / `qs` | chat with quick 9B / abliterated 9B / big 35B / slow 27B |
-| `ask "…"` / `askf "…"` / `askb "…"` | one-shot question, answer printed, no thinking |
-| `oc` / `ocf` / `ocb` | OpenCode agent in the current folder, on quick / abliterated / big model |
-| `models`, `loaded`, `unload` | list installed models, show what is in memory, free the GPU |
-| `gpu`, `gpuw` | GPU snapshot, live GPU view |
-| `perf`, `quiet` | power profile performance / balanced (needs sudo) |
-| `webpw`, `web-status`, `web-restart` | web UI password, service status, restart |
-| `llm-status`, `llm-help` | status box, shortcut list |
-| `imagine "…"` | generate an image into `~/images` |
-| `bench run`, `bench show` | score models on your own tasks; see what failed |
-| `hub status`, `hub-url`, `hub-restart` | hub data as JSON, its phone address, restart it |
-| `hub transcribe FILE`, `hub speak "…" -o out.wav` | speech to text, text to speech |
+| `oc` / `ocq` / `ocf` | OpenCode agent in the current folder: default 35B / quick 9B / unrestricted 9B |
+| `ask "…"` / `askb "…"` / `askf "…"` | one-shot answer (9B / 35B / abliterated); pipe text in: `git diff \| ask "review this"` |
+| `bob status` | server GPU, temperature, power, CPU, RAM, disk, tunnel, loaded models |
+| `bob models`, `bob loaded`, `bob unload` | installed models, what is in memory, free the GPU |
+| `bob tunnel status\|restart` | the SSH link to the models |
+| `bob image "…" [-W 1024 -H 768 --seed 7]` | make an image on the server's GPU, saved in `~/harness/images` |
+| `bob ssh` | a shell on the server |
+| `mem search "…"`, `mem add "…" -t topic`, `mem index <folder>` | memory and document search |
+| `websearch "…"`, `webread URL` | web search, read a page |
+| `schedule list\|add\|run\|log\|rm` | agent jobs on a timer |
+| `bench run`, `bench show` | score the models on your tasks |
+| `harness-test` | check the harness end to end |
+| `hh` | `cd ~/harness` |
 
-Model names live at the top of `~/.llmrc` (`LLM_MAIN`, `LLM_FREE`, `LLM_BIG`, `LLM_SLOW`).
-
-In a chat: `/bye` leaves, `/set nothink` turns thinking off, `/?` lists more.
+Model names are at the top of `~/harness/shell.zsh` (`LLM_MAIN`, `LLM_FREE`, `LLM_BIG`, `LLM_SLOW`).
 
 ## Agents
 
-Pick an agent in the web UI, with Tab in the OpenCode terminal UI, or with `opencode run --agent <name> "…"`.
+Pick one with Tab in OpenCode, `oc --agent <name>`, or `opencode run --agent <name> "…"`.
+Agents work in the folder you start them in, and can freely use `~/harness`, `/tmp` and `~/Downloads`.
+Anything else outside the folder needs your approval (and some places are always off limits; see [security](security.md)).
 
 - **Everyday**: `quick` for fast answers, `build` (default) for real work in a project folder.
 - **Research**: `researcher` or `/research <question>`. It searches, reads at least two sources, cites URLs, and cannot edit files.
-- **Web pages that need clicking**: `browser`. It will not enter passwords or payment details, and will not submit purchases, posts or messages. That is an instruction to the model, not a technical block.
-- **Memory**: say "remember …", or use `/remember …` and `/recall …`. Notes are in `~/memory/`.
-- **New tools**: `/tool <what it should do>`. The toolsmith writes, tests and documents a script in `~/tools`.
-- **Bigger jobs**: `orchestrator` or `/job <description>`. Keeps a todo plan and should delegate steps.
-  It does not do so reliably; verify its results.
+- **Web pages that need clicking**: `browser`. It is told never to enter passwords or payment details or to submit
+  purchases, posts or messages. That is an instruction to the model, not a technical block.
+- **Memory**: say "remember …", or `/remember …` and `/recall …`.
+- **New tools**: `/tool <what it should do>`. The toolsmith writes, tests and documents a script in `~/harness/tools`.
+- **Bigger jobs**: `orchestrator` or `/job <description>`. Keeps a todo plan; it rarely delegates, so verify its results.
 - **Hard reasoning**: `deep` (27B, ~10 tokens/s).
 - **Unrestricted**: `free`.
-- **Images**: ask any agent to "make an image of …" (it calls `bob_generate_image`), or attach a picture or
-  screenshot and ask about it. All chat models read images.
-- **Audio files**: "transcribe ~/Downloads/meeting.m4a and summarise it" uses `bob_transcribe_audio`.
+- **Images**: ask any agent to "make an image of …" (`harness_generate_image`), or attach a picture or screenshot
+  and ask about it.
+
+In OpenCode, `/undo` reverts the last change and `/sessions` reopens an earlier session.
 
 ## Documents
 
-Make your files searchable by meaning:
-
 ```bash
-mem index ~/projects ~/Documents/notes     # re-run to pick up changes
+mem index ~/Documents/notes ~/code/some-project     # re-run to pick up changes
 mem search "what did I decide about the database" -n 5
 mem stats
 ```
 
-Agents use the same index through `bob_memory_search`.
+Agents use the same index through `harness_memory_search`.
 
 ## Scheduled jobs
 
 ```bash
-schedule add briefing "*-*-* 08:00" researcher "Summarise today's top AI news with sources"
-schedule list                 # next run times
-schedule run briefing         # run now
+schedule add briefing "weekdays 08:00" researcher "Summarise today's top AI news with sources"
+schedule add tidy "every 2h" build "..." ~/code/project     # optional working folder
+schedule list                 # all jobs and their schedule
+schedule run briefing         # run now, print the log
 schedule log briefing         # latest result
 schedule rm briefing
 ```
 
-`<when>` is systemd `OnCalendar` syntax: `hourly`, `daily`, `Mon *-*-* 09:00`. Check one with
-`systemd-analyze calendar "<when>"`. Each run sends its result to the phone.
+`<when>`: `08:30`, `daily 7:05`, `weekdays 09:00`, `mon,thu 18:00`, `hourly`, `hourly :15`, `every 30m`, `every 2h`.
+Each run ends with a notification. Jobs run while you are logged in; a run missed during sleep happens on wake.
+Unattended jobs can't approve `ask` rules, so a job that needs `sudo` or `rm -r` stops there.
 
-## Phone
+## Images
 
-1. Install **Tailscale** and sign in to the same account as the machine ([remote access](remote-access.md)).
-2. **Web UI**: open `https://<machine>.<tailnet>.ts.net` in Chrome, user = your Linux user, password = `webpw`.
-   Use "Add to Home screen" / "Install app".
-3. **Hub** (voice, images, dashboard): open `https://<machine>.<tailnet>.ts.net:10000` (`hub-url` prints it),
-   any user name, password = `webpw`. Allow the microphone. Add it to the home screen too.
-4. **Notifications**: install **ntfy**, add server `https://<machine>.<tailnet>.ts.net:8443`, subscribe to the topic
-   from `cat ~/.config/ntfy-topic`. Allow it to run in the background.
+`bob image "a lighthouse at dusk, oil painting"` takes about 40 seconds the first time after a chat (it unloads the
+chat model, loads the image model, generates, exits). The chat model loads again on the next question.
+Images and their prompt and seed (PNG metadata) are kept in `~/harness/images`.
 
-On the home network without Tailscale, `http://<machine-ip>:4096` and `http://<machine-ip>:8090` also work,
-but the password then crosses the Wi-Fi unencrypted.
+## On the server
 
-## From another computer
+SSH in (`bob ssh`) for a status box and these shortcuts (`llm-help`):
 
-Use the GPU from your laptop or desktop, while the agent works on that computer's files:
+| Shortcut | What it does |
+|---|---|
+| `q` / `qf` / `qb` / `qs` | chat with quick 9B / abliterated 9B / big 35B / slow 27B |
+| `ask "…"` / `askf` / `askb` | one-shot question |
+| `oc` / `ocf` / `ocb` | plain OpenCode in the current folder (no harness tools) |
+| `models`, `loaded`, `unload` | list, show loaded, free the GPU |
+| `gpu`, `gpuw` | GPU snapshot, live view |
+| `perf`, `quiet` | power profile performance / balanced |
 
-```bash
-cp client/bob-tunnel ~/.local/bin/ && chmod +x ~/.local/bin/bob-tunnel
-mkdir -p ~/.config/opencode && cp client/opencode.json ~/.config/opencode/opencode.json
-curl -fsSL https://opencode.ai/install | bash
-
-export BOB_HOST=user@<machine>.<tailnet>.ts.net    # or user@<machine-ip>
-bob-tunnel                                          # start | stop | status
-cd ~/some-project && opencode
-```
-
-The tunnel forwards `localhost:11434` to the machine's Ollama over SSH, using your SSH key.
-Port 11434 must be free on the client (no local Ollama running).
+In a chat: `/bye` leaves, `/set nothink` turns thinking off.

@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""schedule - run agent jobs on a timer (macOS launchd; the Mac must be awake, missed runs happen on wake).
+
+  schedule add <name> "<when>" <agent> "<prompt>" [dir]
+  schedule list
+  schedule run <name>          run now and print the result
+  schedule log <name>          latest result
+  schedule rm <name>
+
+<when>:  "08:30" or "daily 08:30"      every day
+         "weekdays 09:00"              Monday-Friday
+         "mon 09:00" / "mon,thu 18:00" given weekdays
+         "hourly" / "hourly :15"       every hour (at minute 15)
+         "every 30m" / "every 2h"      fixed interval
+"""
+import json, os, plistlib, re, subprocess, sys, time
+from pathlib import Path
+
+HH = Path(os.environ.get("HARNESS_HOME", Path.home() / "harness"))
+JOBS, LOGS = HH / "jobs", HH / "jobs/logs"
+LA = Path.home() / "Library/LaunchAgents"
+TOOLS = Path(__file__).resolve().parent
+DAYS = {"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
+UID = os.getuid()
+
+
+def label(n):
+    return f"local.harness.job.{n}"
+
+
+def parse_when(w):
+    w = w.strip().lower()
+    m = re.fullmatch(r"every (\d+)\s*(m|min|h|hour)s?", w)
+    if m:
+        return {"StartInterval": int(m[1]) * (60 if m[2].startswith("m") else 3600)}
+    m = re.fullmatch(r"hourly(?: :?(\d{1,2}))?", w)
+    if m:
+        return {"StartCalendarInterval": {"Minute": int(m[1] or 0)}}
+    m = re.fullmatch(r"(?:(daily|weekdays|[a-z,]+) )?(\d{1,2}):(\d{2})", w)
+    if not m:
+        raise ValueError(f"can't read time spec {w!r}; see: schedule --help")
+    h, mi = int(m[2]), int(m[3])
+    if h > 23 or mi > 59:
+        raise ValueError("hour must be 0-23 and minute 0-59")
+    days = m[1] or "daily"
+    if days == "daily":
+        return {"StartCalendarInterval": {"Hour": h, "Minute": mi}}
+    ds = [1, 2, 3, 4, 5] if days == "weekdays" else [DAYS[d[:3]] for d in days.split(",") if d[:3] in DAYS]
+    if not ds:
+        raise ValueError(f"unknown day(s) {days!r}")
+    return {"StartCalendarInterval": [{"Weekday": d, "Hour": h, "Minute": mi} for d in ds]}
+
+
+def launchctl(*a):
+    return subprocess.run(["launchctl", *a], capture_output=True, text=True)
+
+
+def last_log(n):
+    logs = sorted(LOGS.glob(f"{n}-*.md"))
+    return logs[-1] if logs else None
+
+
+def main():
+    a = sys.argv[1:]
+    cmd = a[0] if a else "list"
+    if cmd in ("-h", "--help", "help"):
+        print(__doc__); return
+    JOBS.mkdir(parents=True, exist_ok=True); LOGS.mkdir(parents=True, exist_ok=True)
+    if cmd == "add":
+        if len(a) < 5:
+            sys.exit(__doc__)
+        name = re.sub(r"[^a-zA-Z0-9_-]+", "-", a[1]).strip("-")
+        try:
+            sched = parse_when(a[2])
+        except ValueError as e:
+            sys.exit(str(e))
+        job = {"agent": a[3], "prompt": a[4], "dir": a[5] if len(a) > 5 else str(HH / "projects"),
+               "notify": "always", "when": a[2]}
+        (JOBS / f"{name}.job").write_text(json.dumps(job, indent=1))
+        LA.mkdir(parents=True, exist_ok=True)
+        plist = {"Label": label(name), "ProgramArguments": [str(TOOLS / "agentjob"), name],
+                 "EnvironmentVariables": {"HARNESS_HOME": str(HH)},
+                 "StandardOutPath": str(LOGS / f"{name}.launchd.log"), "StandardErrorPath": str(LOGS / f"{name}.launchd.log"),
+                 **sched}
+        pf = LA / f"{label(name)}.plist"
+        launchctl("bootout", f"gui/{UID}/{label(name)}")
+        pf.write_bytes(plistlib.dumps(plist))
+        r = launchctl("bootstrap", f"gui/{UID}", str(pf))
+        if r.returncode:
+            sys.exit(f"launchctl failed: {r.stderr.strip()}")
+        print(f"scheduled {name} ({a[2]}) with agent {a[3]}")
+    elif cmd == "list":
+        jobs = sorted(JOBS.glob("*.job"))
+        if not jobs:
+            print('no scheduled jobs. Add one: schedule add <name> "<when>" <agent> "<prompt>"'); return
+        for f in jobs:
+            n, j = f.stem, json.loads(f.read_text())
+            loaded = launchctl("print", f"gui/{UID}/{label(n)}").returncode == 0
+            lg = last_log(n)
+            if lg:
+                m = re.search(r"exit=(\d+)\s*$", lg.read_text())
+                res = ("ok" if m and m[1] == "0" else f"FAILED ({m[1] if m else '?'})") + " " + lg.stem[len(n) + 1:]
+            else:
+                res = "never run"
+            print(f"{n:<20} {j['agent']:<10} {j.get('when', ''):<18} last: {res}{'' if loaded else '   [timer not loaded]'}")
+            print(f"    {j['prompt'][:110]}")
+    elif cmd == "run":
+        if len(a) < 2 or not (JOBS / f"{a[1]}.job").exists():
+            sys.exit(f"no job named {a[1] if len(a) > 1 else ''} (schedule list)")
+        print(f"running {a[1]}...", flush=True)
+        r = subprocess.run([str(TOOLS / "agentjob"), a[1]], capture_output=True, text=True)
+        lg = last_log(a[1])
+        print(lg.read_text() if lg else r.stdout + r.stderr)
+        sys.exit(r.returncode)
+    elif cmd == "log":
+        lg = last_log(a[1]) if len(a) > 1 else None
+        print(lg.read_text() if lg else "no runs yet")
+    elif cmd == "rm":
+        if len(a) < 2 or not (JOBS / f"{a[1]}.job").exists():
+            sys.exit(f"no job named {a[1] if len(a) > 1 else ''}")
+        launchctl("bootout", f"gui/{UID}/{label(a[1])}")
+        (LA / f"{label(a[1])}.plist").unlink(missing_ok=True)
+        (JOBS / f"{a[1]}.job").unlink()
+        print(f"removed {a[1]} (its logs stay in {LOGS})")
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

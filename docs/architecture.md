@@ -1,55 +1,85 @@
 # Architecture
 
 ```
- Phone (browser, ntfy app)      Other computer (OpenCode client)       Terminal / SSH on the machine
-        │  HTTPS via Tailscale            │  SSH tunnel :11434                    │  bash + ~/.llmrc
-        │  (:443 web UI, :10000 hub)      │                                       │
-        ▼                                 ▼                                       ▼
- ┌──────────────────────────────────────────────────────────────────────────────────────────────┐
- │  the machine (Ubuntu, NVIDIA GPU)                                                            │
- │                                                                                              │
- │  opencode-web.service ── OpenCode server :4096 (password) ── agents, sessions, compaction   │
- │        │                                                                                     │
- │        ├── MCP "bob"  (tools/bob-mcp) ── websearch ── SearXNG :8888 (docker, localhost)      │
- │        │                              ├─ webread                                             │
- │        │                              ├─ mem ── ~/memory/*.md + .index.sqlite                │
- │        │                              └─ notify ── ntfy :8090 (docker) ── phone              │
- │        ├── MCP "pw"   (playwright-mcp) ── headless Chromium (browser agent only)             │
- │        └── models ── Ollama :11434 (localhost) ── GPU                                        │
- │                                                                                              │
- │  bob-hub :8100 (user service) ── status · voice (Whisper, Kokoro → OpenCode API) · images    │
- │        └── Z-Image-Turbo 4-bit on GPU, swapped with the chat model ── ~/images              │
- │  systemd user timers ── tools/agentjob ── `opencode run --agent X` ── log + notify           │
- │  tailscaled ── `tailscale serve` HTTPS :443 → :4096, :8443 → :8090, :10000 → :8100           │
- └──────────────────────────────────────────────────────────────────────────────────────────────┘
+ Mac (the harness)                                                 GPU server "bob" (only models)
+ ┌──────────────────────────────────────────────────────┐          ┌──────────────────────────────────────┐
+ │ terminal: oc / ask / bob / mem / schedule ...        │          │ Ollama  127.0.0.1:11434  ── GPU      │
+ │                                                      │          │                                      │
+ │ OpenCode (agents, sessions, compaction)              │  SSH     │ sshd                                 │
+ │   ├─ provider "bob" ── localhost:11434 ──────────────┼─tunnel──▶│                                      │
+ │   ├─ MCP "harness" (tools/harness-mcp)               │          │ on demand, via ssh:                  │
+ │   │    ├─ websearch ── SearXNG :8888 (Docker)        │          │   ~/imagegen/imagine.py              │
+ │   │    ├─ webread                                    │          │   (loads, makes one image, exits)    │
+ │   │    ├─ mem ── ~/harness/memory + .index.sqlite ───┼─embed───▶│                                      │
+ │   │    ├─ notify ── macOS notification               │          │ tailscaled (for later remote use)    │
+ │   │    └─ generate_image ── `bob image` ─────────────┼──ssh────▶│                                      │
+ │   └─ MCP "pw" (Playwright) ── headless Chromium      │          │ plain local OpenCode + ~/.llmrc      │
+ │                                                      │          │ (for working on the server itself)   │
+ │ launchd: local.harness.bob-tunnel (keeps the tunnel) │          └──────────────────────────────────────┘
+ │ launchd: local.harness.job.* ── agentjob ── notify   │
+ └──────────────────────────────────────────────────────┘
 ```
 
-## Components
+## Why split it this way
 
-### Models: Ollama
-- Listens on `127.0.0.1:11434` only. Other computers reach it through an SSH tunnel.
-- `config/systemd/ollama-override.conf` sets a 32K default context (`OLLAMA_CONTEXT_LENGTH`) and keeps
-  models loaded for 30 minutes (`OLLAMA_KEEP_ALIVE`).
-- Thinking is switched off for the two 9B models (`reasoningEffort: none` in `opencode.json`). With thinking on,
-  `qwen3.5:9b` sometimes put its whole final answer in the reasoning channel, so the user saw nothing.
+- **The server stays simple.** It runs Ollama, SSH, Tailscale and the NVIDIA services. No web servers, no Docker,
+  no agent processes. Fewer things to break, patch or expose; reboots just work.
+- **Agents work where your files are.** Projects, documents and downloads live on the Mac, so the agents run there
+  and only send prompts to the GPU.
+- **One transport.** Everything the Mac needs from the server goes through SSH: the tunnel for the model API and a
+  one-off `ssh` for image generation. Ollama never listens on the network.
+
+## The server
+
+| Piece | Details |
+|---|---|
+| Ollama | `127.0.0.1:11434`. `server/ollama-override.conf` sets a 32K default context and a 30-minute keep-alive. |
+| Models | see the table below |
+| Image generation | `~/imagegen` (Python venv + Z-Image-Turbo, 4-bit). `imagine.py` unloads the chat models through the Ollama API, generates one image, prints JSON and exits. No service. |
+| Plain OpenCode | `~/.config/opencode` with a local `ollama` provider and basic permission rules, no MCP. |
+| Shell | `~/.llmrc`: status box at login, `[battery \| loaded model]` above the prompt, shortcuts. |
+| Tailscale | `tailscaled` stays running for later use from a phone or other devices. Nothing is served over it now. |
+| Lid / suspend | `LID_IGNORE=1` makes a laptop keep running with the lid closed. |
 
 | Role | Model | Size | Notes |
 |---|---|---|---|
-| quick | `qwen3.5:9b` | 6.6 GB | fully on GPU |
-| free | `huihui_ai/qwen3.5-abliterated:9b` | 6.6 GB | community abliterated build, refusals removed |
+| quick | `qwen3.5:9b` | 6.6 GB | fully on GPU, thinking off |
+| free | `huihui_ai/qwen3.5-abliterated:9b` | 6.6 GB | community abliterated build, refusals removed, thinking off |
 | big (default) | `qwen3.6:35b` | 22 GB on disk | mixture-of-experts; ~10 GB resident, 98% on GPU, as fast as the 9B |
-| slow | `qwen3.8:27b` | 17 GB | dense; split ~50/50 GPU/CPU, ~10 tok/s |
-| embeddings | `qwen3-embedding:0.6b` | 0.6 GB | runs on CPU (`num_gpu: 0`) so it never evicts a chat model |
+| slow | `qwen3.8:27b` | 17 GB | dense; split ~50/50 GPU/CPU, ~10 tokens/s |
+| embeddings | `qwen3-embedding:0.6b` | 0.6 GB | runs on the CPU so it never evicts a chat model |
 
-All four chat models accept images (`attachment: true` in `opencode.json`).
-The hub adds three non-Ollama models: Whisper `large-v3-turbo` (speech to text), Kokoro (text to speech)
-and Z-Image-Turbo (text to image). See [the hub](hub.md) for how they share the 12 GB GPU.
+Thinking is off for the 9B models (`reasoningEffort: none`): with it on, `qwen3.5:9b` sometimes put its whole
+answer in the reasoning channel and the user saw nothing.
 
-### Agent framework: OpenCode
-- One OpenCode server (`opencode serve`) runs as a systemd service and serves the web UI.
-  The terminal `opencode` command and `opencode run` use the same config in `~/.config/opencode/`.
-- `AGENTS.md` is the global instruction file every agent gets: which tools exist and when to use them.
-- **Agents** (`config/opencode/agents/`):
+## The Mac
+
+Everything lives in `~/harness` (`HARNESS_HOME`):
+
+| Folder | Contents |
+|---|---|
+| `tools/` | the scripts below; agents add their own and list them in `tools/README.md` |
+| `memory/` | Markdown notes, `MEMORY.md` index, `.index.sqlite` vectors |
+| `jobs/` | `<name>.job` files; `logs/` with one Markdown log per run, plus the tunnel log |
+| `images/` | generated images |
+| `bench/` | `tasks.yaml` and results |
+| `projects/` | scratch space agents may use freely |
+| `tests/` | `harness-test` results |
+| `config/` | `bob-host` (how to reach the server), optional `ntfy-url` |
+| `searxng/` | SearXNG settings with its secret key |
+
+### Tunnel
+`~/Library/LaunchAgents/local.harness.bob-tunnel.plist` runs `ssh -N -L 127.0.0.1:11434:127.0.0.1:11434 <bob>`
+with `KeepAlive`, so launchd restarts it after sleep, network changes or a server reboot. `bob tunnel status|restart`
+manages it. Port 11434 must be free on the Mac (no local Ollama).
+
+### OpenCode
+- Config in `~/.config/opencode/`, rendered from `harness/opencode/` by the installer.
+- Provider `bob` points at the tunnel. `enabled_providers: ["bob"]` hides OpenCode's cloud models, so nothing
+  leaves your machines by accident.
+- `AGENTS.md` is the instruction file every agent gets: work in the current folder, which tools exist, and
+  "only say you did something if a tool did it".
+- **Agents** (`harness/opencode/agents/`):
 
 | Agent | Mode | Model | Purpose |
 |---|---|---|---|
@@ -62,49 +92,42 @@ and Z-Image-Turbo (text to image). See [the hub](hub.md) for how they share the 
 | researcher | all | default | web + local research with sources, cannot edit |
 | browser | all | default | the only agent with browser tools |
 | memory | all | default | saves and recalls notes |
-| toolsmith | all | default | builds, tests and documents scripts in `~/tools` |
+| toolsmith | all | default, thinking off | builds, tests and documents scripts in `~/harness/tools` |
 
-- **Commands** (`config/opencode/commands/`): `/research`, `/remember`, `/recall`, `/tool`, `/job`.
+- **Commands** (`harness/opencode/commands/`): `/research`, `/remember`, `/recall`, `/tool`, `/job`.
 - **Compaction**: automatic summary when the context nears the limit, keeping the last 6,000 tokens verbatim,
-  20% buffer. OpenCode's own system prompt and tool definitions take about 7,600 tokens, which is why
-  the context was raised from 16K to 32K.
-- `enabled_providers: ["ollama"]` hides OpenCode's free cloud models so nothing leaves the machine by accident.
+  20% buffer. OpenCode's system prompt and tool definitions take about 7,600 tokens, which is why the context is 32K.
 
-### Tools: `tools/`
-Plain scripts on `PATH`, usable by you and by agents:
+### Tools (`harness/tools/`)
 
 | Script | Purpose |
 |---|---|
-| `bob-mcp` | MCP stdio server that exposes the tools below as native agent tools |
+| `harness-mcp` | MCP stdio server that exposes the tools as native `harness_*` agent tools |
+| `bob` | the server: `status`, `models`, `loaded`, `unload`, `tunnel`, `image`, `ssh` |
+| `ask` | one-shot question, streamed, no thinking; reads piped text |
 | `websearch`, `webread` | search through SearXNG; fetch a page as readable text |
 | `mem` | `add`, `search`, `index <folder>`, `sync`, `stats` for memory and document search |
-| `notify` | push to the phone through ntfy |
-| `agentjob`, `schedule` | run saved agent jobs; manage their systemd timers |
-| `hub` | client for the hub: `image`, `transcribe`, `speak`, `status`, `unload` |
-| `bench` | scores models on `~/bench/tasks.yaml`; results in `~/bench/results/` |
-| `gpu-temp` | example tool, written by the toolsmith agent |
+| `notify` | macOS notification (and an ntfy URL if `config/ntfy-url` exists) |
+| `schedule`, `agentjob` | manage launchd jobs; run one saved job |
+| `bench` | score models on `bench/tasks.yaml` |
+| `harness-test`, `harness-test-long` | end-to-end checks; see [testing](testing.md) |
 
-Why an MCP server instead of telling agents to run the scripts in the shell: small models often
-tried to call `websearch` as if it were a built-in tool and failed. As native tools they are called reliably.
+Python tools that need packages (`mem`, `bench`) run with `uv run --script` and inline dependencies, so nothing is
+installed into the system Python.
+
+Why an MCP server instead of telling agents to run the scripts: small models often tried to call `websearch` as if
+it were a built-in tool and failed. As native tools they are called reliably.
 
 ### Memory
-- Notes are Markdown files in `~/memory/` with an index file `MEMORY.md`. You can read and edit them;
-  run `mem sync` afterwards.
-- `mem` chunks text (~1,200 characters), embeds it with `qwen3-embedding:0.6b`, and stores vectors in
-  `~/memory/.index.sqlite`. Search is cosine similarity in NumPy; fine for tens of thousands of chunks.
-- `mem index ~/projects` adds your files (text and code) to the same index as `doc` entries.
+- Notes are Markdown files with an index `MEMORY.md`. Edit them freely; run `mem sync` afterwards.
+- `mem` chunks text (~1,200 characters), embeds it with `qwen3-embedding:0.6b` on the server (through the tunnel),
+  and stores vectors in `memory/.index.sqlite`. Search is cosine similarity in NumPy.
+- `mem index ~/Documents/notes` adds your own files to the same index.
 
 ### Scheduled jobs
-- `schedule add <name> "<OnCalendar>" <agent> "<prompt>"` writes `~/jobs/<name>.job` and a systemd **user**
-  timer. `loginctl enable-linger` lets jobs run while you are logged out; `Persistent=true` runs a missed job at boot.
-- `agentjob` wraps the prompt ("this is an unattended scheduled job…"), runs `opencode run`, logs to
-  `~/jobs/logs/`, and sends the last lines to the phone.
-- In unattended runs any permission rule set to `ask` is automatically rejected, which is the safe default.
-
-### Interfaces
-- **Shell**: `~/.llmrc` prints a status box at login (battery, power profile, GPU memory/temperature/power,
-  Ollama state, loaded model, disk) and puts `[battery | loaded model]` above every prompt. See [usage](usage.md).
-- **Web UI**: OpenCode's own web interface on port 4096, HTTP basic auth.
-- **Hub**: dashboard, voice and images on `127.0.0.1:8100`, same password. See [the hub](hub.md).
-- **Client on another computer**: `client/bob-tunnel` forwards port 11434 over SSH; `client/opencode.json`
-  points OpenCode at it. Files and commands stay on the client; only inference runs on the GPU machine.
+- `schedule add <name> "<when>" <agent> "<prompt>" [folder]` writes `jobs/<name>.job` and a launchd agent
+  `local.harness.job.<name>`. `<when>`: `08:30`, `daily 7:05`, `weekdays 09:00`, `mon,thu 18:00`, `hourly`,
+  `hourly :15`, `every 30m`, `every 2h`.
+- `agentjob` runs `opencode run --agent <agent>` with a 30-minute limit, logs to `jobs/logs/`, and sends a notification.
+- Unattended runs reject any permission rule set to `ask`, which is the safe default.
+- launchd runs jobs only while you are logged in; a job missed during sleep runs when the Mac wakes.

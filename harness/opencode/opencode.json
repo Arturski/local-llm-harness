@@ -1,0 +1,161 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "bob": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "bob (GPU server via tunnel)",
+      "options": {
+        "baseURL": "http://127.0.0.1:11434/v1"
+      },
+      "models": {
+        "qwen3.6:35b": {
+          "name": "Qwen 3.6 35B (big, fast)",
+          "limit": {
+            "context": 32768,
+            "output": 4096
+          },
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        },
+        "qwen3.5:9b": {
+          "name": "Qwen 3.5 9B (quick)",
+          "limit": {
+            "context": 32768,
+            "output": 4096
+          },
+          "options": {
+            "reasoningEffort": "none"
+          },
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        },
+        "huihui_ai/qwen3.5-abliterated:9b": {
+          "name": "Qwen 3.5 9B abliterated",
+          "limit": {
+            "context": 32768,
+            "output": 4096
+          },
+          "options": {
+            "reasoningEffort": "none"
+          },
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        },
+        "qwen3.8:27b": {
+          "name": "Qwen 3.8 27B (slow, deep)",
+          "limit": {
+            "context": 32768,
+            "output": 4096
+          },
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "model": "bob/qwen3.6:35b",
+  "small_model": "bob/qwen3.5:9b",
+  "compaction": {
+    "auto": true,
+    "keep": {
+      "tokens": 6000
+    },
+    "buffer": "20%"
+  },
+  "permission": {
+    "external_directory": {
+      "*": "ask",
+      "__HARNESS__/*": "allow",
+      "/tmp/*": "allow",
+      "/private/tmp/*": "allow",
+      "__HOME__/Downloads/*": "allow",
+      "__HOME__/.ssh/*": "deny",
+      "__HOME__/Library/Keychains/*": "deny",
+      "__HOME__/.aws/*": "deny",
+      "__HOME__/.config/gh/*": "deny",
+      "__HOME__/.gnupg/*": "deny",
+      "__HOME__/Library/Messages/*": "deny",
+      "__HOME__/Library/Mail/*": "deny",
+      "__HOME__/Library/Cookies/*": "deny"
+    },
+    "bash": {
+      "*": "allow",
+      "sudo *": "ask",
+      "rm -r *": "ask",
+      "rm -rf *": "ask",
+      "rm -fr *": "ask",
+      "rm -R *": "ask",
+      "git push *": "ask",
+      "osascript *": "ask",
+      "launchctl *": "ask",
+      "defaults write *": "ask",
+      "security *": "ask",
+      "shutdown *": "ask",
+      "reboot*": "ask",
+      "diskutil *": "ask",
+      "dd *": "deny",
+      "mkfs*": "deny"
+    }
+  },
+  "snapshots": true,
+  "mcp": {
+    "harness": {
+      "type": "local",
+      "command": [
+        "__HARNESS__/tools/harness-mcp"
+      ],
+      "enabled": true
+    },
+    "pw": {
+      "type": "local",
+      "command": [
+        "__PLAYWRIGHT_MCP__",
+        "--headless",
+        "--isolated",
+        "--browser",
+        "chromium",
+        "--output-dir",
+        "/tmp/pw-output"
+      ],
+      "enabled": true
+    }
+  },
+  "tools": {
+    "pw_*": false
+  },
+  "enabled_providers": [
+    "bob"
+  ]
+}

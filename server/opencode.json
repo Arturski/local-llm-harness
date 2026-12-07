@@ -1,0 +1,28 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Ollama (this machine)",
+      "options": { "baseURL": "http://127.0.0.1:11434/v1" },
+      "models": {
+        "qwen3.6:35b": { "name": "Qwen 3.6 35B (big, fast)", "limit": { "context": 32768, "output": 4096 }, "attachment": true },
+        "qwen3.5:9b": { "name": "Qwen 3.5 9B (quick)", "limit": { "context": 32768, "output": 4096 }, "attachment": true,
+                        "options": { "reasoningEffort": "none" } },
+        "huihui_ai/qwen3.5-abliterated:9b": { "name": "Qwen 3.5 9B abliterated", "limit": { "context": 32768, "output": 4096 },
+                        "attachment": true, "options": { "reasoningEffort": "none" } },
+        "qwen3.8:27b": { "name": "Qwen 3.8 27B (slow, deep)", "limit": { "context": 32768, "output": 4096 }, "attachment": true }
+      }
+    }
+  },
+  "model": "ollama/qwen3.6:35b",
+  "small_model": "ollama/qwen3.5:9b",
+  "enabled_providers": ["ollama"],
+  "compaction": { "auto": true, "keep": { "tokens": 6000 }, "buffer": "20%" },
+  "permission": {
+    "external_directory": { "*": "allow", "__HOME__/.ssh/*": "deny" },
+    "bash": { "*": "allow", "sudo *": "ask", "rm -rf *": "ask", "rm -r *": "ask", "git push *": "ask",
+              "shutdown *": "ask", "reboot*": "ask", "dd *": "deny", "mkfs*": "deny" }
+  },
+  "snapshots": true
+}

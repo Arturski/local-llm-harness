@@ -1,0 +1,92 @@
+# ~/.llmrc - shell environment of the GPU server. Sourced from ~/.bashrc for interactive shells.
+# The full harness runs on the Mac; this is for working directly on the server. Edit the model names here.
+export LLM_MAIN="qwen3.5:9b"
+export LLM_FREE="huihui_ai/qwen3.5-abliterated:9b"
+export LLM_BIG="qwen3.6:35b"
+export LLM_SLOW="qwen3.8:27b"
+export OLLAMA_HOST_URL="http://127.0.0.1:11434"
+
+# ---- small helpers ---------------------------------------------------------
+_llm_battery() {
+  local cap st ac
+  cap=$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -1)
+  st=$(cat /sys/class/power_supply/BAT*/status 2>/dev/null | head -1)
+  ac=$(cat /sys/class/power_supply/A*/online 2>/dev/null | head -1)
+  [ -z "$cap" ] && { echo "n/a"; return; }
+  if [ "$ac" = "1" ]; then echo "${cap}% plugged"; else echo "${cap}% battery"; fi
+}
+_llm_loaded() {
+  # names of models currently loaded in memory (empty if none / server down)
+  curl -s --max-time 0.4 "$OLLAMA_HOST_URL/api/ps" 2>/dev/null | grep -o '"name":"[^"]*"' | cut -d'"' -f4 | paste -sd, -
+}
+
+# ---- status ----------------------------------------------------------------
+llm-status() {
+  local loaded gpu
+  loaded=$(_llm_loaded)
+  gpu=$(nvidia-smi --query-gpu=memory.used,memory.total,temperature.gpu,power.draw --format=csv,noheader,nounits 2>/dev/null | head -1)
+  echo "---------------------------------------------------------------"
+  printf " %-9s %s\n" "host"    "$(hostname)  ($(hostname -I 2>/dev/null | awk '{print $1}'))"
+  printf " %-9s %s\n" "battery" "$(_llm_battery)   profile: $(cat /sys/firmware/acpi/platform_profile 2>/dev/null)"
+  if [ -n "$gpu" ]; then
+    IFS=', ' read -r u t temp pw <<<"$gpu"
+    printf " %-9s %s\n" "gpu" "${u} / ${t} MiB VRAM   ${temp}C   ${pw} W"
+  else
+    printf " %-9s %s\n" "gpu" "nvidia-smi not responding"
+  fi
+  printf " %-9s %s\n" "ollama"  "$(systemctl is-active ollama 2>/dev/null)"
+  printf " %-9s %s\n" "loaded"  "${loaded:-none (loads on first use)}"
+  printf " %-9s %s\n" "disk"    "$(df -h / | awk 'NR==2{print $4" free of "$2}')"
+  echo "---------------------------------------------------------------"
+}
+
+llm-help() {
+  cat <<HELP
+ shortcuts
+   q            chat with main model      ($LLM_MAIN)
+   qf           chat with abliterated     ($LLM_FREE)
+   qb           chat with big model       ($LLM_BIG)
+   qs           chat with slow 27B extra  ($LLM_SLOW)
+   ask "..."    one-shot question, main model, no thinking
+   askf "..."   one-shot question, abliterated model    askb "..."  big model
+   oc/ocf/ocb   agent (OpenCode) in this folder: main / abliterated / big
+   models       list installed models       loaded   what is in memory now
+   unload       free the GPU (stop loaded models)
+   gpu          GPU snapshot                gpuw     live GPU view (Ctrl-C to quit)
+   llm-status   the status box              llm-help this list
+   perf / quiet switch power profile (performance / balanced)
+ The full harness (agents, memory, web search, jobs, browser) runs on the Mac.
+ in a chat: /bye to leave, /set nothink to turn thinking off, /? for more
+HELP
+}
+
+# ---- shortcuts -------------------------------------------------------------
+alias q='ollama run "$LLM_MAIN"'
+alias qf='ollama run "$LLM_FREE"'
+ask()  { ollama run "$LLM_MAIN" --think=false "$*"; }
+askf() { ollama run "$LLM_FREE" --think=false "$*"; }
+# plain local OpenCode (no harness tools) - works in the current directory
+export PATH="$HOME/.opencode/bin:$PATH"
+alias oc='opencode -m "ollama/$LLM_MAIN"'
+alias ocf='opencode -m "ollama/$LLM_FREE"'
+alias qb='ollama run "$LLM_BIG"'
+askb() { ollama run "$LLM_BIG" --think=false "$*"; }
+alias ocb='opencode -m "ollama/$LLM_BIG"'
+alias qs='ollama run "$LLM_SLOW"'
+alias models='ollama list'
+alias loaded='ollama ps'
+unload() { local m; for m in $(ollama ps | awk 'NR>1{print $1}'); do ollama stop "$m" && echo "stopped $m"; done; }
+alias gpu='nvidia-smi'
+alias gpuw='watch -n 1 nvidia-smi'
+perf()  { echo performance | sudo tee /sys/firmware/acpi/platform_profile >/dev/null && echo "profile: performance"; }
+quiet() { echo balanced    | sudo tee /sys/firmware/acpi/platform_profile >/dev/null && echo "profile: balanced"; }
+
+# ---- prompt: [battery | loaded model] user@host:dir$ -------------------------
+_llm_prompt() {
+  local m; m=$(_llm_loaded)
+  PS1="\[\e[2m\][$(_llm_battery) | ${m:-no model loaded}]\[\e[0m\]\n\[\e[1;32m\]\u@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ "
+}
+PROMPT_COMMAND=_llm_prompt
+
+# ---- greeting on login -------------------------------------------------------
+if [ -z "$LLM_GREETED" ]; then export LLM_GREETED=1; llm-status; llm-help; fi

@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""notify "message" [-t title]  - notify the user: a macOS notification, plus a push to the phone when
+~/harness/config/ntfy-url holds an ntfy topic URL (e.g. https://ntfy.sh/<secret-topic> or your own server)."""
+import argparse, os, subprocess, sys, urllib.request
+p = argparse.ArgumentParser(); p.add_argument("message"); p.add_argument("-t", "--title", default="harness")
+p.add_argument("-p", "--priority", default="3"); a = p.parse_args()
+HH = os.environ.get("HARNESS_HOME", os.path.expanduser("~/harness"))
+sent = []
+if sys.platform == "darwin":
+    esc = lambda s: s.replace("\\", "\\\\").replace('"', '\\"')
+    r = subprocess.run(["osascript", "-e", f'display notification "{esc(a.message[:900])}" with title "{esc(a.title)}"'],
+                       capture_output=True, text=True)
+    if r.returncode == 0:
+        sent.append("macOS")
+url_file = os.path.join(HH, "config", "ntfy-url")
+if os.path.exists(url_file):
+    url = open(url_file).read().strip()
+    try:
+        h = {"Title": a.title.encode("utf-8").decode("latin-1", "ignore"), "Priority": a.priority}
+        urllib.request.urlopen(urllib.request.Request(url, data=a.message[:4000].encode(), headers=h), timeout=10)
+        sent.append("phone")
+    except Exception as e:
+        print(f"phone push failed: {e}", file=sys.stderr)
+if not sent:
+    sys.exit("notify: nothing sent (not on macOS and no ntfy-url configured)")
+print("sent: " + ", ".join(sent))

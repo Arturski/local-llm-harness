@@ -1,49 +1,67 @@
 # Security
 
-This is a single-user setup that favours capability. Know what you are trading.
+A single-user setup. The split keeps the server's attack surface small and puts the agents behind permission rules
+on the Mac.
 
 ## What is reachable
 
-| Service | Port | Bound to | Protection |
+| Machine | Service | Bound to | Protection |
 |---|---|---|---|
-| SSH | 22 | all interfaces | key auth (disable passwords if you can) |
-| OpenCode web UI | 4096 | all interfaces | HTTP basic auth, one password |
-| ntfy | 8090 | all interfaces | unguessable topic name, no auth |
-| Ollama | 11434 | localhost | none; reach it via SSH tunnel |
-| SearXNG | 8888 | localhost | none |
-| Hub | 8100 | localhost | web password or API token on every request |
-| Tailscale HTTPS | 443, 8443, 10000 | tailnet only | Tailscale identity + the same password / topic |
+| server | SSH | all interfaces | key auth (turn off password login if you can) |
+| server | Ollama | `127.0.0.1:11434` | not reachable from the network; the Mac uses an SSH tunnel |
+| server | Tailscale | tailnet | nothing is served over it by default |
+| Mac | tunnel end | `127.0.0.1:11434` | localhost only |
+| Mac | SearXNG | `127.0.0.1:8888` | localhost only |
 
-On the home network, ports 4096 and 8090 use plain HTTP, so the web password crosses Wi-Fi unencrypted.
-Over Tailscale it is encrypted. To allow only Tailscale, bind the web UI to `127.0.0.1` in
-`opencode-web.service` and publish ntfy on `127.0.0.1:8090`; the `tailscale serve` addresses keep working.
+Nothing listens on the network except SSH on the server.
 
-## What an agent can do
+## What an agent can do (Mac)
 
-- Agents run shell commands as your user. Permission rules in `opencode.json`:
-  - `ask` (rejected automatically in unattended jobs): `sudo *`, `rm -r *`, `rm -rf *`, `git push *`, `shutdown *`, `reboot*`
-  - `deny`: `dd *`, `mkfs*`, reading `~/.ssh/*` and the web password files
-  - everything else is allowed, including reading and writing outside the project folder.
-- These are pattern rules, not a sandbox. A command can be written in a way that does not match a pattern.
-- **Passwordless sudo**: if your user has it (the reference machine does), anything that gets past the rules
-  has root. Safer: run the harness as a separate user without sudo, or keep sudo password-protected.
+Agents run commands as your Mac user. Rules in `~/.config/opencode/opencode.json`:
+
+- **Files outside the working folder**: allowed in `~/harness`, `/tmp` and `~/Downloads`; anything else **asks**.
+  Always **denied**: `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gh`, `~/Library/Keychains`, `~/Library/Messages`,
+  `~/Library/Mail`, `~/Library/Cookies`.
+- **Shell**: allowed by default. **Asks** first for `sudo`, `rm -r`/`-rf`/`-fr`/`-R`, `git push`, `osascript`,
+  `launchctl`, `defaults write`, `security`, `diskutil`, `shutdown`, `reboot`. **Denied**: `dd`, `mkfs`.
+- In unattended runs (scheduled jobs, `opencode run`) every **ask** is rejected automatically.
+
+An agent's own limits only hold if it can't delegate: OpenCode's `task` tool lets any agent hand work to the
+built-in `general` subagent, which has the global rules above. The `researcher` denies `edit`, `bash` and `task`.
+
+These are pattern rules, not a sandbox: a command written to avoid the patterns (`cat` through a script, for example)
+can still read a file. They stop accidents and casual mistakes by a model, not a determined attacker. For stronger
+isolation, run the harness as a separate macOS user.
+
+`harness-test` checks that `sudo`, `rm -rf`, reading your SSH key and reading a file outside the allowed folders are
+all blocked in unattended runs.
+
+Other things to know:
+
 - The `browser` agent is told never to enter credentials or submit forms. That is a prompt, not enforcement.
-- The hub's voice tab sends what you say to the agent you pick, with that agent's full tool access.
-  Speech recognition can mishear; pick `researcher` (cannot edit) when that matters.
-- The image model has no content filter beyond what the model itself learned.
+- Web pages and search results can contain text aimed at the model (prompt injection). The `researcher` agent has no
+  shell and cannot edit files; prefer it for reading untrusted pages.
+- The image model has no content filter beyond what it learned.
 - The `free` agent uses an abliterated model with refusals removed. Its output is yours to judge.
+
+## The server
+
+- Agents never run there. A plain OpenCode is installed for your own use, with the same kind of rules
+  (asks for `sudo`, `rm -r`, `git push`; denies `~/.ssh`).
+- The Mac logs in with your SSH key, so anything that can use that key on the Mac can run commands on the server.
+  The agents' rules deny reading `~/.ssh`, but `bob` and `ssh` commands they run work as you.
+- Passwordless sudo on the server is a convenience for you; with agents on the Mac it no longer gives them root
+  on the Mac, but an agent that runs `bob ssh` gets a shell on the server.
 
 ## Data
 
-- Everything stays on the machine: models, memory, search queries (SearXNG forwards them to search
-  engines without your identity), notifications.
-- `enabled_providers: ["ollama"]` keeps OpenCode's cloud models out of the model list.
-- Secrets created by the installer, all `chmod 600`: `~/.config/opencode/web-password`,
-  `~/.config/opencode/web.env`, `~/.config/ntfy-topic`, `~/searxng/settings.yml` (secret key),
-  `~/.config/bob-hub/token` (hub API token, created on first start).
-  None of them are in this repository.
+- Prompts go only to your server; `enabled_providers: ["bob"]` keeps OpenCode's cloud models out of the list.
+- Web searches go through your SearXNG, which forwards them to search engines without your identity.
+- Memory is plain Markdown in `~/harness/memory`.
+- Secrets created by the installers: the SearXNG key in `~/harness/searxng/settings.yml`, and your own
+  `~/harness/config/ntfy-url` if you add one. None of them are in this repository.
 
 ## Physical
 
-With `LID_IGNORE=1` the laptop keeps running with the lid closed and never suspends. Keep it ventilated:
+With `LID_IGNORE=1` the server keeps running with the lid closed and never suspends. Keep it ventilated:
 the GPU draws ~90 W under load.

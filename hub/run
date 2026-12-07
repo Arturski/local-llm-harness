@@ -1,6 +1,0 @@
-#!/bin/sh
-# Start bob-hub with the CUDA 12 libraries that faster-whisper's CTranslate2 needs on the path.
-cd "$(dirname "$0")"
-SP=$(.venv/bin/python -c 'import site; print(site.getsitepackages()[0])')
-export LD_LIBRARY_PATH="$SP/nvidia/cublas/lib:$SP/nvidia/cudnn/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-exec .venv/bin/uvicorn app:app --host "${HUB_HOST:-127.0.0.1}" --port "${HUB_PORT:-8100}"

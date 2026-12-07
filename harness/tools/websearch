@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+"""websearch "query" [-n 6]  - search the web through the local SearXNG instance; prints title, url, snippet."""
+import sys, json, urllib.request, urllib.parse, argparse
+p = argparse.ArgumentParser(); p.add_argument("query", nargs="+"); p.add_argument("-n", type=int, default=6); a = p.parse_args()
+import os
+u = os.environ.get("SEARXNG_URL", "http://127.0.0.1:8888") + "/search?" + urllib.parse.urlencode({"q": " ".join(a.query), "format": "json"})
+try: d = json.load(urllib.request.urlopen(u, timeout=25))
+except Exception as e: sys.exit(f"search failed: {e} (is SearXNG running? docker ps; Docker Desktop must be open)")
+res = d.get("results", [])[:a.n]
+if not res: print("no results")
+for i, r in enumerate(res, 1):
+    print(f"{i}. {r.get('title','')}\n   {r.get('url','')}\n   {' '.join((r.get('content') or '').split())[:260]}\n")

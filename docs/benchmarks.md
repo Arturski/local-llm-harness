@@ -37,7 +37,7 @@ Raising the context from 16K to 32K left all three fast models fully on the GPU 
 
 ## Quality: your own benchmark
 
-`bench` scores models on tasks you write in `~/bench/tasks.yaml`. Each task has a prompt and automatic checks:
+`bench` scores models on tasks you write in `~/harness/bench/tasks.yaml` on the Mac. Each task has a prompt and automatic checks:
 expected strings, a regex, JSON fields, Python tests the answer's code must pass, an expected tool call, a word
 limit, or a rubric for a judge model. Answers from all models are collected first, then judged by one model, so the
 GPU doesn't swap models for every task. `bench show` prints what failed and the answer.
@@ -57,11 +57,15 @@ judge `qwen3.6:35b`:
 - All three wrote the correct tool calls, JSON extraction, systemd timer and shell command, and scored 5/5 on both judged writing tasks.
 - The judge is one of the contestants. Judged tasks are a sanity check, not a verdict.
 
-## Other models
+## Image generation
 
-| Task | Model | Time on this machine |
-|---|---|---|
-| Speech to text | Whisper large-v3-turbo, GPU int8 | 0.3 s per utterance (1.2 GB VRAM) |
-| Speech to text | same, CPU, 8 threads | ~4 s per utterance (16 threads: 6 s) |
-| Text to speech | Kokoro 82M, CPU | ~0.7 s for one or two sentences |
-| Text to image | Z-Image-Turbo 4-bit, 9 steps | 13–16 s per 1024×1024 image; ~10 s more if the pipeline must load |
+Z-Image-Turbo, 4-bit (nf4), 9 steps, 1024×1024, through `bob image` from the Mac:
+
+| Step | Time |
+|---|---|
+| Unload chat model, load the image pipeline | ~20 s |
+| Generate | 13–16 s |
+| Whole `bob image` call, including copying the PNG to the Mac | ~38 s |
+
+The pipeline exits after each image, so every call pays the load time. That is the price of running nothing in the
+background on the server.

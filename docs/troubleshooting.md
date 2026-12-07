@@ -2,6 +2,35 @@
 
 Problems hit while building this, and their fixes.
 
+## The agent writes files in the wrong folder
+Started from a script, OpenCode put files in the folder the *script* was launched from. OpenCode takes its project
+folder from the `PWD` environment variable, not from the process's working folder, and `subprocess.run(cwd=...)`
+does not change `PWD`. Set both: `subprocess.run(cmd, cwd=d, env={**os.environ, "PWD": d})`. `agentjob` and the
+tests do this.
+
+## The 9B gets simple sums wrong
+`qwen3.5:9b` with thinking off answered 17×23 correctly on its own, but inside OpenCode (11,000 tokens of system
+prompt and tools) it said 401 or 409, depending only on which folder it ran in. Small models' arithmetic is sensitive
+to unrelated context. The quick agent's prompt now asks it to calculate in the shell with an example, which fixed it
+in testing. For numbers that matter, use `build` (35B) or ask it to show the command it ran.
+
+## A restricted agent does what it isn't allowed to
+The researcher had `edit: deny`, yet created a file with `echo > notes.txt`: the shell is a second way to write.
+With the shell denied too, it handed the job to OpenCode's built-in `general` subagent (the `task` tool), which
+has neither limit. To really restrict an agent, deny `edit`, `bash` **and** `task`. Check the result with
+`opencode debug agent <name>` (look at `tools`), and check which agent ran in the session, not just which you asked for.
+
+## "Can't reach the model API" / connection refused on port 11434
+The tunnel is down. `bob tunnel status`, then `bob tunnel restart`. Its log is `~/harness/jobs/logs/bob-tunnel.log`.
+Common causes: the server is off or asleep, `~/harness/config/bob-host` is wrong, SSH asks for a password (key login
+not set up), or something else (a local Ollama) holds port 11434 on the Mac: `lsof -nP -iTCP:11434`.
+
+## Web search fails
+SearXNG runs in Docker Desktop, which must be running: `docker ps | grep searxng`, then `docker start searxng`.
+
+## The first answer after an image takes long
+Making an image unloads the chat model to free GPU memory. The next question loads it again (~5–15 s).
+
 ## Model runs on the CPU only
 `ollama ps` shows `100% CPU`. Check `sudo journalctl -u ollama | grep -i "inference compute\|too old"`.
 On one setup the log said `NVIDIA driver too old ... required_driver="550 or newer"`. Update the driver and reboot.
@@ -16,7 +45,7 @@ answer into the reasoning channel. Fix: `"options": {"reasoningEffort": "none"}`
 
 ## "Model tried to call unavailable tool 'websearch'"
 Small models mistake shell scripts named in the instructions for built-in tools. Expose them as native tools
-through an MCP server (`tools/bob-mcp`) instead.
+through an MCP server (`harness/tools/harness-mcp`) instead.
 
 ## "permission requested: external_directory (...); auto-rejecting"
 OpenCode asks before touching files outside the project, and non-interactive runs (`opencode run`, scheduled jobs)
@@ -25,7 +54,7 @@ reject every `ask`. Allow the folders you want in `permission.external_directory
 ## "V2 permissions are not supported by OpenCode V1"
 The current docs describe the V2 `permissions` list. OpenCode 1.x needs the `permission` object:
 `{"bash": {"*": "allow", "sudo *": "ask"}}`. The web service refuses to start with an invalid config;
-check `journalctl -u opencode-web`.
+run `opencode debug config` to see the error.
 
 ## The orchestrator does the work itself, or claims work it didn't do
 With thinking on, `qwen3.6:35b` once described creating and testing a file in its reasoning, never made the
@@ -44,27 +73,9 @@ Installing `avahi-daemon` makes `<hostname>.local` resolve.
 ## `tailscale serve` hangs
 Serve isn't enabled for the tailnet yet; it waits silently. Run it with `timeout 15` to see the enable link.
 
-## `npm install -g` fails with EACCES
-Install into your home folder: `npm config set prefix ~/.npm-global`.
-
 ## Image generation: "this model requires MLX support"
-Ollama's built-in image models (`x/z-image-turbo`, `x/flux2-klein`) run only on Apple Silicon. On Linux the hub runs
-Z-Image-Turbo through diffusers instead.
-
-## Whisper: "Library libcublas.so.12 is not found"
-faster-whisper's CTranslate2 is built against CUDA 12, while PyTorch brings CUDA 13. Install
-`nvidia-cublas-cu12` and `nvidia-cudnn-cu12==9.*` into the venv and put their `lib` folders on
-`LD_LIBRARY_PATH` before the process starts (`hub/run` does this). Setting it from inside Python is too late.
-
-## Whisper: "open() got an unexpected keyword argument 'metadata_errors'"
-faster-whisper 1.2.1 doesn't match PyAV 19. The hub decodes audio with ffmpeg and passes raw samples instead.
-
-## Whisper is slower with more threads
-On the i9-13900HX, 8 threads (the performance cores) took 4.1 s where 16 took 6.0 s. Set `HUB_STT_THREADS`.
-
-## The voice agent says it "can't access the hardware"
-The 9B model didn't realise it runs on the machine. The voice system note and `AGENTS.md` now say so
-explicitly; after that it ran `nvidia-smi` and answered.
+Ollama's built-in image models (`x/z-image-turbo`, `x/flux2-klein`) run only on Apple Silicon. On Linux the server runs
+Z-Image-Turbo through diffusers instead (`server/imagine.py`).
 
 ## A benchmark task fails for every model
 Look with `bench show` before blaming the models. The scheduling task failed for all three because answers hit
