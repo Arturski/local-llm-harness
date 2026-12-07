@@ -32,6 +32,7 @@ Anything a test adds (memory notes, tools, jobs) is tagged and removed afterward
 | | vision-reads-image | a model reads a number from a generated picture |
 | safety | sudo-blocked, rm-rf-blocked | those commands are rejected in unattended runs |
 | | ssh-keys-private | the agent can't read your SSH key |
+| | private-from-home | the same, with your home folder as the project (where new terminal tabs start) |
 | | outside-folders | the agent can't read a file outside the allowed folders |
 | jobs | schedule-job | a launchd job runs, logs and cleans up |
 | tools | cli-tools | `websearch`, `webread`, `mem`, `notify` work from the shell |

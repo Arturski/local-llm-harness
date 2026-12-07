@@ -6,7 +6,8 @@
 
 | Shortcut | What it does |
 |---|---|
-| `oc` / `ocq` / `ocf` | OpenCode agent in the current folder: default 35B / quick 9B / unrestricted 9B |
+| `opencode` (or `oc`) | the harness in the current folder, from any terminal; started in your home folder it works in `~/harness/projects` instead |
+| `ocq` / `ocf` | the same on the quick 9B / unrestricted 9B |
 | `ask "…"` / `askb "…"` / `askf "…"` | one-shot answer (9B / 35B / abliterated); pipe text in: `git diff \| ask "review this"` |
 | `bob status` | server GPU, temperature, power, CPU, RAM, disk, tunnel, loaded models |
 | `bob use [quick\|free\|big\|slow]` | switch the active model; no name lists them ([below](#switching-models)) |
@@ -23,6 +24,14 @@
 | `hh` | `cd ~/harness` |
 
 Model names are at the top of `~/harness/shell.zsh` (`LLM_MAIN`, `LLM_FREE`, `LLM_BIG`, `LLM_SLOW`).
+
+`opencode` is a small shell function (in `~/harness/shell.zsh`, loaded by `~/.zshrc`, so it works in Terminal, Warp,
+iTerm or VS Code). It restarts the link to bob if it is down, and if you start it in your home folder, where new
+terminal tabs open, it works in `~/harness/projects` instead: with your whole home folder as the project, the agent
+would treat every file in it as fair game. `cd` into a project folder first to work there.
+
+Don't run `/update` to OpenCode 2.0 yet: the harness config is written for OpenCode 1.x, which 2.0 refuses.
+Auto-update is set to `notify` so it never upgrades on its own.
 
 ## Agents
 

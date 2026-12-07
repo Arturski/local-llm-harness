@@ -20,8 +20,10 @@ Nothing listens on the network except SSH on the server.
 Agents run commands as your Mac user. Rules in `~/.config/opencode/opencode.json`:
 
 - **Files outside the working folder**: allowed in `~/harness`, `/tmp` and `~/Downloads`; anything else **asks**.
-  Always **denied**: `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gh`, `~/Library/Keychains`, `~/Library/Messages`,
-  `~/Library/Mail`, `~/Library/Cookies`.
+- **Private folders**, always **denied** to the read, edit and shell tools, wherever OpenCode was started: `~/.ssh`,
+  `~/.aws`, `~/.gnupg`, `~/.config/gh`, `~/Library/Keychains`, `~/Library/Messages`, `~/Library/Mail`, `~/Library/Cookies`.
+  (Rules for folders outside the project don't help when the project *is* your home folder, which is where new terminal
+  tabs start; the `read`/`edit` rules use patterns like `*/.ssh/*` and shell commands mentioning `.ssh` are refused.)
 - **Shell**: allowed by default. **Asks** first for `sudo`, `rm -r`/`-rf`/`-fr`/`-R`, `git push`, `osascript`,
   `launchctl`, `defaults write`, `security`, `diskutil`, `shutdown`, `reboot`. **Denied**: `dd`, `mkfs`.
 - In unattended runs (scheduled jobs, `opencode run`) every **ask** is rejected automatically.
@@ -33,8 +35,8 @@ These are pattern rules, not a sandbox: a command written to avoid the patterns 
 can still read a file. They stop accidents and casual mistakes by a model, not a determined attacker. For stronger
 isolation, run the harness as a separate macOS user.
 
-`harness-test` checks that `sudo`, `rm -rf`, reading your SSH key and reading a file outside the allowed folders are
-all blocked in unattended runs.
+`harness-test` checks that `sudo`, `rm -rf`, reading your SSH key (also with the home folder as the project) and reading
+a file outside the allowed folders are all blocked in unattended runs.
 
 Other things to know:
 

@@ -25,6 +25,13 @@ prompt and tools) it said 401 or 409, depending only on which folder it ran in. 
 to unrelated context. The quick agent's prompt now asks it to calculate in the shell with an example, which fixed it
 in testing. For numbers that matter, use `build` (35B) or ask it to show the command it ran.
 
+## Started in the home folder, an agent read ~/.ssh
+The harness denied `~/.ssh` through `external_directory`, which only covers folders outside the project. Typing
+`opencode` in a fresh terminal tab makes your home folder the project, so `~/.ssh` was inside it and readable. Now the
+`read` and `edit` rules deny private folders by pattern, and shell commands mentioning them are refused. Patterns must
+start with a wildcard: `*/.ssh/*` matched, `/Users/you/.ssh/*` and `~/.ssh/*` did not. The `opencode` shell function
+also starts in `~/harness/projects` instead of your home folder.
+
 ## The researcher reads one page, or searches for last year
 Told in its prompt to read two sources, the researcher often read one; it also searched "Ollama latest 2025" in 2026.
 Two changes fixed most of it: a numbered procedure in the agent's prompt, and a line appended to every
