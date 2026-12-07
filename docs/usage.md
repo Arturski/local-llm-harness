@@ -15,6 +15,10 @@ prompt shows `[battery | loaded model]`.
 | `perf`, `quiet` | power profile performance / balanced (needs sudo) |
 | `webpw`, `web-status`, `web-restart` | web UI password, service status, restart |
 | `llm-status`, `llm-help` | status box, shortcut list |
+| `imagine "…"` | generate an image into `~/images` |
+| `bench run`, `bench show` | score models on your own tasks; see what failed |
+| `hub status`, `hub-url`, `hub-restart` | hub data as JSON, its phone address, restart it |
+| `hub transcribe FILE`, `hub speak "…" -o out.wav` | speech to text, text to speech |
 
 Model names live at the top of `~/.llmrc` (`LLM_MAIN`, `LLM_FREE`, `LLM_BIG`, `LLM_SLOW`).
 
@@ -33,6 +37,9 @@ Pick an agent in the web UI, with Tab in the OpenCode terminal UI, or with `open
   It does not do so reliably; verify its results.
 - **Hard reasoning**: `deep` (27B, ~10 tokens/s).
 - **Unrestricted**: `free`.
+- **Images**: ask any agent to "make an image of …" (it calls `bob_generate_image`), or attach a picture or
+  screenshot and ask about it. All chat models read images.
+- **Audio files**: "transcribe ~/Downloads/meeting.m4a and summarise it" uses `bob_transcribe_audio`.
 
 ## Documents
 
@@ -64,7 +71,9 @@ schedule rm briefing
 1. Install **Tailscale** and sign in to the same account as the machine ([remote access](remote-access.md)).
 2. **Web UI**: open `https://<machine>.<tailnet>.ts.net` in Chrome, user = your Linux user, password = `webpw`.
    Use "Add to Home screen" / "Install app".
-3. **Notifications**: install **ntfy**, add server `https://<machine>.<tailnet>.ts.net:8443`, subscribe to the topic
+3. **Hub** (voice, images, dashboard): open `https://<machine>.<tailnet>.ts.net:10000` (`hub-url` prints it),
+   any user name, password = `webpw`. Allow the microphone. Add it to the home screen too.
+4. **Notifications**: install **ntfy**, add server `https://<machine>.<tailnet>.ts.net:8443`, subscribe to the topic
    from `cat ~/.config/ntfy-topic`. Allow it to run in the background.
 
 On the home network without Tailscale, `http://<machine-ip>:4096` and `http://<machine-ip>:8090` also work,

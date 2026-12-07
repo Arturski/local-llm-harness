@@ -47,6 +47,29 @@ Serve isn't enabled for the tailnet yet; it waits silently. Run it with `timeout
 ## `npm install -g` fails with EACCES
 Install into your home folder: `npm config set prefix ~/.npm-global`.
 
+## Image generation: "this model requires MLX support"
+Ollama's built-in image models (`x/z-image-turbo`, `x/flux2-klein`) run only on Apple Silicon. On Linux the hub runs
+Z-Image-Turbo through diffusers instead.
+
+## Whisper: "Library libcublas.so.12 is not found"
+faster-whisper's CTranslate2 is built against CUDA 12, while PyTorch brings CUDA 13. Install
+`nvidia-cublas-cu12` and `nvidia-cudnn-cu12==9.*` into the venv and put their `lib` folders on
+`LD_LIBRARY_PATH` before the process starts (`hub/run` does this). Setting it from inside Python is too late.
+
+## Whisper: "open() got an unexpected keyword argument 'metadata_errors'"
+faster-whisper 1.2.1 doesn't match PyAV 19. The hub decodes audio with ffmpeg and passes raw samples instead.
+
+## Whisper is slower with more threads
+On the i9-13900HX, 8 threads (the performance cores) took 4.1 s where 16 took 6.0 s. Set `HUB_STT_THREADS`.
+
+## The voice agent says it "can't access the hardware"
+The 9B model didn't realise it runs on the machine. The voice system note and `AGENTS.md` now say so
+explicitly; after that it ran `nvidia-smi` and answered.
+
+## A benchmark task fails for every model
+Look with `bench show` before blaming the models. The scheduling task failed for all three because answers hit
+the 2,048-token limit mid-reasoning; it now allows 8,000.
+
 ## Killing a process kills your SSH session
 `pkill -f "<pattern>"` also matches the shell running the command, if its command line contains the pattern.
 Use `pgrep` first, or a pattern that can't match itself.

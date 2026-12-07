@@ -11,7 +11,8 @@ This is a single-user setup that favours capability. Know what you are trading.
 | ntfy | 8090 | all interfaces | unguessable topic name, no auth |
 | Ollama | 11434 | localhost | none; reach it via SSH tunnel |
 | SearXNG | 8888 | localhost | none |
-| Tailscale HTTPS | 443, 8443 | tailnet only | Tailscale identity + the same password / topic |
+| Hub | 8100 | localhost | web password or API token on every request |
+| Tailscale HTTPS | 443, 8443, 10000 | tailnet only | Tailscale identity + the same password / topic |
 
 On the home network, ports 4096 and 8090 use plain HTTP, so the web password crosses Wi-Fi unencrypted.
 Over Tailscale it is encrypted. To allow only Tailscale, bind the web UI to `127.0.0.1` in
@@ -27,6 +28,9 @@ Over Tailscale it is encrypted. To allow only Tailscale, bind the web UI to `127
 - **Passwordless sudo**: if your user has it (the reference machine does), anything that gets past the rules
   has root. Safer: run the harness as a separate user without sudo, or keep sudo password-protected.
 - The `browser` agent is told never to enter credentials or submit forms. That is a prompt, not enforcement.
+- The hub's voice tab sends what you say to the agent you pick, with that agent's full tool access.
+  Speech recognition can mishear; pick `researcher` (cannot edit) when that matters.
+- The image model has no content filter beyond what the model itself learned.
 - The `free` agent uses an abliterated model with refusals removed. Its output is yours to judge.
 
 ## Data
@@ -35,7 +39,8 @@ Over Tailscale it is encrypted. To allow only Tailscale, bind the web UI to `127
   engines without your identity), notifications.
 - `enabled_providers: ["ollama"]` keeps OpenCode's cloud models out of the model list.
 - Secrets created by the installer, all `chmod 600`: `~/.config/opencode/web-password`,
-  `~/.config/opencode/web.env`, `~/.config/ntfy-topic`, `~/searxng/settings.yml` (secret key).
+  `~/.config/opencode/web.env`, `~/.config/ntfy-topic`, `~/searxng/settings.yml` (secret key),
+  `~/.config/bob-hub/token` (hub API token, created on first start).
   None of them are in this repository.
 
 ## Physical

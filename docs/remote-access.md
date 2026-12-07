@@ -20,16 +20,20 @@ Enable **Serve** / HTTPS certificates for your tailnet in the Tailscale admin co
 ```bash
 sudo tailscale serve --bg --https=443  http://127.0.0.1:4096    # web UI
 sudo tailscale serve --bg --https=8443 http://127.0.0.1:8090    # ntfy
+sudo tailscale serve --bg --https=10000 http://127.0.0.1:8100   # hub: dashboard, voice, images
 tailscale serve status
 ```
 
-This gives `https://bob.<tailnet>.ts.net` and `https://bob.<tailnet>.ts.net:8443` with a Let's Encrypt
+This gives `https://bob.<tailnet>.ts.net`, `…:8443` and `…:10000` with a Let's Encrypt
 certificate that Tailscale renews. They are reachable only from devices on your tailnet.
 Point ntfy at its new address so notification links work:
 
 ```bash
 sed -i 's|^base-url:.*|base-url: "https://bob.<tailnet>.ts.net:8443"|' ~/ntfy/server.yml && sudo docker restart ntfy
 ```
+
+Tailscale Serve only offers HTTPS on ports 443, 8443 and 10000, which is why the hub uses 10000.
+The hub's voice tab needs HTTPS: browsers only allow the microphone on secure pages.
 
 Note: `tailscale serve` waits silently if Serve is not enabled yet. Run it with `timeout 15` the first time to see the message.
 

@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.json">
+<title>bob hub</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#262a33;--fg:#e6e8ec;--dim:#8b91a0;--acc:#7aa2f7;--ok:#5fbf7f;--warn:#e0af68;--bad:#f7768e;--r:14px}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:rgba(15,17,21,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 14px calc(0px) 14px}
+header h1{font-size:16px;margin:0 0 8px;font-weight:600;display:flex;gap:8px;align-items:center}
+header h1 .dot{width:9px;height:9px;border-radius:50%;background:var(--dim)}
+nav{display:flex;gap:4px}nav button{flex:1;background:none;border:0;color:var(--dim);font:inherit;padding:8px 0 10px;border-bottom:2px solid transparent}
+nav button.on{color:var(--fg);border-color:var(--acc)}
+main{padding:14px;max-width:900px;margin:0 auto;padding-bottom:calc(30px + env(safe-area-inset-bottom))}
+section{display:none}section.on{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.card h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:0 0 10px;font-weight:600}
+.big{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}.sub{color:var(--dim);font-size:13px}
+.bar{height:7px;background:#262a33;border-radius:4px;overflow:hidden;margin:6px 0 10px}.bar i{display:block;height:100%;background:var(--acc)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-variant-numeric:tabular-nums}.row span:first-child{color:var(--dim)}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;margin:2px 4px 2px 0;background:#232733}
+.pill.ok{color:var(--ok)}.pill.bad{color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:500}
+button.act,select,input,textarea{font:inherit;color:var(--fg);background:#20242d;border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+button.act{background:var(--acc);color:#0f1115;border:0;font-weight:600}button.act:disabled{opacity:.5}
+button.ghost{background:#20242d;color:var(--fg);border:1px solid var(--line)}
+.chat{display:flex;flex-direction:column;gap:8px;min-height:40vh;margin-bottom:14px}
+.msg{max-width:85%;padding:9px 12px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word}
+.msg.me{align-self:flex-end;background:#2a3550}.msg.bot{align-self:flex-start;background:var(--card);border:1px solid var(--line)}
+.msg .meta{display:block;color:var(--dim);font-size:11px;margin-top:4px}
+.talk{display:flex;flex-direction:column;align-items:center;gap:10px;position:sticky;bottom:10px}
+#mic{width:86px;height:86px;border-radius:50%;border:0;background:var(--acc);color:#0f1115;font-size:15px;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+#mic.rec{background:var(--bad);animation:pulse 1.2s infinite}#mic.busy{background:var(--warn)}
+@keyframes pulse{50%{transform:scale(1.07)}}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:14px}
+.gallery a{display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--card)}.gallery img{width:100%;height:100%;object-fit:cover}
+#imgout img{max-width:100%;border-radius:12px;margin-top:12px}
+.spark{display:flex;align-items:flex-end;gap:3px;height:46px;margin:8px 0}.spark i{flex:1;background:var(--acc);border-radius:2px 2px 0 0;min-height:2px;opacity:.85}
+.err{color:var(--bad)}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="dot" id="dot"></span>bob hub <span class="sub" id="clock"></span></h1>
+  <nav>
+    <button data-t="status" class="on">Status</button><button data-t="voice">Voice</button>
+    <button data-t="images">Images</button><button data-t="bench">Bench</button>
+  </nav>
+</header>
+<main>
+<section id="status" class="on"><div class="grid" id="cards"></div></section>
+
+<section id="voice">
+  <div class="controls">
+    <select id="agent"></select>
+    <label class="sub"><input type="checkbox" id="speak" checked> read replies aloud</label>
+    <button class="ghost" id="newchat">New conversation</button>
+  </div>
+  <div class="chat" id="chat"><div class="sub">Tap the button, talk, tap again. Your words go to the agent you picked; it can use all its tools. Conversations also appear in the OpenCode web UI.</div></div>
+  <div class="controls"><input id="typed" placeholder="…or type" style="flex:1"><button class="act" id="send">Send</button></div>
+  <div class="talk"><button id="mic">Talk</button><span class="sub" id="vstate"></span></div>
+</section>
+
+<section id="images">
+  <div class="controls" style="flex-direction:column;align-items:stretch">
+    <textarea id="prompt" rows="3" placeholder="Describe the image"></textarea>
+    <div class="controls">
+      <select id="size"><option value="1024x1024">Square 1024</option><option value="768x1344">Portrait</option><option value="1344x768">Landscape</option><option value="512x512">Small (fast)</option></select>
+      <input id="seed" placeholder="seed (optional)" style="width:150px">
+      <button class="act" id="gen">Generate</button>
+    </div>
+    <span class="sub">Generating unloads the chat model from the GPU; the image model stays loaded for a minute for quick follow-ups, then frees the GPU. First image takes about a minute to load.</span>
+  </div>
+  <div id="imgout"></div>
+  <div class="gallery" id="gallery"></div>
+</section>
+
+<section id="bench"><div id="benchout" class="sub">Loading…</div></section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const api = async (p, opt={}) => { const r = await fetch(p, opt); if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0,200)); return r; };
+const j = async (p, body) => (await api(p, body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {})).json();
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt = n => n == null ? '–' : n >= 1e6 ? (n/1e6).toFixed(1)+'M' : n >= 1e3 ? (n/1e3).toFixed(1)+'k' : String(n);
+
+let tab = 'status';
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button,section').forEach(e => e.classList.remove('on'));
+  b.classList.add('on'); $('#' + b.dataset.t).classList.add('on'); tab = b.dataset.t;
+  if (tab === 'images') loadGallery(); if (tab === 'bench') loadBench(); if (tab === 'voice') loadAgents();
+});
+
+// ---------------- status
+function bar(v, max){ const p = max ? Math.min(100, 100*v/max) : 0; return `<div class="bar"><i style="width:${p}%;background:${p>90?'var(--bad)':p>75?'var(--warn)':'var(--acc)'}"></i></div>`; }
+async function refresh(){
+  if (tab !== 'status' || document.hidden) return;
+  let s; try { s = await j('/api/status'); $('#dot').style.background = 'var(--ok)'; } catch(e){ $('#dot').style.background = 'var(--bad)'; return; }
+  $('#clock').textContent = s.time.slice(11,16);
+  const g = s.gpu, p = s.power, y = s.system, c = [];
+  c.push(`<div class="card"><h2>GPU</h2>${g ? `<div class="big">${g.util ?? 0}%</div><div class="sub">${esc(g.name)}</div>
+    <div class="row"><span>Memory</span><span>${(g.mem_used/1024).toFixed(1)} / ${(g.mem_total/1024).toFixed(0)} GB</span></div>${bar(g.mem_used,g.mem_total)}
+    <div class="row"><span>Temperature</span><span>${g.temp ?? '–'} °C</span></div><div class="row"><span>Power</span><span>${g.power ?? '–'} / ${g.power_limit ?? '–'} W</span></div>` : '<div class="sub">no NVIDIA GPU</div>'}</div>`);
+  const loaded = (s.loaded||[]).map(m => `<div class="row"><span>${esc(m.name)}</span><span>${m.vram_gb} GB VRAM</span></div>`).join('') || '<div class="sub">no chat model loaded</div>';
+  const ip = s.image_pipeline;
+  c.push(`<div class="card"><h2>Loaded models</h2>${loaded}${ip.loaded||ip.loading ? `<div class="row"><span>image: ${esc(ip.model.split('/').pop())}</span><span>${ip.loading?'loading…':'on GPU'}</span></div>`:''}
+    <button class="ghost" style="margin-top:10px" onclick="j('/api/unload',{}).then(refresh)">Free GPU</button></div>`);
+  c.push(`<div class="card"><h2>Power</h2><div class="big">${p.battery ?? '–'}%</div><div class="sub">${p.ac ? 'plugged in' : 'on battery: speeds roughly halve'} · ${esc(p.profile||'')}</div>
+    <div class="row"><span>CPU load</span><span>${y.load.map(x=>x.toFixed(1)).join(' ')} / ${y.cpus}</span></div>
+    <div class="row"><span>RAM</span><span>${(y.ram_used/1024).toFixed(1)} / ${(y.ram_total/1024).toFixed(0)} GB</span></div>${bar(y.ram_used,y.ram_total)}
+    <div class="row"><span>Disk</span><span>${y.disk_used} / ${y.disk_total} GB</span></div><div class="row"><span>Uptime</span><span>${y.uptime_h} h</span></div></div>`);
+  c.push(`<div class="card"><h2>Services</h2>${Object.entries(s.services).map(([k,v]) => `<span class="pill ${v?'ok':'bad'}">${v?'●':'○'} ${k}</span>`).join('')}</div>`);
+  const t = s.tokens;
+  if (t && t.days){ const mx = Math.max(1, ...t.days.map(d => d.output));
+    const tot = t.days.reduce((a,d) => ({i:a.i+d.input+d.cached, o:a.o+d.output, n:a.n+d.calls}), {i:0,o:0,n:0});
+    c.push(`<div class="card"><h2>Token use · 7 days</h2><div class="big">${fmt(tot.o)}</div><div class="sub">generated · ${fmt(tot.i)} read · ${tot.n} model calls · ${t.sessions} sessions</div>
+      <div class="spark">${t.days.map(d => `<i title="${d.day}: ${d.output} out" style="height:${100*d.output/mx}%"></i>`).join('')}</div>
+      ${t.models.map(m => `<div class="row"><span>${esc(m.model)}</span><span>${fmt(m.output)} out · ${m.calls} calls</span></div>`).join('')}</div>`); }
+  c.push(`<div class="card"><h2>Scheduled jobs</h2>${(s.jobs||[]).map(x => `<div class="row"><span>${esc(x.name)}</span><span>${x.last ? (x.last.exit===0?'✓':'✗ '+x.last.exit) : 'not run'} · next ${esc((x.next||'–').replace('T',' '))}</span></div>`).join('') || '<div class="sub">none. <code>schedule add …</code></div>'}</div>`);
+  const m = s.memory; c.push(`<div class="card"><h2>Memory</h2><div class="big">${m.notes}</div><div class="sub">notes · ${m.chunks} indexed chunks from ${m.sources||0} files</div>
+    ${Object.entries(m.by_kind||{}).map(([k,v]) => `<div class="row"><span>${esc(k)}</span><span>${v}</span></div>`).join('')}</div>`);
+  if (s.bench) c.push(`<div class="card"><h2>Last benchmark</h2><div class="sub">${esc(s.bench.time)}</div>${benchTable(s.bench.summary)}</div>`);
+  $('#cards').innerHTML = c.join('');
+}
+setInterval(refresh, 4000); refresh();
+document.addEventListener('visibilitychange', refresh);
+
+// ---------------- voice
+let session = null, rec = null, chunks = [], busy = false;
+async function loadAgents(){
+  if ($('#agent').options.length) return;
+  try { const a = await j('/api/agents'); const pref = ['quick','build','researcher','free','orchestrator','memory','browser','deep'];
+    a.sort((x,y) => (pref.indexOf(x.name)+99)%99 - (pref.indexOf(y.name)+99)%99);
+    $('#agent').innerHTML = a.map(x => `<option value="${esc(x.name)}" title="${esc(x.description)}">${esc(x.name)}</option>`).join('');
+  } catch(e){ $('#agent').innerHTML = '<option>quick</option>'; }
+}
+const plain = t => String(t).replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/^#+\s*/gm, '');
+function add(cls, text, meta){ const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = plain(text);
+  if (meta){ const m = document.createElement('span'); m.className = 'meta'; m.textContent = meta; d.appendChild(m); }
+  $('#chat').appendChild(d); d.scrollIntoView({behavior:'smooth', block:'end'}); return d; }
+function state(t){ $('#vstate').textContent = t; }
+$('#newchat').onclick = () => { session = null; $('#chat').innerHTML = ''; state('new conversation'); };
+$('#agent').onchange = () => { session = null; state('agent changed: new conversation'); };
+async function ask(text){
+  busy = true; $('#mic').classList.add('busy'); state('thinking…'); const t0 = Date.now();
+  try {
+    const r = await j('/api/chat', {text, agent: $('#agent').value || 'quick', session, voice: $('#speak').checked});
+    session = r.session;
+    add('bot', r.reply, `${r.model||''} · ${((Date.now()-t0)/1000).toFixed(1)} s${r.tools.length ? ' · tools: '+r.tools.join(', ') : ''}`);
+    if ($('#speak').checked){ state('speaking…'); const a = await api('/api/tts', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:r.reply})});
+      const au = new Audio(URL.createObjectURL(await a.blob())); await au.play().catch(()=>{}); await new Promise(res => { au.onended = res; au.onerror = res; }); }
+    state('');
+  } catch(e){ add('bot', 'Error: ' + e.message); state(''); }
+  busy = false; $('#mic').classList.remove('busy');
+}
+$('#send').onclick = () => { const t = $('#typed').value.trim(); if (!t || busy) return; $('#typed').value = ''; add('me', t); ask(t); };
+$('#typed').onkeydown = e => { if (e.key === 'Enter') $('#send').onclick(); };
+$('#mic').onclick = async () => {
+  if (busy) return;
+  if (rec && rec.state === 'recording'){ rec.stop(); return; }
+  if (!navigator.mediaDevices){ state('Microphone needs HTTPS: open the https:// address.'); return; }
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation:true, noiseSuppression:true}}); } catch(e){ state('Microphone blocked: ' + e.message); return; }
+  chunks = []; rec = new MediaRecorder(stream);
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop()); $('#mic').classList.remove('rec'); $('#mic').textContent = 'Talk';
+    const blob = new Blob(chunks, {type: rec.mimeType}); if (blob.size < 2000){ state('too short'); return; }
+    busy = true; $('#mic').classList.add('busy'); state('listening…');
+    const fd = new FormData(); fd.append('audio', blob, 'speech.' + (rec.mimeType.includes('mp4') ? 'm4a' : 'webm'));
+    try { const r = await (await api('/api/stt', {method:'POST', body: fd})).json(); busy = false;
+      if (!r.text){ state('heard nothing'); $('#mic').classList.remove('busy'); return; }
+      add('me', r.text, `${r.duration} s audio · heard in ${r.seconds} s on ${r.device}`); await ask(r.text);
+    } catch(e){ busy = false; $('#mic').classList.remove('busy'); state('Error: ' + e.message); }
+  };
+  rec.start(); $('#mic').classList.add('rec'); $('#mic').textContent = 'Stop'; state('recording… tap to send');
+};
+
+// ---------------- images
+async function loadGallery(){
+  try { const l = await j('/api/images'); $('#gallery').innerHTML = l.map(x => `<a href="/img/${encodeURIComponent(x.file)}" target="_blank" title="${esc(x.prompt)}"><img loading="lazy" src="/img/${encodeURIComponent(x.file)}"></a>`).join(''); } catch(e){}
+}
+$('#gen').onclick = async () => {
+  const prompt = $('#prompt').value.trim(); if (!prompt) return;
+  const [w,h] = $('#size').value.split('x').map(Number);
+  $('#gen').disabled = true; $('#imgout').innerHTML = '<div class="sub">Generating… (first one loads the model)</div>';
+  try { const r = await j('/api/image', {prompt, width:w, height:h, seed: $('#seed').value || null, keep: true});
+    $('#imgout').innerHTML = `<img src="/img/${encodeURIComponent(r.file)}"><div class="sub">${r.seconds} s · seed ${r.seed} · ${esc(r.path)}</div>`; loadGallery();
+  } catch(e){ $('#imgout').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  $('#gen').disabled = false;
+};
+
+// ---------------- bench
+function benchTable(sum){
+  if (!sum || !sum.length) return '<div class="sub">no results</div>';
+  return `<table><tr><th>Model</th><th>Score</th><th>tok/s</th><th>Time</th></tr>${sum.map(r => `<tr><td>${esc(r.model)}</td><td>${r.passed}/${r.total}</td><td>${r.tok_s ?? '–'}</td><td>${r.seconds} s</td></tr>`).join('')}</table>`;
+}
+async function loadBench(){
+  try { const l = await j('/api/bench');
+    $('#benchout').innerHTML = l.length ? l.map(r => `<div class="card" style="margin-bottom:12px"><h2>${esc(r.time)}</h2>${benchTable(r.summary)}</div>`).join('')
+      : 'No benchmark runs yet. On bob: <code>bench run</code>. Tasks live in <code>~/bench/tasks.yaml</code>.';
+  } catch(e){ $('#benchout').textContent = e.message; }
+}
+</script>
+</body>
+</html>

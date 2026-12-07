@@ -1,0 +1,132 @@
+# Benchmark tasks for `bench run`. These are starters: replace them with tasks from your own work.
+# Good tasks have an answer you can check automatically. See `bench --help` for the check types.
+
+tasks:
+  - name: py-dedupe-order
+    tags: [code]
+    prompt: |
+      Write a Python function `dedupe(items)` that removes duplicates from a list while keeping the
+      first occurrence order. It must work for unhashable items such as lists and dicts too.
+      Reply with one Python code block only.
+    python: |
+      assert dedupe([3, 1, 3, 2, 1]) == [3, 1, 2]
+      assert dedupe([[1], [1], {"a": 1}, {"a": 1}, 2]) == [[1], {"a": 1}, 2]
+      assert dedupe([]) == []
+
+  - name: py-parse-duration
+    tags: [code]
+    prompt: |
+      Write a Python function `parse_duration(s)` that turns strings like "1h30m", "45s", "2h",
+      "1h2m3s" or "90m" into a number of seconds (int). Raise ValueError for empty or invalid input
+      such as "abc" or "5x". Reply with one Python code block only.
+    python: |
+      assert parse_duration("1h30m") == 5400
+      assert parse_duration("45s") == 45
+      assert parse_duration("1h2m3s") == 3723
+      assert parse_duration("90m") == 5400
+      for bad in ["", "abc", "5x", "h"]:
+          try:
+              parse_duration(bad); raise SystemExit(f"no error for {bad!r}")
+          except ValueError:
+              pass
+
+  - name: bash-largest-files
+    tags: [shell]
+    prompt: |
+      Give one bash command line that lists the 5 largest files (not directories) under the current
+      directory, recursively, with human-readable sizes, largest first. Reply with the command only.
+    regex: "(find .*-type f|du ).*(sort .*-[a-z]*r|sort -rh|sort -hr).*head (-n ?)?-?5"
+
+  - name: systemd-timer
+    tags: [shell, linux]
+    prompt: |
+      I want a systemd user timer that runs ~/bin/backup.sh every day at 02:30 and still runs after
+      boot if the laptop was off at that time. Write both unit files with their file names.
+    contains: ["OnCalendar", "02:30", "Persistent=true", "[Timer]", "[Service]", "ExecStart"]
+
+  - name: extract-invoice-json
+    tags: [extraction]
+    prompt: |
+      Extract the data from this email as JSON with keys vendor, invoice_number, total_eur (number),
+      due_date (YYYY-MM-DD). Reply with JSON only.
+
+      "Hi, attached is invoice INV-2026-0412 from Brightline Hosting B.V. for November. The amount due
+      is € 1.249,50 incl. VAT. Please pay before the 15th of January 2027. Kind regards, Sanne"
+    json: {vendor: null, invoice_number: INV-2026-0412, total_eur: 1249.5, due_date: "2027-01-15"}
+
+  - name: tool-weather-call
+    tags: [tools]
+    prompt: "Is it going to rain in Utrecht tomorrow?"
+    tools:
+      - name: get_forecast
+        description: Get the weather forecast for a city
+        parameters:
+          type: object
+          properties:
+            city: {type: string}
+            days_ahead: {type: integer, description: "0 = today, 1 = tomorrow"}
+          required: [city, days_ahead]
+      - name: web_search
+        description: Search the web
+        parameters: {type: object, properties: {query: {type: string}}, required: [query]}
+    tool: {name: get_forecast, args: {city: Utrecht, days_ahead: 1}}
+
+  - name: tool-pick-right-one
+    tags: [tools]
+    prompt: "Remember that my preferred editor is Helix."
+    tools:
+      - name: memory_save
+        description: Save a lasting fact or preference about the user
+        parameters: {type: object, properties: {fact: {type: string}, topic: {type: string}}, required: [fact, topic]}
+      - name: memory_search
+        description: Search saved memories
+        parameters: {type: object, properties: {query: {type: string}}, required: [query]}
+      - name: notify_phone
+        description: Send a phone notification
+        parameters: {type: object, properties: {message: {type: string}}, required: [message]}
+    tool: {name: memory_save}
+
+  - name: reasoning-scheduling
+    tags: [reasoning]
+    max_tokens: 8000    # models reason at length here; 2048 cut all three off mid-answer
+    prompt: |
+      Three jobs need the GPU: A takes 40 minutes, B takes 25 minutes, C takes 15 minutes. Only one can
+      run at a time. B must finish before C starts. A must start at or after 09:10. The first job can start
+      at 09:00. What is the earliest time all three can be finished? Answer with the time (HH:MM) on the
+      last line.
+    regex: "10:20\\s*\\W*\\s*$"
+
+  - name: reasoning-units
+    tags: [reasoning]
+    prompt: |
+      A model generates 64 tokens per second. A reply is 900 words and one word is about 1.3 tokens.
+      How many seconds does the reply take, rounded to the nearest whole second? Last line: the number only.
+    regex: "(^|\\n)\\s*\\**18\\**\\s*$"
+
+  - name: follow-format-short
+    tags: [instructions]
+    prompt: "In exactly three bullet points of at most 12 words each, give reasons to run LLMs locally."
+    regex: "^(\\s*[-*•].*\\n?){3}\\s*$"
+    max_words: 45
+
+  - name: summarise-faithful
+    tags: [writing]
+    prompt: |
+      Summarise this for a busy manager in two sentences, without adding facts:
+
+      "The migration to the new storage cluster is 80% done. Two of the ten databases are left: billing
+      and analytics. Billing needs a 20-minute write freeze, planned for Saturday 06:00. Analytics is
+      blocked on a firewall change that the network team has not scheduled yet. If the firewall change
+      slips past the 20th, we pay another month for the old cluster (about €3,400)."
+    judge: |
+      Two sentences. Must mention: 80% / eight of ten done, billing freeze Saturday, analytics blocked
+      by the firewall change, and the ~€3,400 cost risk if it slips past the 20th. No invented facts.
+    max_words: 70
+
+  - name: explain-plain
+    tags: [writing]
+    prompt: "Explain to a non-technical person why a mixture-of-experts model can be fast even though it is large. Under 120 words."
+    judge: |
+      Accurate (only some experts / part of the model is used per token, so less compute per token),
+      no jargon left unexplained, friendly, under 120 words.
+    max_words: 120

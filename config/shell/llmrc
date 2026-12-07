@@ -55,6 +55,11 @@ llm-help() {
    gpu          GPU snapshot                gpuw     live GPU view (Ctrl-C to quit)
    llm-status   the status box              llm-help this list
    perf / quiet switch power profile (performance / balanced)
+ phase 3
+   imagine "…"  generate an image on the GPU (saved in ~/images)
+   bench run    score models on your own tasks (~/bench/tasks.yaml)   bench show  details
+   hub status   dashboard data as JSON       hub-url  phone address of the hub (voice, images)
+   hub transcribe FILE / hub speak "…" -o out.wav   speech to text / text to speech
  in a chat: /bye to leave, /set nothink to turn thinking off, /? for more
 HELP
 }
@@ -74,7 +79,8 @@ alias ocb='opencode -m "ollama/$LLM_BIG"'
 alias qs='ollama run "$LLM_SLOW"'
 alias models='ollama list'
 alias loaded='ollama ps'
-unload() { local m; for m in $(ollama ps | awk 'NR>1{print $1}'); do ollama stop "$m" && echo "stopped $m"; done; }
+unload() { local m; for m in $(ollama ps | awk 'NR>1{print $1}'); do ollama stop "$m" && echo "stopped $m"; done
+  systemctl --user is-active -q bob-hub 2>/dev/null && hub unload >/dev/null && echo "freed image/voice models"; }
 alias gpu='nvidia-smi'
 alias gpuw='watch -n 1 nvidia-smi'
 perf()  { echo performance | sudo tee /sys/firmware/acpi/platform_profile >/dev/null && echo "profile: performance"; }
@@ -94,3 +100,6 @@ if [ -z "$LLM_GREETED" ]; then export LLM_GREETED=1; llm-status; llm-help; fi
 alias webpw='cat ~/.config/opencode/web-password'
 alias web-status='systemctl status opencode-web --no-pager | head -5'
 alias web-restart='sudo systemctl restart opencode-web'
+imagine() { hub image "$*"; }
+alias hub-restart='systemctl --user restart bob-hub'
+hub-url() { local n; n=$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null); echo "https://${n:-<machine>.<tailnet>.ts.net}:10000   (any user name, password: webpw)"; }

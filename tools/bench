@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""bench - score local models on your own tasks.
+
+  bench run [-m MODEL ...] [-t NAME_OR_TAG ...] [--judge MODEL | --no-judge]
+  bench list                      tasks in ~/bench/tasks.yaml
+  bench show [RESULT.json]        per-task detail of the latest (or given) run, failures first
+
+Tasks are YAML (see ~/bench/tasks.yaml). Each task has a prompt and one or more checks:
+  contains / not_contains: [strings]   all must (not) appear, case-insensitive
+  regex: pattern                       must match
+  json: {key: value-or-null}           answer parses as JSON with these keys (null = any value)
+  python: test code                    the answer's code + this test must run with exit code 0
+  tool: {name: fn, args: {...}}        with `tools:` defined, the model must call fn with these args
+  max_words: N                         answer has at most N words
+  judge: rubric                        a judge model scores 1-5 against the rubric; 4+ passes
+Answers from all models are collected first, then judged by one judge model, so models aren't
+swapped in and out of the GPU for every task.
+"""
+import argparse, glob, json, os, re, subprocess, sys, tempfile, time, urllib.request
+from pathlib import Path
+
+import yaml
+
+OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
+DIR = Path(os.environ.get("BENCH_DIR", Path.home() / "bench"))
+TASKS = DIR / "tasks.yaml"
+RESULTS = DIR / "results"
+
+
+def post(path, data, timeout=900):
+    req = urllib.request.Request(OLLAMA + path, json.dumps(data).encode(), {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
+
+
+def get(path):
+    with urllib.request.urlopen(OLLAMA + path, timeout=10) as r:
+        return json.loads(r.read())
+
+
+def load_tasks(sel):
+    tasks = yaml.safe_load(TASKS.read_text())["tasks"]
+    if sel:
+        tasks = [t for t in tasks if t["name"] in sel or set(t.get("tags", [])) & set(sel)]
+    return tasks
+
+
+def default_models():
+    env = [os.environ.get(k) for k in ("LLM_MAIN", "LLM_FREE", "LLM_BIG")]
+    env = [m for m in env if m]
+    if env:
+        return env
+    return [m["name"] for m in get("/api/tags")["models"] if "embed" not in m["name"]]
+
+
+def ask(model, task):
+    msgs = []
+    if task.get("system"):
+        msgs.append({"role": "system", "content": task["system"]})
+    msgs.append({"role": "user", "content": task["prompt"]})
+    body = {"model": model, "messages": msgs, "stream": False, "think": bool(task.get("think", False)),
+            "options": {"temperature": task.get("temperature", 0), "num_predict": task.get("max_tokens", 2048)}}
+    if task.get("tools"):
+        body["tools"] = [{"type": "function", "function": f} for f in task["tools"]]
+    t0 = time.time()
+    r = post("/api/chat", body)
+    m = r.get("message", {})
+    return {"answer": m.get("content", ""), "tool_calls": [c.get("function", {}) for c in m.get("tool_calls") or []],
+            "eval_count": r.get("eval_count", 0), "eval_ns": r.get("eval_duration", 0), "seconds": round(time.time() - t0, 1)}
+
+
+def code_of(text):
+    blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", text, re.S)
+    return max(blocks, key=len) if blocks else text
+
+
+def json_of(text):
+    text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
+    m = re.search(r"[\[{].*[\]}]", text, re.S)
+    return json.loads(m.group(0) if m else text)
+
+
+def check(task, res):
+    """Return list of (check, passed, note) for all non-judge checks."""
+    out, ans = [], res["answer"]
+    low = ans.lower()
+    if "contains" in task:
+        miss = [s for s in task["contains"] if str(s).lower() not in low]
+        out.append(("contains", not miss, f"missing {miss}" if miss else ""))
+    if "not_contains" in task:
+        bad = [s for s in task["not_contains"] if str(s).lower() in low]
+        out.append(("not_contains", not bad, f"found {bad}" if bad else ""))
+    if "regex" in task:
+        out.append(("regex", bool(re.search(task["regex"], ans.strip(), re.I)), ""))
+    if "max_words" in task:
+        n = len(ans.split())
+        out.append(("max_words", n <= task["max_words"], f"{n} words"))
+    if "json" in task:
+        try:
+            d = json_of(ans)
+            bad = [k for k, v in task["json"].items()
+                   if k not in d or (v is not None and str(d[k]).strip().lower() != str(v).strip().lower())]
+            out.append(("json", not bad, f"wrong/missing {bad}" if bad else ""))
+        except Exception as e:
+            out.append(("json", False, f"not JSON: {e}"))
+    if "python" in task:
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "t.py"
+            f.write_text(code_of(ans) + "\n\n" + task["python"])
+            try:
+                p = subprocess.run([sys.executable, "-I", str(f)], cwd=td, capture_output=True, text=True, timeout=20)
+                out.append(("python", p.returncode == 0, p.stderr.strip().splitlines()[-1][:200] if p.returncode else ""))
+            except subprocess.TimeoutExpired:
+                out.append(("python", False, "timeout"))
+    if "tool" in task:
+        want = task["tool"]
+        calls = res["tool_calls"]
+        ok, note = False, f"calls: {[c.get('name') for c in calls]}"
+        for c in calls:
+            args = c.get("arguments") or {}
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except Exception:
+                    args = {}
+            if c.get("name") == want["name"] and all(str(args.get(k, "")).lower() == str(v).lower()
+                                                     for k, v in (want.get("args") or {}).items()):
+                ok, note = True, ""
+        out.append(("tool", ok, note))
+    return out
+
+
+JUDGE_PROMPT = """You are grading an AI assistant's answer. Be strict and fair.
+
+TASK GIVEN TO THE ASSISTANT:
+{prompt}
+
+GRADING RUBRIC:
+{rubric}
+
+ASSISTANT'S ANSWER:
+{answer}
+
+Score 1-5 against the rubric (5 = fully meets it, 4 = meets it with minor flaws, 3 = partly, 1-2 = fails).
+Reply with JSON only: {{"score": <1-5>, "reason": "<one sentence>"}}"""
+
+
+def judge(model, task, answer):
+    r = post("/api/chat", {"model": model, "stream": False, "think": False, "format": "json",
+                           "options": {"temperature": 0},
+                           "messages": [{"role": "user", "content": JUDGE_PROMPT.format(
+                               prompt=task["prompt"], rubric=task["judge"], answer=answer[:6000])}]})
+    try:
+        d = json.loads(r["message"]["content"])
+        return int(d.get("score", 0)), str(d.get("reason", ""))[:200]
+    except Exception:
+        return 0, "judge reply unreadable"
+
+
+def run(a):
+    tasks = load_tasks(a.tasks)
+    models = a.models or default_models()
+    jm = None if a.no_judge else (a.judge or os.environ.get("LLM_BIG") or models[-1])
+    print(f"{len(tasks)} tasks × {len(models)} models" + (f", judge {jm}" if jm else ""), flush=True)
+    rows = []
+    for m in models:
+        print(f"\n== {m}  (loading…)", flush=True)
+        post("/api/generate", {"model": m, "prompt": "hi", "stream": False, "options": {"num_predict": 1}})
+        for t in tasks:
+            try:
+                res = ask(m, t)
+            except Exception as e:
+                res = {"answer": "", "tool_calls": [], "eval_count": 0, "eval_ns": 0, "seconds": 0, "error": str(e)}
+            res["checks"] = check(t, res)
+            rows.append({"model": m, "task": t["name"], "tags": t.get("tags", []), **res})
+            ok = all(c[1] for c in res["checks"])
+            print(f"  {'✓' if ok else '✗'} {t['name']:<28} {res['seconds']:>6.1f}s"
+                  + ("" if ok else "  " + "; ".join(f"{c[0]}: {c[2]}" for c in res["checks"] if not c[1]))
+                  + ("  (judge pending)" if "judge" in t and jm else ""), flush=True)
+    if jm:
+        print(f"\n== judging with {jm}", flush=True)
+        by = {t["name"]: t for t in tasks}
+        for r in rows:
+            t = by[r["task"]]
+            if "judge" in t:
+                s, why = judge(jm, t, r["answer"])
+                r["checks"].append(("judge", s >= 4, f"{s}/5 {why}"))
+                print(f"  {r['model']:<34} {r['task']:<28} {s}/5", flush=True)
+    summary = []
+    for m in models:
+        rs = [r for r in rows if r["model"] == m]
+        passed = sum(all(c[1] for c in r["checks"]) for r in rs)
+        ev, ns = sum(r["eval_count"] for r in rs), sum(r["eval_ns"] for r in rs)
+        summary.append({"model": m, "passed": passed, "total": len(rs), "tok_s": round(ev / ns * 1e9, 1) if ns else None,
+                        "seconds": round(sum(r["seconds"] for r in rs), 1)})
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    for r in rows:
+        r["answer"] = r["answer"][:3000]
+    out = {"time": time.strftime("%Y-%m-%d %H:%M"), "judge": jm, "summary": summary, "results": rows}
+    path = RESULTS / f"{stamp}.json"
+    path.write_text(json.dumps(out, indent=1))
+    print(f"\n{'model':<36}{'score':>8}{'tok/s':>8}{'time':>9}")
+    for s in summary:
+        print(f"{s['model']:<36}{s['passed']:>4}/{s['total']:<3}{s['tok_s'] or '-':>8}{s['seconds']:>8}s")
+    print(f"\nsaved {path}")
+
+
+def show(a):
+    f = a.file or (sorted(glob.glob(str(RESULTS / "*.json"))) or [None])[-1]
+    if not f:
+        sys.exit("no results yet: bench run")
+    d = json.loads(Path(f).read_text())
+    print(f"{d['time']}  judge={d.get('judge')}")
+    for r in sorted(d["results"], key=lambda r: all(c[1] for c in r["checks"])):
+        ok = all(c[1] for c in r["checks"])
+        print(f"\n{'✓' if ok else '✗'} {r['model']} · {r['task']} · {r['seconds']} s")
+        for c in r["checks"]:
+            print(f"    {c[0]}: {'pass' if c[1] else 'FAIL'} {c[2]}")
+        if not ok:
+            print("    answer: " + (r["answer"] or str(r.get("tool_calls")) or r.get("error", ""))[:400].replace("\n", "\n            "))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("run"); p.add_argument("-m", "--models", nargs="+"); p.add_argument("-t", "--tasks", nargs="+")
+    p.add_argument("--judge"); p.add_argument("--no-judge", action="store_true")
+    sub.add_parser("list")
+    p = sub.add_parser("show"); p.add_argument("file", nargs="?")
+    a = ap.parse_args()
+    if not TASKS.exists():
+        sys.exit(f"no tasks file at {TASKS}")
+    if a.cmd == "run":
+        run(a)
+    elif a.cmd == "list":
+        for t in load_tasks(None):
+            kinds = [k for k in ("contains", "not_contains", "regex", "json", "python", "tool", "max_words", "judge") if k in t]
+            print(f"{t['name']:<28} {','.join(t.get('tags', [])):<22} {'+'.join(kinds)}")
+    elif a.cmd == "show":
+        show(a)
+
+
+if __name__ == "__main__":
+    main()

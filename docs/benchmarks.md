@@ -35,6 +35,33 @@ OpenCode's first request of a session (about 7,600 tokens of system prompt and t
 Raising the context from 16K to 32K left all three fast models fully on the GPU with no speed change
 (GPU memory with `qwen3.6:35b` loaded: ~11.3 GB of 12 GB).
 
-## Not measured
+## Quality: your own benchmark
 
-Answer quality. These numbers are speed only. Measure quality on your own tasks before choosing a default.
+`bench` scores models on tasks you write in `~/bench/tasks.yaml`. Each task has a prompt and automatic checks:
+expected strings, a regex, JSON fields, Python tests the answer's code must pass, an expected tool call, a word
+limit, or a rubric for a judge model. Answers from all models are collected first, then judged by one model, so the
+GPU doesn't swap models for every task. `bench show` prints what failed and the answer.
+
+The repository ships 12 starter tasks (code, shell, extraction, tool calls, reasoning, instructions, writing).
+**Replace them with tasks from your own work**: that's the point. Results on the starters, thinking off, temperature 0,
+judge `qwen3.6:35b`:
+
+| Model | Score | Tokens/s | Total time |
+|---|---|---|---|
+| `qwen3.6:35b` | **12/12** | 77.5 | 76 s |
+| `qwen3.5:9b` | 10/12 | 63.4 | 88 s |
+| `huihui_ai/qwen3.5-abliterated:9b` | 9/12 | 69.1 | 141 s |
+
+- Both 9B models wrote a `dedupe` that crashes on lists, and answered the tokens-to-seconds question with a wrong
+  number and no working. The abliterated model also rambled past 8,000 tokens on the scheduling puzzle.
+- All three wrote the correct tool calls, JSON extraction, systemd timer and shell command, and scored 5/5 on both judged writing tasks.
+- The judge is one of the contestants. Judged tasks are a sanity check, not a verdict.
+
+## Other models
+
+| Task | Model | Time on this machine |
+|---|---|---|
+| Speech to text | Whisper large-v3-turbo, GPU int8 | 0.3 s per utterance (1.2 GB VRAM) |
+| Speech to text | same, CPU, 8 threads | ~4 s per utterance (16 threads: 6 s) |
+| Text to speech | Kokoro 82M, CPU | ~0.7 s for one or two sentences |
+| Text to image | Z-Image-Turbo 4-bit, 9 steps | 13–16 s per 1024×1024 image; ~10 s more if the pipeline must load |

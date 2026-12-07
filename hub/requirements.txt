@@ -1,0 +1,20 @@
+# bob-hub Python packages. Tested versions in comments (Python 3.14, CUDA 13 driver 620).
+torch>=2.9            # 2.15.0+cu132
+diffusers>=0.36       # 0.43.0 (needs ZImagePipeline)
+transformers>=4.57    # 5.26.0
+accelerate            # 1.16.0
+bitsandbytes>=0.45    # 0.50.2 (4-bit image model so it fits in 12 GB)
+faster-whisper>=1.1   # 1.2.1
+nvidia-cublas-cu12    # CTranslate2 (Whisper on GPU) still links CUDA 12 libraries
+nvidia-cudnn-cu12==9.*
+kokoro-onnx>=0.4      # 0.4.7
+soundfile
+fastapi               # 0.165.2
+uvicorn               # 0.55.0
+python-multipart
+huggingface_hub       # provides the `hf` download command
+hf_xet
+sentencepiece
+pillow
+numpy
+pyyaml

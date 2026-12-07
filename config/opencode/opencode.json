@@ -13,6 +13,16 @@
           "limit": {
             "context": 32768,
             "output": 4096
+          },
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
           }
         },
         "qwen3.5:9b": {
@@ -23,6 +33,16 @@
           },
           "options": {
             "reasoningEffort": "none"
+          },
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
           }
         },
         "huihui_ai/qwen3.5-abliterated:9b": {
@@ -33,6 +53,16 @@
           },
           "options": {
             "reasoningEffort": "none"
+          },
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
           }
         },
         "qwen3.8:27b": {
@@ -40,6 +70,16 @@
           "limit": {
             "context": 32768,
             "output": 4096
+          },
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
           }
         }
       }

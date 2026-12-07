@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""hub - command-line client for bob-hub (image generation, speech, status).
+
+  hub image "a red fox in snow" [-W 1024 -H 1024 --seed N]   generate an image, print its path
+  hub transcribe recording.m4a                                 speech to text
+  hub speak "Hello there" -o hello.wav [--voice af_heart]      text to speech (WAV)
+  hub status                                                   GPU, models, services as JSON
+  hub unload                                                   free the GPU (chat + image models)
+"""
+import argparse, json, os, sys, urllib.request, uuid
+from pathlib import Path
+
+URL = os.environ.get("HUB_URL", "http://127.0.0.1:8100")
+TOKEN = (Path.home() / ".config/bob-hub/token").read_text().strip() if (Path.home() / ".config/bob-hub/token").exists() else ""
+
+
+def call(path, data=None, raw=None, ctype="application/json", timeout=900):
+    body = raw if raw is not None else (json.dumps(data).encode() if data is not None else None)
+    req = urllib.request.Request(URL + path, data=body, method="POST" if body is not None else "GET")
+    req.add_header("Authorization", "Bearer " + TOKEN)
+    if body is not None:
+        req.add_header("Content-Type", ctype)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read(), r.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as e:
+        sys.exit(f"hub error {e.code}: {e.read().decode(errors='replace')[:400]}")
+    except urllib.error.URLError as e:
+        sys.exit(f"bob-hub not reachable at {URL}: {e.reason} (systemctl --user status bob-hub)")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("image"); p.add_argument("prompt"); p.add_argument("-W", "--width", type=int, default=1024)
+    p.add_argument("-H", "--height", type=int, default=1024); p.add_argument("--seed"); p.add_argument("--steps", type=int, default=9)
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("transcribe"); p.add_argument("file")
+    p = sub.add_parser("speak"); p.add_argument("text"); p.add_argument("-o", "--out", default="speech.wav"); p.add_argument("--voice")
+    sub.add_parser("status"); sub.add_parser("unload")
+    a = ap.parse_args()
+
+    if a.cmd == "image":
+        out, _ = call("/api/image", {"prompt": a.prompt, "width": a.width, "height": a.height, "seed": a.seed, "steps": a.steps})
+        r = json.loads(out)
+        print(json.dumps(r) if a.json else f"{r['path']}\n({r['width']}x{r['height']}, seed {r['seed']}, {r['seconds']} s)")
+    elif a.cmd == "transcribe":
+        f = Path(a.file)
+        b = uuid.uuid4().hex
+        body = (f"--{b}\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"{f.name}\"\r\n"
+                f"Content-Type: application/octet-stream\r\n\r\n").encode() + f.read_bytes() + f"\r\n--{b}--\r\n".encode()
+        out, _ = call("/api/stt", raw=body, ctype=f"multipart/form-data; boundary={b}")
+        print(json.loads(out)["text"])
+    elif a.cmd == "speak":
+        out, _ = call("/api/tts", {"text": a.text, "voice": a.voice})
+        Path(a.out).write_bytes(out)
+        print(os.path.abspath(a.out))
+    elif a.cmd == "status":
+        print(json.dumps(json.loads(call("/api/status")[0]), indent=2))
+    elif a.cmd == "unload":
+        print(json.loads(call("/api/unload", {})[0]))
+
+
+if __name__ == "__main__":
+    main()
