@@ -4,7 +4,7 @@ Unloads the chat models (they don't fit next to the image model in 12 GB), loads
 makes one image, exits (freeing the GPU). Prints one JSON line with the result.
   python imagine.py --prompt "..." [-W 1024 -H 1024 --steps 9 --seed N] --out /tmp/x.png
 """
-import argparse, json, os, secrets, time, urllib.request
+import argparse, json, os, secrets, sys, time, urllib.request
 import warnings
 warnings.filterwarnings("ignore")
 
@@ -20,14 +20,24 @@ def ollama(path, data=None):
     req = urllib.request.Request(OLLAMA + path, json.dumps(data).encode() if data else None, {"Content-Type": "application/json"})
     return json.loads(urllib.request.urlopen(req, timeout=60).read() or b"{}")
 
-try:
+try:   # ask Ollama to unload, then wait until it has: a request arriving meanwhile (a session title, say) reloads it
     for m in ollama("/api/ps").get("models", []):
         ollama("/api/generate", {"model": m["name"], "keep_alive": 0})
+    for _ in range(40):
+        if not ollama("/api/ps").get("models"): break
+        time.sleep(0.5)
 except OSError:
     pass
 
 t0 = time.time()
 import torch
+def gpu_busy(kind, err, tb, _default=sys.excepthook):   # an open chat session reloaded its model while we worked: say so plainly
+    if not issubclass(kind, torch.OutOfMemoryError): return _default(kind, err, tb)
+    try: busy = ", ".join(m["name"] for m in ollama("/api/ps").get("models", [])) or "another program"
+    except OSError: busy = "another program"
+    print(f"GPU memory is in use by {busy}: another chat session is using the GPU. Try again when it is idle "
+          "(a model unloads after 30 minutes unused), or switch it to a model that leaves room.", file=sys.stderr)
+sys.excepthook = gpu_busy
 from diffusers import DiffusionPipeline
 from diffusers.quantizers import PipelineQuantizationConfig
 qc = PipelineQuantizationConfig(quant_backend="bitsandbytes_4bit",
@@ -35,7 +45,11 @@ qc = PipelineQuantizationConfig(quant_backend="bitsandbytes_4bit",
                                 components_to_quantize=["transformer", "text_encoder"])
 pipe = DiffusionPipeline.from_pretrained(a.model, dtype=torch.bfloat16, quantization_config=qc,
                                          cache_dir=os.path.expanduser("~/imagegen/models/hf"))
-pipe.to("cuda"); pipe.set_progress_bar_config(disable=True)
+free_gb = torch.cuda.mem_get_info()[0] / 2**30
+offload = free_gb < 8 or bool(os.environ.get("IMAGE_CPU_OFFLOAD"))   # the 4-bit pipeline needs ~7 GB; if a chat model came back, keep parts on the CPU (slower, but it finishes)
+if offload: pipe.enable_model_cpu_offload()
+else: pipe.to("cuda")
+pipe.set_progress_bar_config(disable=True)
 load_s = round(time.time() - t0, 1)
 seed = a.seed if a.seed is not None else secrets.randbelow(2**31)
 t1 = time.time()
@@ -46,4 +60,4 @@ meta = PngImagePlugin.PngInfo()
 for k, v in (("prompt", a.prompt), ("seed", str(seed)), ("model", a.model)):
     meta.add_text(k, v)
 img.save(a.out, pnginfo=meta)
-print(json.dumps({"path": a.out, "seed": seed, "width": W, "height": H, "seconds": round(time.time() - t1, 1), "load_seconds": load_s}))
+print(json.dumps({"path": a.out, "seed": seed, "width": W, "height": H, "seconds": round(time.time() - t1, 1), "load_seconds": load_s, "cpu_offload": offload}))

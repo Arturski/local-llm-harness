@@ -1,6 +1,7 @@
 ---
 description: Operates a real headless web browser to navigate sites, click, fill forms and extract information
 mode: all
+steps: 50
 permissions:
   - action: "pw_*"
     resource: "*"

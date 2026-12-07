@@ -28,8 +28,13 @@ Agents run commands as your Mac user. Rules in `~/.config/opencode/opencode.json
 - **Shell**: allowed by default. A command naming a path in your home folder (`/Users/you/…`, `~/…`, `$HOME`) **asks**,
   except under `~/harness` and `~/Downloads`: OpenCode 2.x checks only a command's working folder against the folder
   rules, not the paths inside it. (A command naming an allowed path *and* another home path is let through.)
-  **Asks** first for `sudo`, `rm -r`/`-rf`/`-fr`/`-R`, `git push`, `osascript`,
-  `launchctl`, `defaults write`, `security`, `diskutil`, `shutdown`, `reboot`. **Denied**: `dd`, `mkfs`.
+  **Asks** first for `sudo` and `rm -r`/`-rf`/`-fr`/`-R` (anywhere in the command, so also inside `bob ssh '…'` or after a pipe such as `| xargs rm -rf`), `git push`, `osascript`,
+  `launchctl`, `defaults write`, `security`, `diskutil`, `shutdown`, `reboot`, and `brew install`/`reinstall`/
+  `upgrade`/`uninstall`. **Denied**: `dd`, `mkfs`.
+- **Remote folders** (`harness_folder_*`, only if `~/harness/config/remote-folders.json` exists): read, list and write
+  files under each configured folder over SSH. The path is resolved on the remote host (symlinks followed) and refused
+  if it leaves the folder or touches `.ssh`, `.gnupg`, `.aws` or `.config/gh`; those are also left out of listings.
+  Writes are allowed without asking, so only list folders agents may change.
 - **Denied OpenCode 2.x tools**: `skill`, `execute` (Code Mode), `websearch` (OpenCode's own search service),
   `automation_*` (agents can't create scheduled automations; use `schedule`) and `opencode_*` (sessions, worktrees).
   `opencode_worktree_remove` stays available to agents that may edit, because OpenCode checks it as `edit`.

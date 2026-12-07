@@ -15,7 +15,7 @@ No cloud models, no API keys. Built and tested with a Lenovo laptop (RTX 4080 La
 
 | Piece | Where | What it does |
 |---|---|---|
-| **Models** (Ollama) | server | Quick 9B, unrestricted 9B, big 35B MoE (default), slow 27B, plus a small embedding model. 32K context. `bob use slow` switches the active one. |
+| **Models** (Ollama) | server | Quick 9B, unrestricted 9B, big 35B MoE (default), slow 27B, plus a small embedding model. 32K context (64K on the 9Bs). `bob use slow` switches the active one. |
 | **Agents** (OpenCode) | Mac | `build`, `plan`, `orchestrator`, `quick`, `free`, `deep`, `researcher`, `browser`, `memory`, `toolsmith`. |
 | **Native tools** (MCP) | Mac | `harness_web_search`, `harness_web_read`, `harness_memory_search`, `harness_memory_save`, `harness_notify`, `harness_generate_image`. |
 | **Web search** | Mac | A private SearXNG in Docker on `localhost`. |
@@ -60,10 +60,11 @@ Full steps: [setup](docs/setup.md).
 
 ## Honest limits
 
-- **The model is the ceiling.** A 9B–35B model in a 32K window does short and medium tasks well and loses the
+- **The model is the ceiling.** A 9B–35B model in a 32K–64K window does short and medium tasks well and loses the
   thread on long open-ended jobs. The `orchestrator` agent rarely delegates to helpers. Check agents' claims.
 - **Long sessions on the 9B degrade.** After OpenCode compacts the conversation, the 9B tends to describe tool calls
-  instead of making them. Use the 35B (`build`, the default) for long work. See [testing](docs/testing.md).
+  instead of making them. `build` runs on whichever model is active, so with a 9B active (`bob use quick` or `free`) a big code task
+  runs on the 9B too. Switch to the 35B (`bob use big`) for long work. See [testing](docs/testing.md).
 - **Agents act with your user's rights on the Mac.** Permission rules keep them out of keys and personal folders
   and ask before risky commands, but they are pattern rules, not a sandbox. See [security](docs/security.md).
 - **The installers** were assembled from steps that were each run and tested on the reference machines, but have

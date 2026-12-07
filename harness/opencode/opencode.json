@@ -40,7 +40,7 @@
             ]
           },
           "limit": {
-            "context": 32768,
+            "context": 65536,
             "output": 4096
           }
         },
@@ -59,7 +59,7 @@
             ]
           },
           "limit": {
-            "context": 32768,
+            "context": 65536,
             "output": 4096
           }
         },
@@ -92,6 +92,15 @@
         "providerID": "bob",
         "model": "qwen3.6:35b"
       }
+    },
+    "build": {
+      "steps": 60
+    },
+    "general": {
+      "steps": 40
+    },
+    "explore": {
+      "steps": 30
     }
   },
   "policies": [
@@ -599,27 +608,27 @@
     },
     {
       "action": "shell",
-      "resource": "sudo *",
+      "resource": "*sudo *",
       "effect": "ask"
     },
     {
       "action": "shell",
-      "resource": "rm -r *",
+      "resource": "*rm -r*",
       "effect": "ask"
     },
     {
       "action": "shell",
-      "resource": "rm -rf *",
+      "resource": "*rm -rf*",
       "effect": "ask"
     },
     {
       "action": "shell",
-      "resource": "rm -fr *",
+      "resource": "*rm -fr*",
       "effect": "ask"
     },
     {
       "action": "shell",
-      "resource": "rm -R *",
+      "resource": "*rm -R*",
       "effect": "ask"
     },
     {
@@ -665,6 +674,26 @@
     {
       "action": "shell",
       "resource": "diskutil *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*brew install*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*brew reinstall*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*brew upgrade*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*brew uninstall*",
       "effect": "ask"
     },
     {
@@ -751,5 +780,9 @@
         "codemode": false
       }
     }
+  },
+  "tool_output": {
+    "max_lines": 400,
+    "max_bytes": 16384
   }
 }

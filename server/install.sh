@@ -46,6 +46,12 @@ for i in $(seq 1 30); do curl -s http://127.0.0.1:11434/api/version >/dev/null &
 if [ -z "${SKIP_MODELS:-}" ]; then
   for m in $MODELS qwen3-embedding:0.6b; do echo "pulling $m"; ollama pull "$m"; done
 fi
+# The 9Bs fit a 64K window on a 12 GB GPU (7.8 GB vs 6.6 GB at 32K), which halves how often long sessions compact.
+# Baked into the model so it beats the 32K default; re-run after `ollama pull` of these models (a pull resets it).
+for m in qwen3.5:9b huihui_ai/qwen3.5-abliterated:9b; do
+  ollama show "$m" >/dev/null 2>&1 || continue
+  printf 'FROM %s\nPARAMETER num_ctx 65536\n' "$m" | ollama create "$m" -f /dev/stdin >/dev/null 2>&1 && echo "$m: 64K context"
+done
 
 if [ -n "${IMAGES:-}" ]; then
   step "On-demand image generation (~/imagegen; runs only while making an image)"
@@ -64,6 +70,7 @@ C="$HOME/.config/opencode"; mkdir -p "$C"
 [ -f "$C/opencode.json" ] && cp "$C/opencode.json" "$C/opencode.json.bak.$(date +%s)"
 sed "s|__HOME__|$HOME|g" "$REPO/opencode.json" > "$C/opencode.json"
 cp "$REPO/AGENTS.md" "$C/AGENTS.md"
+[ -s "$HOME/AGENTS.local.md" ] && { echo; cat "$HOME/AGENTS.local.md"; } >> "$C/AGENTS.md"   # machine-specific context, not in the repo
 
 step "Shell environment"
 cp "$REPO/llmrc" "$HOME/.llmrc"

@@ -87,6 +87,8 @@ d["model"] = ref; d.setdefault("agents", {}).setdefault("title", {})["model"] = 
 json.dump(d, open(p, "w"), indent=2)
 PY
 render "$REPO/opencode/AGENTS.md" > "$C/AGENTS.md"
+# machine-specific context (other hosts, shares, devices) stays out of the repo: append ~/harness/AGENTS.local.md if present
+[ -s "$H/AGENTS.local.md" ] && { echo; cat "$H/AGENTS.local.md"; } >> "$C/AGENTS.md"
 for f in "$REPO"/opencode/agents/*.md; do
   [ -n "${SKIP_BROWSER:-}" ] && [ "$(basename "$f")" = browser.md ] && continue
   render "$f" > "$C/agents/$(basename "$f")"

@@ -58,6 +58,11 @@ SearXNG runs in Docker Desktop, which must be running: `docker ps | grep searxng
 ## The first answer after an image takes long
 Making an image unloads the chat model to free GPU memory. The next question loads it again (~5–15 s).
 
+## "GPU memory is in use by …: another chat session is using the GPU"
+The image model needs about 7 GB; a 9B with its 64K window takes 7.8 GB of the 12 GB card. Making an image unloads the
+chat model, but a second OpenCode session that is still working reloads it within seconds, and then the image has no
+room. Make images while other sessions are idle, or finish that session's task first.
+
 ## Model runs on the CPU only
 `ollama ps` shows `100% CPU`. Check `sudo journalctl -u ollama | grep -i "inference compute\|too old"`.
 On one setup the log said `NVIDIA driver too old ... required_driver="550 or newer"`. Update the driver and reboot.
@@ -121,6 +126,35 @@ to summarise (two 14K-token file reads) was larger than the 32K window. The 35B 
 context small. For long sessions with big files use `build`, or start a new `quick` session instead of continuing.
 OpenCode 2.x has a hidden `compaction` agent that an `agents/compaction.md` file extends; it didn't fix this.
 
+## A long task on the 9B reads everything, compacts over and over, and drifts off the request
+A security review of a mid-sized Go repo (~1,000 files) on the abliterated 9B through `build` ran for two hours:
+15 compactions, 350 tool calls, and no audit at the end. What went wrong, and what now guards against it:
+
+- **Whole-file reads.** The `read` tool returns up to 2,000 lines / 50 KB in one go (about 15K tokens), and the
+  agent read 50 KB JSON data files whole, several times. At 32K that forced a compaction every two or three steps,
+  and each summary lost what it had already checked, so it read the same files again. Now: the 9Bs have a 64K
+  window, shell/grep/web output is capped at 16 KB (`tool_output`), and `AGENTS.md` says to check sizes, grep
+  first, read in slices, never read data files whole, and keep findings in `notes.md`. The `read` tool's own
+  limit can't be configured in 2.x.
+- **Changing the evidence.** Checking the repo's embedded data against its recorded SHA-256 values was a fair tamper
+  check, but the agent hashed the local data files, while the recorded values are hashes of the upstream downloads
+  (they match upstream exactly, and the data matches upstream entry for entry). It took the mismatch as an error,
+  wrote Go scripts into the repo it was reviewing (one hashed a zero-padded buffer) and overwrote the correct
+  checksums. In a review, a mismatch is a finding to report with what was compared, never something to "fix". It also ran `brew install go` unasked. Now: `AGENTS.md` says a review reports and doesn't
+  change the code, `brew install`/`upgrade`/`uninstall` ask first, and `build` stops after 60 steps per message
+  and reports instead of running on for hours.
+- **Guessing.** Asked "do you know X", it invented what X was instead of searching, and took unrelated memory hits
+  (score 0.29) as a match. Now: `mem search` drops hits below 0.5 and says the memory has nothing, and `AGENTS.md`
+  says to search the web for names it doesn't know.
+
+With these changes the same request on the same 9B stayed on task, read in slices and changed nothing, but it still
+didn't decide to stop: the 60-step limit ended it after 7.5 minutes. At the limit the 9B doesn't write the required
+summary (it echoed the instruction, tried another tool call, or returned nothing), so ask it "summarise what you found"
+afterwards. The 35B answers properly at the limit and needs fewer steps (it reads several files per step).
+
+`build` runs on whichever model is active, so with a 9B active, code work runs on the 9B too. For a big review,
+`bob use big` first, or ask for one area at a time.
+
 ## A removed agent file is still used (OpenCode 2.x)
 The background service caches agent and command files: a new file showed up at once, a deleted one stayed active.
 `opencode service restart` reloads them (it ends sessions running in the service). The installer does this.
@@ -128,9 +162,10 @@ The background service caches agent and command files: a new file showed up at o
 ## An agent loops, repeating the same failing command
 Small models don't give up: faced with an impossible task (a repo that 404s, a missing file) a 9B will retry the
 same command dozens of times, narrating a new excuse each time, and auto-compaction plus OpenCode's "continue"
-nudge can restart the loop. `AGENTS.md` tells agents to stop after the same call fails twice and report it, but
-that is an instruction, not a hard cap (OpenCode 2.x has no step-limit setting). If you see it, interrupt and
-rephrase, or switch to the 35B (`bob use big`), which quits sooner. Prefer `researcher`/`build` over `free` for
+nudge can restart the loop. `AGENTS.md` tells agents to stop after the same call fails twice and report it, and
+each agent has a `steps` limit per message (60 for `build`, 30 for `quick`, 80 for the orchestrator; set in the agent
+files and `opencode.json`): at the limit OpenCode turns tools off and the agent must report what it did and what is
+left. If you see a loop before that, interrupt and rephrase, or switch to the 35B (`bob use big`), which quits sooner. Prefer `researcher`/`build` over `free` for
 tasks that might dead-end — the abliterated model is the most persistent.
 
 ## The orchestrator does the work itself, or claims work it didn't do

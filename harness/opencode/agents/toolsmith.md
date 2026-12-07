@@ -1,6 +1,7 @@
 ---
 description: Builds and tests a reusable script in __HARNESS__/tools for a recurring job, then documents it
 mode: all
+steps: 30
 options:
   reasoningEffort: none
 ---

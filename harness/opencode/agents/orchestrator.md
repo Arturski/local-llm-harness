@@ -1,6 +1,7 @@
 ---
 description: Plans a large job, delegates each step to a helper agent with a fresh context, and verifies results
 mode: primary
+steps: 80
 temperature: 0.3
 options:
   reasoningEffort: none

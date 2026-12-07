@@ -198,15 +198,15 @@ footer { max-width: 1180px; margin: 0 auto; padding: 0 24px 40px; color: var(--m
 <section id="context">
   <h2>Context: what the model actually reads</h2>
   <p class="lead">Every request sends the model its whole context from scratch: a system prompt, the definition of every
-  tool it may call, and the conversation so far. The models run with a 32,768-token window
-  (<code>OLLAMA_CONTEXT_LENGTH</code> on bob). The fixed part is measured from real requests captured between OpenCode and
+  tool it may call, and the conversation so far. The big models run with a 32,768-token window and the 9Bs with 65,536
+  (<code>OLLAMA_CONTEXT_LENGTH</code> on bob, and a <code>num_ctx</code> baked into the 9B models). The fixed part is measured from real requests captured between OpenCode and
   Ollama; the conversation part you can grow with the slider.</p>
   <div class="card pad">
     <div class="pills" id="ctxAgents"></div>
     <div class="barwrap"><div class="bar" id="ctxBar"></div><div class="marker" id="ctxMark"><span>compaction starts</span></div></div>
-    <div class="scale"><span>0</span><span>8K</span><span>16K</span><span>24K</span><span>32K tokens</span></div>
+    <div class="scale" id="ctxScale"><span>0</span><span>8K</span><span>16K</span><span>24K</span><span>32K tokens</span></div>
     <div class="row" style="margin-top:16px">
-      <label>Conversation so far: <input type="range" id="conv" min="0" max="30000" step="250" value="1500"></label>
+      <label>Conversation so far: <input type="range" id="conv" min="0" max="60000" step="250" value="1500"></label>
       <span class="stat" id="ctxStat"></span>
     </div>
     <div class="note" id="ctxNote"></div>
@@ -392,7 +392,7 @@ const SCENARIOS = {
   ]},
   compact: { name: "Context fills up", steps: [
     { t: "The conversation grows", d: "Every tool result stays in the context. Reading a few web pages or files can add 10K tokens quickly.", n: ["oc","ctx"], e: [["oc","ctx"]] },
-    { t: "It nears the limit", d: "Compaction is automatic, with a 20% buffer: it starts when the context gets within about 6.5K tokens of the 32K window.", n: ["ctx"], e: [] },
+    { t: "It nears the limit", d: "Compaction is automatic, with a 20% buffer: it starts when the context gets within 20% of the window (about 6.5K tokens of 32K on the big models, 13K of 64K on the 9Bs).", n: ["ctx"], e: [] },
     { t: "Summarised by the model", d: "A compaction request asks the model to summarise the older part of the session. The last 6,000 tokens are kept word for word.", n: ["ctx","tunnel","ollama"], e: [["ctx","tunnel"],["tunnel","ollama"]] },
     { t: "Work continues on the summary", d: "OpenCode adds a “continue” message. Small models can lose track here: they may stop calling tools, or keep retrying a failed step. <code>AGENTS.md</code> tells them to use tools again and to stop after the same failure twice.", n: ["oc","ctx"], e: [["oc","ctx"]] },
   ]},
@@ -404,7 +404,7 @@ const AGENT_MODEL = { build: "active", plan: "active", quick: "qwen3.5:9b", free
 const TOOLCOLS = [
   { k: "read", label: "read", full: "read · grep · glob", rule: "<code>read</code>: allowed, except private folders (always denied). Outside the working folder: allowed in ~/harness, /tmp, ~/Downloads; anything else asks." },
   { k: "edit", label: "edit", full: "edit · write", rule: "<code>edit</code>: same folders as read. OpenCode's <code>opencode_worktree_remove</code> tool is checked as <code>edit</code> too." },
-  { k: "shell", label: "shell", full: "shell", rule: "<code>shell</code>: allowed. Commands naming a home-folder path outside ~/harness and ~/Downloads ask (2.x checks only the shell's working folder, not paths in the command). Asks first for sudo, rm -r/-rf, git push, ollama rm, osascript, launchctl, defaults write, security, diskutil, shutdown, reboot. Denied: dd, mkfs, and any command naming a private folder." },
+  { k: "shell", label: "shell", full: "shell", rule: "<code>shell</code>: allowed. Commands naming a home-folder path outside ~/harness and ~/Downloads ask (2.x checks only the shell's working folder, not paths in the command). Asks first for sudo and rm -r/-rf (anywhere in the command, also after a pipe), git push, ollama rm, osascript, launchctl, defaults write, security, diskutil, shutdown, reboot, brew install/upgrade/uninstall. Denied: dd, mkfs, and any command naming a private folder." },
   { k: "subagent", label: "subagent", full: "subagent", rule: "<code>subagent</code> hands work to a helper agent with a fresh context (the global rules apply to it)." },
   { k: "web", label: "web", full: "harness_web_search · harness_web_read", rule: "harness-mcp: search via SearXNG, read pages." },
   { k: "memory", label: "memory", full: "harness_memory_search · harness_memory_save", rule: "harness-mcp: search and save memory." },
@@ -437,7 +437,7 @@ const RULES = [
   ["shell", "*", "allow", ""],
   ["shell", "*~/*, *$HOME*, */Users/you/*", "ask", "commands naming a home-folder path…"],
   ["shell", "the same under ~/harness and ~/Downloads", "allow", "…except these"],
-  ["shell", "sudo *, rm -r *, rm -rf *, git push *, launchctl *, …", "ask", "refused in unattended runs"],
+  ["shell", "*sudo *, *rm -r*, *rm -rf*, git push *, launchctl *, …", "ask", "refused in unattended runs"],
   ["shell", "dd *, mkfs*, *.ssh*, *.aws*, *Library/Keychains*, …", "deny", ""],
   ["skill, execute, websearch", "*", "deny", "OpenCode 2.x extras: skills, Code Mode, its own web search"],
   ["automation_*, opencode_*", "*", "deny", "internal tools Code Mode would expose (automations, sessions, worktrees)"],
@@ -641,7 +641,8 @@ let ctxAgent = null;
 function ctxAgentsAvailable() { return Object.keys(CTX.agents); }
 function drawCtx() {
   const A = CTX.agents[ctxAgent]; if (!A) return;
-  const conv = +document.getElementById("conv").value, W = CTX.window, limit = W * (1 - CTX.buffer);
+  const conv = +document.getElementById("conv").value, W = /9b$/.test(A.model) ? 65536 : CTX.window, limit = W * (1 - CTX.buffer);   // the 9Bs run with a 64K window
+  document.getElementById("ctxScale").innerHTML = [0, .25, .5, .75, 1].map(f => `<span>${f ? fmt(W * f) : 0}${f === 1 ? " tokens" : ""}</span>`).join("");
   const fixed = SEGS.filter(s => s.k !== "conv").map(s => ({ ...s, tok: A.segments[s.k] || 0 })).filter(s => s.tok > 0);
   const fixedTok = fixed.reduce((a, s) => a + s.tok, 0);
   let convTok = conv, compacted = false;
@@ -651,9 +652,9 @@ function drawCtx() {
   bar.innerHTML = parts.map(s => `<div style="width:${(s.tok / W) * 100}%;background:${s.color}" title="${s.label}: ${fmt(s.tok)} tokens"></div>`).join("");
   document.getElementById("ctxMark").style.left = (limit / W) * 100 + "%";
   const total = fixedTok + convTok;
-  document.getElementById("ctxStat").innerHTML = `fixed part <b>${fmt(fixedTok)}</b> · total <b>${fmt(total)}</b> of 32K (${Math.round(total / W * 100)}%)`;
+  document.getElementById("ctxStat").innerHTML = `fixed part <b>${fmt(fixedTok)}</b> · total <b>${fmt(total)}</b> of ${fmt(W)} (${Math.round(total / W * 100)}%)`;
   document.getElementById("ctxNote").innerHTML = compacted
-    ? `<b>Compacted.</b> With ${fmt(conv)} tokens of conversation the context would pass ${fmt(limit)} (the 32K window minus the 20% buffer), so OpenCode summarised the older part: the conversation is now a summary plus the last ${fmt(CTX.keep)} tokens word for word.`
+    ? `<b>Compacted.</b> With ${fmt(conv)} tokens of conversation the context would pass ${fmt(limit)} (the ${fmt(W)} window minus the 20% buffer), so OpenCode summarised the older part: the conversation is now a summary plus the last ${fmt(CTX.keep)} tokens word for word.`
     : `Before you type anything, <b>${ctxAgent}</b> already uses ${fmt(fixedTok)} tokens (${Math.round(fixedTok / W * 100)}% of the window) on its instructions and tool definitions. That leaves ${fmt(limit - fixedTok)} tokens of conversation before compaction.`;
   const rows = parts.map(s => `<tr><td><span class="sw" style="background:${s.color}"></span>${s.label}</td><td class="mono" style="color:var(--muted)">${s.src}</td><td class="num">${fmt(s.tok)}</td></tr>`).join("");
   let tools = "";

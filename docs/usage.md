@@ -88,7 +88,26 @@ mem search "what did I decide about the database" -n 5
 mem stats
 ```
 
-Agents use the same index through `harness_memory_search`.
+Hits below a similarity of 0.5 are left out (`--min` to change it): those are unrelated notes, and showing them
+made small models claim the memory knew something it didn't. Agents use the same index through `harness_memory_search`.
+
+## Other machines: local context and remote folders
+
+Two optional files on the Mac tell the agents about machines that aren't part of the harness. Neither is in the repo.
+
+- `~/harness/AGENTS.local.md` is appended to every agent's instructions by the installer (on the server,
+  `~/AGENTS.local.md`). Describe the machine and how to reach it, e.g. `ssh pi "<command>"` with a `Host pi` entry
+  in `~/.ssh/config` (agents can't read or change that file).
+- `~/harness/config/remote-folders.json` gives agents `harness_folder_list`, `harness_folder_read` and
+  `harness_folder_write` for named folders on other hosts:
+
+```json
+{"pi": {"host": "pi", "path": "/home/dietpi", "description": "Raspberry Pi home folder"}}
+```
+
+`"host"` is passed to `ssh` (an alias from `~/.ssh/config`, or `user@host`); `"bob"` means the GPU server, so a
+folder that only bob can reach (an sshfs or NFS mount there) also works. Direct is simpler and doesn't depend on bob. Reads come in slices of up to 1,000 lines.
+After changing either file, re-run the installer or `opencode service restart`.
 
 ## Scheduled jobs
 

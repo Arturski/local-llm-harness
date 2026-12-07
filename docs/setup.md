@@ -63,8 +63,8 @@ What it does (read `server/install.sh`):
 1. Installs `curl`, `git`, `zstd` and `ubuntu-drivers-common`.
 2. Installs the recommended NVIDIA driver if none is loaded. Ubuntu ships these pre-signed, so they load with
    Secure Boot on. **Reboot afterwards.**
-3. Installs Ollama on `127.0.0.1:11434`, applies the 32K context / 30-minute keep-alive override, and pulls the
-   models (`MODELS="..."` to choose, `SKIP_MODELS=1` to skip).
+3. Installs Ollama on `127.0.0.1:11434`, applies the 32K context / 30-minute keep-alive override, pulls the
+   models, and gives the two 9Bs a 64K window (`num_ctx` baked into the model; re-run after an `ollama pull` of them) (`MODELS="..."` to choose, `SKIP_MODELS=1` to skip).
 4. With `IMAGES=1`: creates `~/imagegen` (Python venv, ~5 GB of packages) and downloads Z-Image-Turbo (~30 GB).
    Nothing runs until an image is requested.
 5. Installs OpenCode with a plain local config, for working on the server directly.

@@ -4,7 +4,7 @@
 # ///
 """mem - long-term memory and document search for the local agents.
   mem add "text" [-t topic]     save a note (appends to ~/harness/memory/<topic>.md) and index it
-  mem search "query" [-n 5] [-k note|doc|all]   find notes/documents by meaning
+  mem search "query" [-n 5] [-k note|doc|all] [--min 0.5]   find notes/documents by meaning
   mem index <path>...           index text files under a folder (re-run to refresh)
   mem sync                      re-index everything in ~/harness/memory
   mem stats                     what is indexed
@@ -93,7 +93,11 @@ def cmd_search(a):
     if not rows: print("nothing indexed yet"); return
     M = np.frombuffer(b"".join(r[4] for r in rows), dtype=np.float32).reshape(len(rows), -1)
     s = M @ embed([a.query], query=True)[0]
-    for i in np.argsort(-s)[:a.n]:
+    hits = [i for i in np.argsort(-s)[:a.n] if s[i] >= a.min]
+    if not hits:  # weak hits are unrelated notes; showing them made small models claim a match
+        print(f"no matching notes or documents (best score {s.max():.2f}, below {a.min}). The memory has nothing on this.")
+        return
+    for i in hits:
         src = rows[i][0].replace(HOME, "~"); txt = " ".join(rows[i][3].split())
         print(f"[{s[i]:.2f}] {src} ({rows[i][1]})\n    {txt[:a.chars]}\n")
 
@@ -114,7 +118,7 @@ def cmd_stats(a):
 
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); sp = p.add_subparsers(dest="cmd", required=True)
 x = sp.add_parser("add"); x.add_argument("text"); x.add_argument("-t", "--topic"); x.set_defaults(f=cmd_add)
-x = sp.add_parser("search"); x.add_argument("query"); x.add_argument("-n", type=int, default=5); x.add_argument("-k", "--kind", default="all", choices=["note","doc","all"]); x.add_argument("--chars", type=int, default=400); x.set_defaults(f=cmd_search)
+x = sp.add_parser("search"); x.add_argument("query"); x.add_argument("-n", type=int, default=5); x.add_argument("-k", "--kind", default="all", choices=["note","doc","all"]); x.add_argument("--chars", type=int, default=400); x.add_argument("--min", type=float, default=0.5, help="minimum similarity (0-1)"); x.set_defaults(f=cmd_search)
 x = sp.add_parser("index"); x.add_argument("paths", nargs="+"); x.set_defaults(f=cmd_index)
 x = sp.add_parser("sync"); x.set_defaults(f=lambda a: cmd_index(argparse.Namespace(paths=[MEMDIR])))
 x = sp.add_parser("stats"); x.set_defaults(f=cmd_stats)

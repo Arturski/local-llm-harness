@@ -1,6 +1,7 @@
 ---
 description: Researches a question on the web and in local files; reports findings with sources, changes nothing
 mode: all
+steps: 25
 permissions:
   - action: edit
     resource: "*"

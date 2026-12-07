@@ -36,7 +36,7 @@ For an interactive version (click through the parts, step through requests, see 
 
 | Piece | Details |
 |---|---|
-| Ollama | `127.0.0.1:11434`. `server/ollama-override.conf` sets a 32K default context and a 30-minute keep-alive. |
+| Ollama | `127.0.0.1:11434`. `server/ollama-override.conf` sets a 32K default context and a 30-minute keep-alive. The two 9Bs get 64K (`PARAMETER num_ctx 65536` baked in by `server/install.sh`): 7.8 GB on the 12 GB GPU instead of 6.6 GB. |
 | Models | see the table below |
 | Image generation | `~/imagegen` (Python venv + Z-Image-Turbo, 4-bit). `imagine.py` unloads the chat models through the Ollama API, generates one image, prints JSON and exits. No service. |
 | Plain OpenCode | `~/.config/opencode` with a local `ollama` provider and basic permission rules, no MCP. The config uses the 1.x format, which OpenCode 2.x converts when it loads it, so it works with either version. |
@@ -81,7 +81,8 @@ manages it. Port 11434 must be free on the Mac (no local Ollama).
 - Provider `bob` points at the tunnel. A `policies` rule (`provider.use` deny `*`, then allow `bob`) hides
   OpenCode's cloud models, so nothing leaves your machines by accident.
 - `AGENTS.md` is the instruction file every agent gets: work in the current folder, which tools exist, and
-  "only say you did something if a tool did it".
+  "only say you did something if a tool did it". The installer appends `~/harness/AGENTS.local.md` if it exists,
+  for machine-specific context (other hosts, devices) that stays out of the repo.
 - **Agents** (`harness/opencode/agents/`):
 
 | Agent | Mode | Model | Purpose |
@@ -101,18 +102,26 @@ manages it. Port 11434 must be free on the Mac (no local Ollama).
   (`agents.title.model`, which writes session titles) are both set to the active model, so starting a session
   doesn't swap models. `bob use` changes both.
 - **Commands** (`harness/opencode/commands/`): `/research`, `/remember`, `/recall`, `/tool`, `/job`.
-- **Compaction**: automatic summary when the context nears the limit, keeping the last 6,000 tokens verbatim,
-  20% buffer. OpenCode's system prompt, tool definitions and `AGENTS.md` take about 5,100 tokens (3,500 for the researcher, 10,000 for
+- **Compaction**: automatic summary when the context nears the limit (32K on the big models, 64K on the 9Bs),
+  keeping the last 6,000 tokens verbatim, 20% buffer. OpenCode's system prompt, tool definitions and `AGENTS.md` take about 5,100 tokens (3,500 for the researcher, 10,000 for
   the browser agent with its Playwright tools); [how-it-works.html](how-it-works.html) breaks this down per agent.
   Permission rules keep OpenCode 2.x's extras out of the prompt: skills from `~/.claude/skills` and
   `~/.agents/skills` (`skill`, ~3,900 tokens on the reference Mac), Code Mode (`execute`), OpenCode's own
   `websearch`, and the internal `automation_*`/`opencode_*` tools.
 
+- **Tool output cap**: `tool_output` cuts shell, grep and web output at 16 KB / 400 lines (default 50 KB / 2,000
+  lines) and saves the rest to a file the agent can read in parts. The `read` tool has its own fixed limit (2,000
+  lines / 50 KB), so `AGENTS.md` tells agents to check a file's size, grep first and read code in slices of up
+  to 250 lines, and to keep findings in `notes.md` on long tasks so a compaction doesn't send them back to the start.
+- **Step limits** (`steps`): each agent may make a fixed number of model calls per message (build 60, free 60,
+  orchestrator 80, browser 50, general 40, deep 40, quick 30, toolsmith 30, explore 30, researcher 25, memory 15).
+  At the limit OpenCode disables tools and the agent has to report what it did and what is left.
+
 ### Tools (`harness/tools/`)
 
 | Script | Purpose |
 |---|---|
-| `harness-mcp` | MCP stdio server that exposes the tools as native `harness_*` agent tools |
+| `harness-mcp` | MCP stdio server that exposes the tools as native `harness_*` agent tools (plus `harness_folder_*` for the remote folders in `config/remote-folders.json`, if any) |
 | `ollama` | Ollama's CLI, run on the server over SSH |
 | `bob` | the server: `status`, `use` (switch the active model), `models`, `loaded`, `unload`, `tunnel`, `image`, `ssh` |
 | `ask` | one-shot question, streamed, no thinking; reads piped text |
