@@ -92,6 +92,8 @@ for f in "$REPO"/opencode/agents/*.md; do
   render "$f" > "$C/agents/$(basename "$f")"
 done
 for f in "$REPO"/opencode/commands/*.md; do render "$f" > "$C/commands/$(basename "$f")"; done
+# OpenCode 2.x runs agents in a background service that caches agent and command files: restart it to load these
+"$HOME/.opencode/bin/opencode" service status >/dev/null 2>&1 && "$HOME/.opencode/bin/opencode" service restart >/dev/null 2>&1 || true
 
 step "Shell (~/.zshrc)"
 cp "$REPO/shell.zsh" "$H/shell.zsh"

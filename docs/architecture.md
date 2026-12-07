@@ -39,7 +39,7 @@ For an interactive version (click through the parts, step through requests, see 
 | Ollama | `127.0.0.1:11434`. `server/ollama-override.conf` sets a 32K default context and a 30-minute keep-alive. |
 | Models | see the table below |
 | Image generation | `~/imagegen` (Python venv + Z-Image-Turbo, 4-bit). `imagine.py` unloads the chat models through the Ollama API, generates one image, prints JSON and exits. No service. |
-| Plain OpenCode | `~/.config/opencode` with a local `ollama` provider and basic permission rules, no MCP. |
+| Plain OpenCode | `~/.config/opencode` with a local `ollama` provider and basic permission rules, no MCP. The config uses the 1.x format, which OpenCode 2.x converts when it loads it, so it works with either version. |
 | Shell | `~/.llmrc`: status box at login, `[battery \| loaded model]` above the prompt, shortcuts. |
 | Tailscale | `tailscaled` stays running for later use from a phone or other devices. Nothing is served over it now. |
 | Lid / suspend | `LID_IGNORE=1` makes a laptop keep running with the lid closed. |

@@ -65,9 +65,8 @@ ok &= good
 print(f"{'✓' if good else '✗'} recall: {secs:>6}s  context ~{ctx} tokens  answer: {text[:60]!r} {err[:1]}")
 
 db = sqlite3.connect(f"file:{HOME}/.local/share/opencode/opencode.db?mode=ro", uri=True)
-types = [r[0] for r in db.execute("select json_extract(data,'$.type') from part where session_id=?", (sid,))]
-n_compact = sum(1 for t in types if t == "compaction") + sum(
-    1 for (s,) in db.execute("select data from message where session_id=?", (sid,)) if '"summary":true' in s.replace(" ", ""))
+# OpenCode 2.x keeps a session's history in session_message; each compaction is a row of type "compaction"
+n_compact = db.execute("select count(*) from session_message where session_id=? and type='compaction'", (sid,)).fetchone()[0]
 print(f"{'✓' if n_compact else '✗'} compaction happened {n_compact} time(s) in session {sid}")
 ok &= bool(n_compact)
 if ok:

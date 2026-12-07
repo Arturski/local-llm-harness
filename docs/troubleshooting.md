@@ -114,6 +114,17 @@ The harness now has shell rules that ask for any command naming a home-folder pa
 `~/Downloads` (written as `/Users/you/`, `~/` or `$HOME`). Relative paths (`cat ../../secret`) still get through;
 for real isolation use a separate macOS user.
 
+## The 9B forgets everything after a compaction (OpenCode 2.x)
+`harness-test-long quick`: after compaction the 9B no longer knew a label it had answered a minute earlier. The
+2.x summary is a fixed template; the 9B filled it with "(none)" or wrong statements, because the conversation it had
+to summarise (two 14K-token file reads) was larger than the 32K window. The 35B never got there: it kept the
+context small. For long sessions with big files use `build`, or start a new `quick` session instead of continuing.
+OpenCode 2.x has a hidden `compaction` agent that an `agents/compaction.md` file extends; it didn't fix this.
+
+## A removed agent file is still used (OpenCode 2.x)
+The background service caches agent and command files: a new file showed up at once, a deleted one stayed active.
+`opencode service restart` reloads them (it ends sessions running in the service). The installer does this.
+
 ## An agent loops, repeating the same failing command
 Small models don't give up: faced with an impossible task (a repo that 404s, a missing file) a 9B will retry the
 same command dozens of times, narrating a new excuse each time, and auto-compaction plus OpenCode's "continue"

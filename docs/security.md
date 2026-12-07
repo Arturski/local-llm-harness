@@ -56,7 +56,9 @@ Other things to know:
 ## The server
 
 - Agents never run there. A plain OpenCode is installed for your own use, with the same kind of rules
-  (asks for `sudo`, `rm -r`, `git push`; denies `~/.ssh`).
+  (asks for `sudo`, `rm -r`, `git push`; denies `~/.ssh`, `~/.aws`, `~/.gnupg` and `~/.config/gh` to read, edit
+  and shell, also when started in the home folder; denies the OpenCode 2.x extras). Its config is in the 1.x
+  format, which both 1.x and 2.x read.
 - The Mac logs in with your SSH key, so anything that can use that key on the Mac can run commands on the server.
   The agents' rules deny reading `~/.ssh`, but `bob` and `ssh` commands they run work as you.
 - Passwordless sudo on the server is a convenience for you; with agents on the Mac it no longer gives them root

@@ -48,11 +48,17 @@ Results on the reference machines:
 |---|---|---|---|
 | `quick` (9B) | 2 | 2 of 4: after the first compaction it says "I will read log3.txt" and stops | correct |
 | `build` (35B) | 0 | 4 of 4 | correct |
+| `quick` (9B), OpenCode 2.4.5 | 2 | 2 of 4: after each compaction it answers without the file it just read | wrong |
+| `build` (35B), OpenCode 2.4.5 | 0 | 4 of 4 | correct |
 
 Compaction itself works: the summary kept the first label. But once the 9B's earlier tool calls are summarised away,
 it stops calling tools. Before the "never state what a file contains unless you read it" rule in `AGENTS.md`, it
 invented labels instead. The 35B searched the files instead of loading them whole, so it never filled the context.
 **Use `build` (35B) for long sessions**; start a new session in `quick` rather than continuing past a compaction.
+On OpenCode 2.x this matters more: each file read here is ~14K tokens, so at compaction time the conversation no
+longer fits the 32K window and the 9B's summary lost the first label (it even claimed log1.txt couldn't be read).
+Extra instructions for the compaction agent didn't help. The test reports FAIL for `build` only because it never
+needed to compact.
 
 ## OpenCode 2.x
 
