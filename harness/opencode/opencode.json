@@ -6,7 +6,7 @@
       "name": "bob (GPU server via tunnel)",
       "package": "aisdk:@ai-sdk/openai-compatible",
       "settings": {
-        "baseURL": "http://127.0.0.1:11434/v1"
+        "baseURL": "http://127.0.0.1:11435/v1"
       },
       "models": {
         "qwen3.6:35b": {

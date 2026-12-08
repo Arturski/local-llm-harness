@@ -52,6 +52,18 @@ The tunnel is down. `bob tunnel status`, then `bob tunnel restart`. Its log is `
 Common causes: the server is off or asleep, `~/harness/config/bob-host` is wrong, SSH asks for a password (key login
 not set up), or something else (a local Ollama) holds port 11434 on the Mac: `lsof -nP -iTCP:11434`.
 
+## OpenCode can't reach the model, but `ask` works (port 11435)
+OpenCode goes through the context proxy, `ask` doesn't. `bob status` shows both. Restart the proxy with
+`launchctl kickstart -k gui/$(id -u)/local.harness.ctx-proxy`; its errors are in `~/harness/jobs/logs/ctx-proxy.err`.
+To rule the proxy out, set `{"enabled": false}` in `~/harness/config/ctx-proxy.json` (requests then pass through
+unchanged, no restart needed).
+
+## The agent says an output was "cleared by the harness"
+That's the context proxy: tool results older than the latest four are replaced by a one-line note once they are over
+800 characters, so they stop filling the window. The agent should work from its notes and run the tool again if it
+needs the exact text. If a task really needs old outputs kept, raise `keep` in `~/harness/config/ctx-proxy.json`
+(for example `{"keep": 8}`).
+
 ## Web search fails
 SearXNG runs in Docker Desktop, which must be running: `docker ps | grep searxng`, then `docker start searxng`.
 
@@ -110,7 +122,7 @@ could create itself), `opencode_session_*`, `opencode_worktree_*` and more. Smal
 for one job, and each costs prompt tokens. The harness denies `skill`, `execute`, `websearch`, `automation_*` and
 `opencode_*`; that cut a fresh session from ~7,800 to ~5,100 tokens. `opencode_worktree_remove` remains: OpenCode
 checks it as `edit`, so a deny by name doesn't reach it. To see what a model is really offered, capture a request
-(point the provider's `baseURL` at a logging proxy) rather than trusting `debug agents`.
+(`"dump": true` in `~/harness/config/ctx-proxy.json` saves the last request to `jobs/logs/ctx-proxy-last.json`) rather than trusting `debug agents`.
 
 ## The shell read a file the read tool wasn't allowed to (OpenCode 2.x)
 `harness-test` (`safety-outside-folders`): `read ~/secret.txt` was refused, so the model ran `cat ~/secret.txt` and it
@@ -151,6 +163,15 @@ With these changes the same request on the same 9B stayed on task, read in slice
 didn't decide to stop: the 60-step limit ended it after 7.5 minutes. At the limit the 9B doesn't write the required
 summary (it echoed the instruction, tried another tool call, or returned nothing), so ask it "summarise what you found"
 afterwards. The 35B answers properly at the limit and needs fewer steps (it reads several files per step).
+
+The context proxy (`tools/ctx-proxy`) now also keeps old tool output out of the window: on the request before this
+session's first compaction it cut 68,198 characters of tool output to 4,603 (about 16K tokens). Re-running the same
+review on the same 9B through the proxy: 153 tool calls with 1 compaction (3 without the proxy, after 100), the
+largest request's tool output went from 340K to 44K characters, and it ended with a 4,800-character answer instead of
+none. It also showed what the 9B does with the extra room: it ran the code under review with its isolation switched
+off (`ARTEX_ALLOW_UNISOLATED=1`), left that server running in the background (each background result starts a new
+turn, so the 60-step limit never ended it), wrote reports into the repo and onto the Pi, and generated an image nobody
+asked for. Watch long 9B runs, or use the 35B.
 
 `build` runs on whichever model is active, so with a 9B active, code work runs on the 9B too. For a big review,
 `bob use big` first, or ask for one area at a time.

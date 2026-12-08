@@ -14,3 +14,4 @@ One line per script: `name` - what it does and how to call it. Agents add their 
 - `harness-test` - end-to-end check of the whole harness: `harness-test`, `harness-test --list`, `harness-test <group>`
 - `harness-test-long` - push one session past the context window and check compaction: `harness-test-long [agent]`
 - `harness-mcp` - MCP server giving agents the harness_* tools (started by OpenCode)
+- `ctx-proxy` - context proxy between OpenCode and the models (launchd runs it): `ctx-proxy --stats` shows how much old tool output it kept out of the context

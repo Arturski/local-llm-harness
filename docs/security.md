@@ -74,6 +74,8 @@ Other things to know:
 - Prompts go only to your server; a `policies` rule (`provider.use` deny `*`, allow `bob`) keeps OpenCode's cloud models out of the list.
 - Web searches go through your SearXNG, which forwards them to search engines without your identity.
 - Memory is plain Markdown in `~/harness/memory`.
+- The context proxy (`127.0.0.1:11435`, localhost only) logs counts and sizes per request, not what was said. With
+  `"dump": true` in `config/ctx-proxy.json` (off by default) it keeps the last full request in `jobs/logs/`.
 - Secrets created by the installers: the SearXNG key in `~/harness/searxng/settings.yml`, and your own
   `~/harness/config/ntfy-url` if you add one. None of them are in this repository.
 

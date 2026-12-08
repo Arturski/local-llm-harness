@@ -49,6 +49,14 @@ launchctl bootstrap "gui/$(id -u)" "$P"
 for i in $(seq 1 20); do curl -s http://127.0.0.1:11434/api/version >/dev/null && break; sleep 0.5; done
 curl -s http://127.0.0.1:11434/api/version && echo "  <- model API reachable through the tunnel"
 
+step "Context proxy (launchd, localhost:11435; OpenCode talks to the models through it)"
+P="$HOME/Library/LaunchAgents/local.harness.ctx-proxy.plist"
+render "$REPO/launchd/local.harness.ctx-proxy.plist" > "$P"
+launchctl bootout "gui/$(id -u)/local.harness.ctx-proxy" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$P"
+for i in $(seq 1 20); do curl -s http://127.0.0.1:11435/api/version >/dev/null && break; sleep 0.5; done
+curl -s http://127.0.0.1:11435/api/version >/dev/null && echo "context proxy running" || { echo "context proxy didn't start: see $H/jobs/logs/ctx-proxy.err"; exit 1; }
+
 if [ -z "${SKIP_SEARCH:-}" ]; then
   step "SearXNG web search (Docker, localhost:8888)"
   docker info >/dev/null 2>&1 || { echo "Docker Desktop isn't running: start it and re-run (or SKIP_SEARCH=1)."; exit 1; }

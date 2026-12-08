@@ -413,6 +413,7 @@ def _(d):
     checks = {
         "tunnel": "launchctl print gui/$(id -u)/local.harness.bob-tunnel | grep -q 'state = running'",
         "model-api": "curl -sf http://127.0.0.1:11434/api/version",
+        "ctx-proxy": "curl -sf http://127.0.0.1:11435/api/version",
         "bob-ssh": "bob ssh true",
         "docker": "docker info",
         "searxng": "curl -sf http://127.0.0.1:8888/healthz",

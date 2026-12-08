@@ -164,6 +164,12 @@ def tunnel_line():
     except OSError:
         api_ok = False
     print(f"tunnel   {'running' if up else 'NOT RUNNING'}   model API {OLLAMA}: {'ok' if api_ok else 'NOT REACHABLE'}")
+    try:   # OpenCode talks to the models through the context proxy (tools/ctx-proxy)
+        urllib.request.urlopen("http://127.0.0.1:11435/api/version", timeout=3)
+        print("context proxy :11435 ok   (savings: ctx-proxy --stats)")
+    except OSError:
+        print("context proxy :11435 NOT RUNNING: OpenCode can't reach the models "
+              f"(launchctl kickstart -k gui/{UID}/local.harness.ctx-proxy)")
     return api_ok
 
 

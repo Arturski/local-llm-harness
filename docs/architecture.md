@@ -9,7 +9,7 @@ For an interactive version (click through the parts, step through requests, see 
  │ terminal: oc / ask / bob / mem / schedule ...        │          │ Ollama  127.0.0.1:11434  ── GPU      │
  │                                                      │          │                                      │
  │ OpenCode (agents, sessions, compaction)              │  SSH     │ sshd                                 │
- │   ├─ provider "bob" ── localhost:11434 ──────────────┼─tunnel──▶│                                      │
+ │   ├─ provider "bob" ── ctx-proxy :11435 ── :11434 ───┼─tunnel──▶│                                      │
  │   ├─ MCP "harness" (tools/harness-mcp)               │          │ on demand, via ssh:                  │
  │   │    ├─ websearch ── SearXNG :8888 (Docker)        │          │   ~/imagegen/imagine.py              │
  │   │    ├─ webread                                    │          │   (loads, makes one image, exits)    │
@@ -19,6 +19,7 @@ For an interactive version (click through the parts, step through requests, see 
  │   └─ MCP "pw" (Playwright) ── headless Chromium      │          │ plain local OpenCode + ~/.llmrc      │
  │                                                      │          │ (for working on the server itself)   │
  │ launchd: local.harness.bob-tunnel (keeps the tunnel) │          └──────────────────────────────────────┘
+ │ launchd: local.harness.ctx-proxy (context proxy)     │
  │ launchd: local.harness.job.* ── agentjob ── notify   │
  └──────────────────────────────────────────────────────┘
 ```
@@ -76,9 +77,25 @@ Everything lives in `~/harness` (`HARNESS_HOME`):
 with `KeepAlive`, so launchd restarts it after sleep, network changes or a server reboot. `bob tunnel status|restart`
 manages it. Port 11434 must be free on the Mac (no local Ollama).
 
+### Context proxy
+OpenCode resends the whole conversation on every step, so every file an agent read and every command output stays in
+the model's window until the session compacts, and the 9Bs drift after a few compactions. `tools/ctx-proxy`
+(`local.harness.ctx-proxy`, `127.0.0.1:11435`) sits between OpenCode and the tunnel and rewrites each
+`/v1/chat/completions` request:
+- the latest 4 tool results stay whole; older results over 800 characters become a one-line stub naming the call
+  ("read src/x.go returned 12,000 characters …; run the tool again if you need the exact text")
+- results are cleared 4 at a time, so the start of the conversation stays identical between batches and Ollama's
+  prompt cache keeps working (in a 25-step session the history changes 4 times, not 25)
+- a single result over 20,000 characters is cut, with a note to read in slices (the `read` tool's own 50 KB limit
+  can't be configured)
+
+Everything else passes through as is; `ask`, `bob` and `mem` use the tunnel directly. Settings are in
+`config/ctx-proxy.json` (read on every request; `{"enabled": false}` turns it off without a restart), and
+`jobs/logs/ctx-proxy.log` has one line per request with what was cleared. `ctx-proxy --stats` sums it up.
+
 ### OpenCode
 - Config in `~/.config/opencode/`, rendered from `harness/opencode/` by the installer.
-- Provider `bob` points at the tunnel. A `policies` rule (`provider.use` deny `*`, then allow `bob`) hides
+- Provider `bob` points at the context proxy (which forwards to the tunnel). A `policies` rule (`provider.use` deny `*`, then allow `bob`) hides
   OpenCode's cloud models, so nothing leaves your machines by accident.
 - `AGENTS.md` is the instruction file every agent gets: work in the current folder, which tools exist, and
   "only say you did something if a tool did it". The installer appends `~/harness/AGENTS.local.md` if it exists,
@@ -121,6 +138,7 @@ manages it. Port 11434 must be free on the Mac (no local Ollama).
 
 | Script | Purpose |
 |---|---|
+| `ctx-proxy` | context proxy between OpenCode and the models: clears old tool results, cuts huge ones (`--stats` for savings) |
 | `harness-mcp` | MCP stdio server that exposes the tools as native `harness_*` agent tools (plus `harness_folder_*` for the remote folders in `config/remote-folders.json`, if any) |
 | `ollama` | Ollama's CLI, run on the server over SSH |
 | `bob` | the server: `status`, `use` (switch the active model), `models`, `loaded`, `unload`, `tunnel`, `image`, `ssh` |
