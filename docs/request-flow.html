@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Request flow · local-llm-harness</title>
+<style>
+  :root {
+    --bg: #f5f4ef; --panel: #ffffff; --ink: #1d1c1a; --muted: #6a665e; --line: #c9c4b8; --rule: #e3dfd5;
+    --zone-mac: #ecf1f7; --zone-srv: #f2eee4; --group: rgba(0,0,0,.035); --node: #ffffff; --node-stroke: #b3ad9f;
+    --req: #1d5bd0; --rep: #0a8557; --tool: #a96200; --trace: #7440c0; --sel: #1d1c1a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #131312; --panel: #1c1c1a; --ink: #eceae4; --muted: #a29e94; --line: #4a4842; --rule: #2e2d2a;
+      --zone-mac: #171e27; --zone-srv: #201e19; --group: rgba(255,255,255,.04); --node: #262623; --node-stroke: #5a574f;
+      --req: #74a6ff; --rep: #44d19a; --tool: #f0a845; --trace: #bb95f7; --sel: #eceae4;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 28px 20px 48px; }
+  h1 { font-size: 24px; line-height: 1.2; margin: 0 0 4px; letter-spacing: -.01em; }
+  .lede { color: var(--muted); margin: 0 0 20px; max-width: 70ch; }
+  code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { font-size: .92em; }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .tabs button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 999px; cursor: pointer;
+                 border: 1px solid var(--line); background: transparent; color: var(--ink); }
+  .tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+  .stage { background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; overflow-x: auto; }
+  svg { display: block; width: 100%; min-width: 920px; height: auto; }
+  .zone { stroke: none; } .zone.mac { fill: var(--zone-mac); } .zone.srv { fill: var(--zone-srv); }
+  .zlabel { font-size: 11px; font-weight: 700; letter-spacing: .09em; fill: var(--muted); text-transform: uppercase; }
+  .zsub { font-size: 11px; fill: var(--muted); }
+  .group { fill: var(--group); stroke: var(--line); stroke-dasharray: 4 4; }
+  .glabel { font-size: 11px; font-weight: 600; fill: var(--muted); }
+  .gtitle { font-size: 15px; font-weight: 700; fill: var(--ink); }
+  .pipe { fill: var(--line); opacity: .35; }
+
+  .edge { fill: none; stroke: var(--line); stroke-width: 1.5; }
+  .edge.alt { stroke-dasharray: 3 4; }
+  .edge.on { stroke-width: 2.5; stroke-dasharray: 7 6; animation: flow .7s linear infinite; }
+  .edge.on.rev { animation-direction: reverse; }
+  @keyframes flow { to { stroke-dashoffset: -13; } }
+  .k-req .edge.on, .k-req .packet { stroke: var(--req); } .k-rep .edge.on { stroke: var(--rep); }
+  .k-tool .edge.on { stroke: var(--tool); } .k-trace .edge.on { stroke: var(--trace); }
+  .packet { stroke: var(--panel) !important; stroke-width: 2; }
+  .k-req .packet { fill: var(--req); } .k-rep .packet { fill: var(--rep); }
+  .k-tool .packet { fill: var(--tool); } .k-trace .packet { fill: var(--trace); }
+
+  .node { cursor: pointer; outline: none; }
+  .node rect.box { fill: var(--node); stroke: var(--node-stroke); stroke-width: 1.2; transition: opacity .2s; }
+  .node text { fill: var(--ink); pointer-events: none; transition: opacity .2s; }
+  .node .t { font-size: 13px; font-weight: 700; } .node .s { font-size: 11px; fill: var(--muted); }
+  .node.dim rect.box, .node.dim text, .node.dim .chip { opacity: .62; }
+  .node.on rect.box { stroke-width: 2.4; }
+  .k-req .node.on rect.box { stroke: var(--req); } .k-rep .node.on rect.box { stroke: var(--rep); }
+  .k-tool .node.on rect.box { stroke: var(--tool); } .k-trace .node.on rect.box { stroke: var(--trace); }
+  .node.sel rect.ring { stroke: var(--sel); }
+  .node rect.ring { fill: none; stroke: transparent; stroke-width: 1.5; stroke-dasharray: 2 3; }
+  .node:focus-visible rect.ring { stroke: var(--sel); stroke-dasharray: none; }
+  .chip rect { fill: var(--group); stroke: var(--line); } .chip text { font-size: 10.5px; fill: var(--muted); font-weight: 600; }
+  .chip.on rect { fill: var(--ink); stroke: var(--ink); } .chip.on text { fill: var(--bg); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 16px 12px; border-top: 1px solid var(--rule);
+            font-size: 12.5px; color: var(--muted); min-width: 920px; }
+  .legend i { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0 10px; }
+  .controls button { font: inherit; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+                     border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+  .controls button:disabled { opacity: .4; cursor: default; }
+  .controls .hint { color: var(--muted); font-size: 12.5px; margin-left: 4px; }
+  ol.steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 14px; }
+  ol.steps button { font: inherit; font-size: 13px; padding: 5px 10px 5px 6px; border-radius: 8px; cursor: pointer;
+                    border: 1px solid var(--rule); background: transparent; color: var(--muted); display: flex; gap: 7px; align-items: center; }
+  ol.steps button b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+                      background: var(--rule); color: var(--ink); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  ol.steps button[aria-current="step"] { color: var(--ink); border-color: var(--ink); background: var(--panel); }
+  ol.steps button[aria-current="step"] b { background: var(--ink); color: var(--bg); }
+
+  .cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; padding: 18px 20px; }
+  .card h2 { font-size: 18px; line-height: 1.25; margin: 6px 0 8px; }
+  .card h3 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; font-weight: 700; }
+  .card p { margin: 0 0 10px; max-width: 68ch; }
+  .badge { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+           padding: 2px 9px; border-radius: 999px; color: #fff; }
+  .badge.req { background: var(--req); } .badge.rep { background: var(--rep); }
+  .badge.tool { background: var(--tool); } .badge.trace { background: var(--trace); }
+  @media (prefers-color-scheme: dark) { .badge { color: #111; } }
+  pre { margin: 10px 0 12px; padding: 12px 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--rule);
+        font-size: 12.5px; line-height: 1.5; overflow-x: auto; white-space: pre; }
+  dl.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 10px 0 0; font-size: 13.5px; }
+  dl.facts dt { color: var(--muted); } dl.facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .about-empty { color: var(--muted); margin: 8px 0 0; }
+  footer { color: var(--muted); font-size: 12.5px; margin-top: 22px; }
+  @media (prefers-reduced-motion: reduce) { .edge.on { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Where a request goes</h1>
+  <p class="lede">One prompt, followed from your terminal to the GPU and back. Pick a flow, step through it,
+    and click any box to see where it runs and how it is configured.</p>
+
+  <div class="tabs" role="tablist" aria-label="Flow" id="tabs"></div>
+
+  <div class="stage">
+    <svg id="svg" viewBox="0 0 1200 612" role="img" aria-labelledby="svgtitle">
+      <title id="svgtitle">Architecture: a Mac running the Pi agent, an SSH tunnel, and a GPU server running the context proxy, Ollama and Langfuse</title>
+    </svg>
+    <div class="legend">
+      <span><i style="background:var(--req)"></i>request</span>
+      <span><i style="background:var(--rep)"></i>reply</span>
+      <span><i style="background:var(--tool)"></i>tool run on the Mac</span>
+      <span><i style="background:var(--trace)"></i>tracing and storage</span>
+      <span>Everything on the server listens on 127.0.0.1; only SSH is reachable from outside.</span>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="prev" type="button">← Back</button>
+    <button id="next" type="button">Next →</button>
+    <button id="play" type="button" aria-pressed="false">▶ Play</button>
+    <span class="hint">or use the ← → keys</span>
+  </div>
+  <ol class="steps" id="steps"></ol>
+
+  <div class="cols">
+    <section class="card" id="step" aria-live="polite"></section>
+    <aside class="card" id="about"></aside>
+  </div>
+
+  <footer>Numbers are measured on the reference setup: RTX 4080 Laptop GPU (12 GB), Ollama 0.40, <code>qwen3.6:35b</code>, 32K window.
+    Details in <a href="architecture.md">architecture.md</a> and <a href="benchmarks.md">benchmarks.md</a>.</footer>
+</main>
+
+<script>
+"use strict";
+const NS = "http://www.w3.org/2000/svg";
+const el = (name, attrs = {}, text) => {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  return e;
+};
+
+/* ---------- the diagram ---------- */
+const NODES = [
+  { id: "you", x: 58, y: 78, w: 150, h: 50, t: "You", s: "terminal",
+    about: { where: "Mac", run: "You start it", addr: "-", files: "-",
+      text: "You type <code>pi</code> in a project folder. That command is a small wrapper that starts the container, mounts the folder you are in, and attaches your terminal to it." } },
+  { id: "pi", x: 58, y: 196, w: 150, h: 58, t: "Pi agent", s: "v1.9 · terminal UI",
+    about: { where: "Mac, inside a Docker container", run: "Started by <code>pi</code>, removed when you quit", addr: "calls host.docker.internal:11435",
+      files: "~/.pi/sandbox-agent (settings, sessions)",
+      text: "The agent loop. It keeps the conversation, sends it to the model, and runs the tool calls that come back. It has no permission prompts, which is why it runs in a container." } },
+  { id: "tools", x: 232, y: 196, w: 150, h: 58, t: "Tools", s: "read · write · edit · bash",
+    about: { where: "Mac, inside the container", run: "Called by Pi", addr: "-", files: "-",
+      text: "Pi's four built-in tools. <code>bash</code> can run anything the container can, so the limits come from the container: no home folder, no SSH keys, no Docker socket, no new privileges." } },
+  { id: "folder", x: 232, y: 272, w: 150, h: 52, t: "Project folder", s: "the only folder mounted",
+    about: { where: "Mac, mounted read-write at the same path", run: "-", addr: "-", files: "the folder you ran pi in",
+      text: "The one piece of your Mac the container can see and change. <code>pi</code> refuses to start in your home folder or <code>/</code>. The agent can delete or rewrite anything in here, so commit first when that matters." } },
+  { id: "host", x: 58, y: 388, w: 150, h: 50, t: "pi-host", s: "same agent, no sandbox",
+    about: { where: "Mac, directly", run: "You start it", addr: "calls 127.0.0.1:11435", files: "~/.pi/agent",
+      text: "The same agent without the container: it runs as you, sees your whole account, and loads skills from <code>~/.agents/skills</code>. From the tunnel onward its requests follow the same path." } },
+  { id: "tun", x: 232, y: 388, w: 168, h: 74, t: "SSH tunnel", s: "127.0.0.1:11435 → proxy", s2: "127.0.0.1:3300 → Langfuse",
+    about: { where: "Mac", run: "launchd job <code>local.llm.tunnel</code>, restarted if it drops", addr: "127.0.0.1:11435 and :3300",
+      files: "~/Library/LaunchAgents/local.llm.tunnel.plist, ~/.config/local-llm/server-host",
+      text: "One <code>ssh -N</code> process with two port forwards, using your SSH key. Both ends bind to 127.0.0.1, so nothing else on either network can use it." } },
+  { id: "browser", x: 232, y: 520, w: 168, h: 54, t: "Browser", s: "http://localhost:3300",
+    about: { where: "Mac", run: "You open it", addr: "localhost:3300", files: "-",
+      text: "The Langfuse web UI, reached through the tunnel. The first login is in <code>~/langfuse/.env</code> on the server." } },
+
+  { id: "sshd", x: 540, y: 388, w: 110, h: 74, t: "sshd", s: "port 22", s2: "key login",
+    about: { where: "GPU server", run: "system service", addr: "0.0.0.0:22 (the only open port)", files: "/etc/ssh/sshd_config",
+      text: "The server's only door. The tunnel ends here and hands each forwarded connection to a localhost port on the server." } },
+  { id: "proxy", x: 700, y: 120, w: 200, h: 110, t: "ctx-proxy", s: "127.0.0.1:11435", chips: ["rewrite", "forward", "trace"],
+    about: { where: "GPU server", run: "systemd user unit <code>ctx-proxy</code>", addr: "127.0.0.1:11435",
+      files: "~/ctx-proxy/config.json (read on every request), ~/ctx-proxy/logs/ctx-proxy.log",
+      text: "One Python file, standard library only. Every model call passes through it, so it is the single place that changes prompts and the single place that records them. <code>\"enabled\": false</code> turns rewriting off; <code>\"trace\": false</code> turns tracing off." } },
+  { id: "ollama", x: 950, y: 143, w: 210, h: 64, t: "Ollama", s: "127.0.0.1:11434 · prompt cache",
+    about: { where: "GPU server", run: "system service <code>ollama</code>", addr: "127.0.0.1:11434",
+      files: "/etc/systemd/system/ollama.service.d/context.conf",
+      text: "Serves the OpenAI-style API and runs the model with its llama.cpp runner. It keeps the last prompt's state, so a request that starts with the same text only has the new part read. Window 32K, model kept loaded for 30 minutes." } },
+  { id: "model", x: 950, y: 245, w: 210, h: 70, t: "qwen3.6:35b", s: "RTX 4080 · about 10 GB on the GPU", s2: "rest in RAM · ~74 tokens/s",
+    about: { where: "GPU server", run: "loaded by Ollama on first use", addr: "-", files: "~/.ollama (22 GB on disk)",
+      text: "A 35B mixture-of-experts model, 4-bit. Its shared layers sit on the 12 GB GPU and the experts in RAM, which is why it is as fast as a 9B model here. Thinking is on; it has vision and tool calling." } },
+  { id: "lfweb", x: 720, y: 405, w: 130, h: 54, t: "Langfuse web", s: "127.0.0.1:3000",
+    about: { where: "GPU server, Docker", run: "Docker Compose in ~/langfuse", addr: "127.0.0.1:3000",
+      files: "~/langfuse/.env (mode 600), docker-compose.yml",
+      text: "The UI and the API. It accepts traces as OpenTelemetry at <code>/api/public/otel/v1/traces</code>, checks the project key, and hands the work on. Telemetry to Langfuse's makers is off." } },
+  { id: "pg", x: 885, y: 405, w: 115, h: 54, t: "Postgres", s: "users, API keys",
+    about: { where: "GPU server, Docker", run: "Docker Compose", addr: "127.0.0.1:5432", files: "Docker volume",
+      text: "Langfuse's account data: your login, the project and its API keys. No trace content." } },
+  { id: "queue", x: 720, y: 505, w: 130, h: 54, t: "Redis + MinIO", s: "queue · raw events",
+    about: { where: "GPU server, Docker", run: "Docker Compose", addr: "127.0.0.1:6379, :9090", files: "Docker volumes",
+      text: "The web service stores each incoming event as a file in MinIO and puts a job on the Redis queue, so accepting a trace is fast and never waits for the database." } },
+  { id: "worker", x: 885, y: 505, w: 115, h: 54, t: "Worker", s: "ingest, delete",
+    about: { where: "GPU server, Docker", run: "Docker Compose", addr: "127.0.0.1:3030", files: "-",
+      text: "Takes jobs off the queue: writes new traces into ClickHouse and carries out deletions." } },
+  { id: "ch", x: 1035, y: 505, w: 125, h: 54, t: "ClickHouse", s: "traces",
+    about: { where: "GPU server, Docker", run: "Docker Compose", addr: "127.0.0.1:8123", files: "Docker volume",
+      text: "Where traces live: your prompts, file contents the agent read, replies and token counts. Kept for 7 days." } },
+  { id: "ret", x: 540, y: 505, w: 120, h: 54, t: "Retention", s: "timer · 04:30 daily",
+    about: { where: "GPU server", run: "systemd user timer <code>langfuse-retention.timer</code>", addr: "-",
+      files: "~/langfuse/langfuse-retention, ~/langfuse/retention-days (7)",
+      text: "Self-hosted Langfuse has a retention setting only in its Enterprise edition, so this small script does it through the public API." } },
+];
+
+const EDGES = {
+  you_pi: "M133,128 L133,196", pi_tools: "M208,225 L232,225", tools_folder: "M307,254 L307,272",
+  pi_tun: "M133,254 L133,362 L316,362 L316,388", host_tun: "M208,413 L232,413", br_tun: "M316,520 L316,462",
+  tun: "M400,425 L540,425", ssh_proxy: "M595,388 L595,175 L700,175", proxy_ollama: "M900,175 L950,175",
+  ollama_model: "M1055,207 L1055,245", proxy_lf: "M760,230 L760,405", ssh_lf: "M650,420 L720,420",
+  lf_queue: "M785,459 L785,505", queue_worker: "M850,532 L885,532", worker_ch: "M1000,532 L1035,532",
+  lf_pg: "M850,432 L885,432", lf_ch: "M800,405 L800,384 L1140,384 L1140,505", ret_lf: "M660,532 L690,532 L690,446 L720,446",
+};
+const ALT = new Set(["host_tun"]);
+
+/* ---------- the flows ---------- */
+const f = id => ({ id }), b = id => ({ id, rev: true });
+const SCENARIOS = [
+  { id: "model", name: "A model call", steps: [
+    { k: "req", short: "You ask", title: "You type a prompt",
+      nodes: ["you", "pi"], edges: [f("you_pi")],
+      html: `<p>You ran <code>pi</code> in a project folder. The wrapper started a Docker container that can see that folder and nothing else on the Mac, and your terminal is attached to the agent inside it.</p>
+             <p>From here the agent, not you, decides what is sent.</p>` },
+    { k: "req", short: "Pi builds the request", title: "Pi packs the whole conversation into one request",
+      nodes: ["pi"], edges: [],
+      html: `<p>The model has no memory between calls, so every request carries everything: the system prompt, the four tool definitions, and every message and tool result so far.</p>`,
+      wire: `POST /v1/chat/completions
+{ "model": "qwen3.6:35b", "stream": true,
+  "max_tokens": 8192, "reasoning_effort": "medium",
+  "tools":    [ read, bash, edit, write ],
+  "messages": [ system, user, assistant, tool, ... , user ] }`,
+      facts: [["First request", "about 1,500 tokens (pi), 3,150 (pi-host, with your skills)"], ["Grows by", "every reply and every tool result"]] },
+    { k: "req", short: "Through the tunnel", title: "The request crosses to the server inside SSH",
+      nodes: ["pi", "tun", "sshd"], edges: [f("pi_tun"), f("tun")],
+      html: `<p>The container reaches the Mac's <code>127.0.0.1:11435</code> as <code>host.docker.internal:11435</code>. That port is one end of an SSH tunnel that launchd keeps open.</p>
+             <p>The request travels encrypted to the server's port 22 and comes out at the server's own <code>127.0.0.1:11435</code>. Neither the model nor the proxy is reachable from the network.</p>` },
+    { k: "req", short: "Proxy rewrites", title: "The proxy trims old tool output",
+      nodes: ["sshd", "proxy"], edges: [f("ssh_proxy")], chips: ["rewrite"],
+      html: `<p>Old file reads and command output are what fill a context window. The proxy leaves them alone until the tool output still in the prompt passes 36,000 characters, then replaces the oldest results with one-line stubs until it is under 12,000. The latest four are never touched, and any single result over 12,000 characters is cut when it first appears.</p>
+             <p>The decision depends only on the history, so the same conversation always gets the same stubs. That matters in the next step.</p>`,
+      wire: `{"role": "tool", "content": "[Output cleared by the harness to save
+ context: read file_3.py returned 2,890 characters earlier in this
+ task, starting: line 0 of file_3.py ... Run the tool again only if
+ you need the exact text.]"}` },
+    { k: "req", short: "Ollama reads what is new", title: "Ollama reuses what it has already read",
+      nodes: ["proxy", "ollama", "model"], edges: [f("proxy_ollama"), f("ollama_model")], chips: ["forward"],
+      html: `<p>Ollama compares the prompt with the one it processed last. Where the beginning is identical it reuses that state and reads only the new text at the end.</p>
+             <p>If anything earlier changed, the whole prompt is read again. That is why the proxy changes history rarely and in one step instead of a little on every call.</p>`,
+      facts: [["Next turn, history unchanged", "8,145 prompt tokens, 8,125 from cache, 0.19 s to first token"],
+              ["Step after a new 1,450-token tool result", "about 3 s"],
+              ["History edited earlier in the prompt", "0 from cache, 13 to 17 s"]] },
+    { k: "rep", short: "Model answers", title: "The model generates the reply",
+      nodes: ["model", "ollama"], edges: [b("ollama_model")],
+      html: `<p><code>qwen3.6:35b</code> thinks, then writes either text for you or a tool call for Pi. Tokens are streamed as they are produced.</p>`,
+      facts: [["Speed", "about 74 tokens per second"], ["Placement", "about 10 GB on the GPU, the rest in RAM"], ["Window", "32,768 tokens"]] },
+    { k: "rep", short: "Reply streams back", title: "The reply streams back the way it came",
+      nodes: ["ollama", "proxy", "sshd", "tun", "pi"], edges: [b("proxy_ollama"), b("ssh_proxy"), b("tun"), b("pi_tun")], chips: ["forward"],
+      html: `<p>The proxy passes the stream through untouched and keeps a copy, noting when the first token arrived. Pi shows the text in your terminal as it comes in.</p>` },
+    { k: "tool", short: "Pi runs a tool", title: "If the reply is a tool call, Pi runs it on the Mac",
+      nodes: ["pi", "tools", "folder"], edges: [f("pi_tools"), f("tools_folder")],
+      html: `<p>The model never touches your files. It asks, and Pi does the work inside the container: read a file, edit it, run a command. The result is added to the conversation.</p>
+             <p>Then the loop goes back to step 2 with a longer conversation, and repeats until the model answers without asking for a tool.</p>`,
+      wire: `assistant → tool_calls: read {"path": "calc.py"}
+tool      → "def add(a, b):\\n    return a - b\\n"` },
+    { k: "trace", short: "Proxy records the call", title: "The proxy records the call",
+      nodes: ["proxy", "lfweb"], edges: [f("proxy_lf")], chips: ["trace"],
+      html: `<p>After the stream ends, a background thread sends one record to Langfuse: the messages as they were actually sent, the reply with its reasoning and tool calls, tokens split into computed and cached, time to first token, and how many tool results were cleared or cut.</p>
+             <p>The same numbers go to a log file as one JSON line. If Langfuse is down the model call is unaffected.</p>`,
+      wire: `POST /api/public/otel/v1/traces      (one trace per user turn,
+                                       one generation per model call)
+{"model": "qwen3.6:35b", "prompt_tokens": 8223, "cached_tokens": 8199,
+ "completion_tokens": 300, "first_token_s": 0.19, "cleared": 0}` },
+    { k: "trace", short: "Langfuse stores it", title: "Langfuse stores the trace",
+      nodes: ["lfweb", "queue", "worker", "ch"], edges: [f("lf_queue"), f("queue_worker"), f("worker_ch")],
+      html: `<p>The web service saves the raw event and queues a job; the worker writes it into ClickHouse a moment later. It stays there for 7 days.</p>` },
+  ] },
+  { id: "view", name: "Looking at traces", steps: [
+    { k: "req", short: "Open the page", title: "You open localhost:3300",
+      nodes: ["browser", "tun"], edges: [f("br_tun")],
+      html: `<p>The second forward of the same SSH tunnel. Port 3300 on the Mac is port 3000 on the server.</p>` },
+    { k: "req", short: "Through the tunnel", title: "The tunnel delivers it to Langfuse",
+      nodes: ["tun", "sshd", "lfweb"], edges: [f("tun"), f("ssh_lf")],
+      html: `<p>Langfuse listens only on the server's localhost, so the tunnel is the one way in. There is no public address to protect.</p>` },
+    { k: "trace", short: "Login and query", title: "Langfuse checks your login and reads the traces",
+      nodes: ["lfweb", "pg", "ch"], edges: [f("lf_pg"), f("lf_ch")],
+      html: `<p>Your account and the project key are in Postgres; the traces themselves come from ClickHouse.</p>` },
+    { k: "rep", short: "What to look for", title: "What to look for on the page",
+      nodes: ["lfweb", "sshd", "tun", "browser"], edges: [b("ssh_lf"), b("tun"), b("br_tun")],
+      html: `<p>Each session is one conversation; each generation inside it is one model call. Compare cached input tokens with total input tokens.</p>
+             <p>A large prompt with zero cached tokens is a full re-read. That should happen only on the first call of a session, right after the proxy clears old tool output, or after Pi compacts the conversation. Anywhere else, something is changing the start of the prompt.</p>` },
+  ] },
+  { id: "ret", name: "Nightly cleanup", steps: [
+    { k: "trace", short: "Timer fires", title: "At 04:30 a timer starts the cleanup",
+      nodes: ["ret"], edges: [],
+      html: `<p>A systemd timer runs a small script once a day. It reads the number of days to keep from <code>~/langfuse/retention-days</code>, which is 7.</p>` },
+    { k: "req", short: "Find old traces", title: "It asks Langfuse for anything older",
+      nodes: ["ret", "lfweb", "ch"], edges: [f("ret_lf"), f("lf_ch")],
+      html: `<p>The script uses the same public API as any client, with the project's own key.</p>`,
+      wire: `GET /api/public/v2/observations?toStartTime=<7 days ago>&limit=100` },
+    { k: "trace", short: "Delete them", title: "It asks for those traces to be deleted",
+      nodes: ["lfweb", "queue", "worker", "ch"], edges: [f("lf_queue"), f("queue_worker"), f("worker_ch")],
+      html: `<p>Langfuse queues the deletion and the worker removes the rows. The script repeats in batches until nothing older than the limit is left.</p>`,
+      wire: `DELETE /api/public/traces   {"traceIds": [ ... ]}` },
+  ] },
+];
+
+/* ---------- draw ---------- */
+const svg = document.getElementById("svg");
+svg.append(
+  el("rect", { class: "zone mac", x: 20, y: 52, width: 400, height: 544, rx: 14 }),
+  el("rect", { class: "zone srv", x: 520, y: 52, width: 660, height: 544, rx: 14 }),
+  el("text", { class: "zlabel", x: 36, y: 40 }, "Mac"), el("text", { class: "zsub", x: 68, y: 40 }, "your laptop"),
+  el("text", { class: "zlabel", x: 536, y: 40 }, "GPU server"), el("text", { class: "zsub", x: 622, y: 40 }, "Ubuntu · RTX 4080 12 GB · 32 GB RAM"),
+  el("rect", { class: "group", x: 40, y: 160, width: 360, height: 180, rx: 10 }),
+  el("text", { class: "glabel", x: 390, y: 181, "text-anchor": "end" }, "Docker container, started by pi"),
+  el("rect", { class: "group", x: 700, y: 366, width: 470, height: 214, rx: 10 }),
+  el("text", { class: "gtitle", x: 1082, y: 428, "text-anchor": "middle" }, "Langfuse"),
+  el("text", { class: "glabel", x: 1082, y: 445, "text-anchor": "middle" }, "Docker Compose"),
+  el("rect", { class: "pipe", x: 400, y: 413, width: 140, height: 24, rx: 12 }),
+  el("text", { class: "glabel", x: 470, y: 404, "text-anchor": "middle" }, "SSH, encrypted"),
+  el("text", { class: "zsub", x: 470, y: 456, "text-anchor": "middle" }, "the only way in")
+);
+const edgeEls = {};
+for (const id in EDGES) {
+  const p = el("path", { class: "edge" + (ALT.has(id) ? " alt" : ""), d: EDGES[id] });
+  edgeEls[id] = p; svg.append(p);
+}
+const nodeEls = {}, chipEls = {};
+for (const n of NODES) {
+  const g = el("g", { class: "node", tabindex: 0, role: "button", "aria-label": n.t + ": show details" });
+  g.append(el("rect", { class: "ring", x: n.x - 5, y: n.y - 5, width: n.w + 10, height: n.h + 10, rx: 13 }),
+           el("rect", { class: "box", x: n.x, y: n.y, width: n.w, height: n.h, rx: 9 }),
+           el("text", { class: "t", x: n.x + 12, y: n.y + 22 }, n.t),
+           el("text", { class: "s", x: n.x + 12, y: n.y + 39 }, n.s));
+  if (n.s2) g.append(el("text", { class: "s", x: n.x + 12, y: n.y + 55 }, n.s2));
+  if (n.chips) {
+    let cx = n.x + 12;
+    for (const c of n.chips) {
+      const w = 12 + c.length * 6.4, cg = el("g", { class: "chip" });
+      cg.append(el("rect", { x: cx, y: n.y + 66, width: w, height: 24, rx: 12 }),
+                el("text", { x: cx + w / 2, y: n.y + 82, "text-anchor": "middle" }, c));
+      chipEls[c] = cg; g.append(cg); cx += w + 6;
+    }
+  }
+  g.addEventListener("click", () => showAbout(n.id));
+  g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showAbout(n.id); } });
+  nodeEls[n.id] = g; svg.append(g);
+}
+const packet = el("circle", { class: "packet", r: 6.5 }); packet.style.display = "none"; svg.append(packet);
+
+/* ---------- behaviour ---------- */
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = id => document.getElementById(id);
+let sc = 0, st = 0, raf = 0, timer = 0, selected = null;
+
+function movePacket(edges) {
+  cancelAnimationFrame(raf);
+  if (!edges.length) { packet.style.display = "none"; return; }
+  const segs = edges.map(e => ({ p: edgeEls[e.id], len: edgeEls[e.id].getTotalLength(), rev: !!e.rev }));
+  const total = segs.reduce((a, s) => a + s.len, 0);
+  const place = d => {
+    let s = segs[0];
+    for (const x of segs) { s = x; if (d <= x.len) break; d -= x.len; }
+    d = Math.min(d, s.len);
+    const pt = s.p.getPointAtLength(s.rev ? s.len - d : d);
+    packet.setAttribute("cx", pt.x); packet.setAttribute("cy", pt.y);
+  };
+  packet.style.display = "";
+  if (reduced) { place(total); return; }
+  const travel = Math.max(700, total / 260 * 1000), pause = 650;
+  let t0 = null;
+  const frame = ts => {
+    if (t0 === null) t0 = ts;
+    place(Math.min(((ts - t0) % (travel + pause)) / travel, 1) * total);
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+}
+
+function render() {
+  const S = SCENARIOS[sc], step = S.steps[st];
+  [...$("tabs").children].forEach((t, i) => t.setAttribute("aria-selected", i === sc));
+  $("steps").replaceChildren(...S.steps.map((x, i) => {
+    const li = document.createElement("li"), bt = document.createElement("button");
+    bt.type = "button"; bt.innerHTML = `<b>${i + 1}</b>${x.short}`;
+    if (i === st) bt.setAttribute("aria-current", "step");
+    bt.onclick = () => { stop(); st = i; render(); };
+    li.append(bt); return li;
+  }));
+  svg.setAttribute("class", "k-" + step.k);
+  const on = new Set(step.nodes), act = Object.fromEntries(step.edges.map(e => [e.id, e]));
+  for (const id in nodeEls) {
+    nodeEls[id].classList.toggle("on", on.has(id));
+    nodeEls[id].classList.toggle("dim", !on.has(id));
+    nodeEls[id].classList.toggle("sel", id === selected);
+  }
+  for (const id in edgeEls) {
+    edgeEls[id].classList.toggle("on", id in act);
+    edgeEls[id].classList.toggle("rev", !!(act[id] && act[id].rev));
+  }
+  for (const c in chipEls) chipEls[c].classList.toggle("on", (step.chips || []).includes(c));
+  movePacket(step.edges);
+  const kind = { req: "Request", rep: "Reply", tool: "Tool", trace: "Tracing" }[step.k];
+  $("step").innerHTML =
+    `<h3>${S.name} · step ${st + 1} of ${S.steps.length}</h3>
+     <h2>${step.title}</h2><p><span class="badge ${step.k}">${kind}</span></p>${step.html}` +
+    (step.wire ? `<pre>${step.wire.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>` : "") +
+    (step.facts ? `<dl class="facts">${step.facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>` : "");
+  $("prev").disabled = st === 0; $("next").disabled = st === S.steps.length - 1;
+  history.replaceState(null, "", "#" + S.id + "-" + (st + 1));
+}
+
+function showAbout(id) {
+  selected = id;
+  const n = NODES.find(x => x.id === id), a = n.about;
+  $("about").innerHTML =
+    `<h3>About this part</h3><h2>${n.t}</h2><p>${a.text}</p>
+     <dl class="facts"><dt>Runs on</dt><dd>${a.where}</dd><dt>Kept running by</dt><dd>${a.run}</dd>
+     <dt>Address</dt><dd class="mono">${a.addr}</dd><dt>Files</dt><dd class="mono">${a.files}</dd></dl>`;
+  for (const k in nodeEls) nodeEls[k].classList.toggle("sel", k === id);
+}
+
+function stop() { clearInterval(timer); timer = 0; $("play").setAttribute("aria-pressed", "false"); $("play").textContent = "▶ Play"; }
+function go(d) { const n = SCENARIOS[sc].steps.length; const v = Math.max(0, Math.min(n - 1, st + d)); if (v !== st) { st = v; render(); } return v; }
+
+SCENARIOS.forEach((S, i) => {
+  const t = document.createElement("button");
+  t.type = "button"; t.setAttribute("role", "tab"); t.textContent = S.name;
+  t.onclick = () => { stop(); sc = i; st = 0; render(); };
+  $("tabs").append(t);
+});
+$("prev").onclick = () => { stop(); go(-1); };
+$("next").onclick = () => { stop(); go(1); };
+$("play").onclick = () => {
+  if (timer) return stop();
+  if (st === SCENARIOS[sc].steps.length - 1) { st = 0; render(); }
+  $("play").setAttribute("aria-pressed", "true"); $("play").textContent = "❚❚ Pause";
+  timer = setInterval(() => { if (go(1) === SCENARIOS[sc].steps.length - 1) stop(); }, 4500);
+};
+addEventListener("keydown", e => {
+  if (e.target.closest("button, a, [role=button]") && (e.key === "Enter" || e.key === " ")) return;
+  if (e.key === "ArrowRight") { stop(); go(1); } else if (e.key === "ArrowLeft") { stop(); go(-1); }
+});
+
+const m = location.hash.match(/^#(\w+)-(\d+)$/);
+if (m) { const i = SCENARIOS.findIndex(S => S.id === m[1]); if (i >= 0) { sc = i; st = Math.max(0, Math.min(SCENARIOS[i].steps.length - 1, m[2] - 1)); } }
+$("about").innerHTML = `<h3>About this part</h3><p class="about-empty">Click any box in the diagram to see where it runs, what keeps it running, and where its settings are.</p>`;
+render();
+</script>
+</body>
+</html>

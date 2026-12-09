@@ -1,5 +1,8 @@
 # Architecture
 
+For a step-by-step picture, open [request-flow.html](request-flow.html) in a browser: it follows one request
+across the diagram and shows what each part does.
+
 ## Parts
 
 | Part | Where | Listens on | Job |
