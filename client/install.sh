@@ -86,5 +86,6 @@ install -m 0755 "$HERE/pi" "$BIN/pi"
 
 step "Done"
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "add $BIN to your PATH";; esac
+command -v fd >/dev/null || echo "optional: pi-host uses fd for file search and warns without it (brew install fd)"
 echo "pi        sandboxed: sees only the folder you start it in"
 echo "pi-host   direct: your whole account"
