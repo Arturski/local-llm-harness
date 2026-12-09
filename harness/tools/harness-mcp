@@ -60,11 +60,13 @@ def folder_ssh(a, script, *args, stdin=None, timeout=60):
     if host == "bob":
         try: host = open(os.path.join(HARNESS, "config", "bob-host")).read().strip()
         except OSError: return "no GPU server address in config/bob-host", True
+    local = host in ("local", "localhost")              # the folder is on this machine
     rel = str(a.get("path") or ".").lstrip("/")
     q = lambda s: "'" + s.replace("'", "'\\''") + "'"
     cmd = "set -- " + " ".join(q(x) for x in [f["path"], rel, *map(str, args)]) + "\n" + GUARD + script
     try:
-        p = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host, "bash -c " + q(cmd)],
+        p = subprocess.run(["bash", "-c", cmd] if local else
+                           ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host, "bash -c " + q(cmd)],
                            input=stdin, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired: return "timed out", True
     out = (p.stdout + ("\n" + p.stderr if p.returncode else "")).strip()

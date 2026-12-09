@@ -16,7 +16,7 @@ No cloud models, no API keys. Built and tested with a Lenovo laptop (RTX 4080 La
 | Piece | Where | What it does |
 |---|---|---|
 | **Models** (Ollama) | server | Quick 9B, unrestricted 9B, big 35B MoE (default), slow 27B, plus a small embedding model. 32K context (64K on the 9Bs). `bob use slow` switches the active one. |
-| **Agents** (OpenCode) | Mac | `build`, `plan`, `orchestrator`, `quick`, `free`, `deep`, `researcher`, `browser`, `memory`, `toolsmith`. |
+| **Agents** (OpenCode) | Mac | `build`, `plan`, `orchestrator`, `quick`, `free`, `deep`, `researcher`, `reviewer`, `browser`, `memory`, `toolsmith`. |
 | **Native tools** (MCP) | Mac | `harness_web_search`, `harness_web_read`, `harness_memory_search`, `harness_memory_save`, `harness_notify`, `harness_generate_image`. |
 | **Web search** | Mac | A private SearXNG in Docker on `localhost`. |
 | **Memory** | Mac | Markdown notes in `~/harness/memory`, searchable by meaning. Can also index your documents. |
@@ -43,6 +43,9 @@ No cloud models, no API keys. Built and tested with a Lenovo laptop (RTX 4080 La
    ```
 3. Open a new terminal: `harness-help`, then `oc` in any project folder. `harness-test` checks everything.
 
+Or run everything on the server and use it from a browser: [server mode](docs/server-mode.md)
+(`./server/install-harness.sh` on the server, `./server/connect-mac.sh <host>` on the Mac).
+
 Full steps: [setup](docs/setup.md).
 
 ## Documentation
@@ -53,6 +56,7 @@ Full steps: [setup](docs/setup.md).
 - [Setup](docs/setup.md): server hardware, OS, driver and installer; Mac installer
 - [Usage](docs/usage.md): shortcuts, agents, memory, jobs, images, the server shell
 - [Testing](docs/testing.md): `harness-test`, what it covers and the last results
+- [Server mode](docs/server-mode.md): the whole harness on the server, used from a browser
 - [Security](docs/security.md): what is exposed and what agents can do
 - [Remote access](docs/remote-access.md): Tailscale, for reaching the server from anywhere
 - [Benchmarks](docs/benchmarks.md): measured speeds, and scoring models on your own tasks

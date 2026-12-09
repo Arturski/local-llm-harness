@@ -3,6 +3,10 @@
 #   ollama list | ps | pull <model> | show <model> | run <model> ["prompt"] | rm <model>
 # For everyday switching use `bob use`, which also updates the harness defaults.
 H="$(cat "${HARNESS_HOME:-$HOME/harness}/config/bob-host" 2>/dev/null)" || { echo "no server address in ~/harness/config/bob-host" >&2; exit 1; }
+if [ "$H" = local ]; then                                  # the harness runs on bob: use Ollama's own CLI
+  for o in /usr/local/bin/ollama /usr/bin/ollama; do [ -x "$o" ] && exec "$o" "$@"; done
+  echo "ollama not found" >&2; exit 1
+fi
 args=$(printf '%q ' "$@")
 if [ -t 0 ] && [ -t 1 ]; then
   exec ssh -t -o BatchMode=yes -o LogLevel=ERROR "$H" "ollama $args"       # interactive: ollama run <model>

@@ -24,6 +24,10 @@ For an interactive version (click through the parts, step through requests, see 
  └──────────────────────────────────────────────────────┘
 ```
 
+This is the default, **Mac mode**. In [server mode](server-mode.md) the whole left box runs on the server instead
+(OpenCode as a systemd service with its web UI on `127.0.0.1:4096`, the proxy, SearXNG, Chromium, memory and jobs as
+systemd timers), and the Mac keeps only an SSH tunnel to the web UI.
+
 ## Why split it this way
 
 - **The server stays simple.** It runs Ollama, SSH, Tailscale and the NVIDIA services. No web servers, no Docker,

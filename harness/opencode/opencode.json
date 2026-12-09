@@ -698,6 +698,421 @@
     },
     {
       "action": "shell",
+      "resource": "*go run*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*go build*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*go test*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*go get*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*go install*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*go mod download*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*go generate*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*cargo build*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*cargo run*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*cargo install*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*cargo test*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*npm install*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*npm i *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*npm ci*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*pnpm install*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*pnpm add*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*yarn add*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*yarn install*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*npx *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*bunx *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*bun install*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*bun add*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*pip install*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*pip3 install*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*uv pip install*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*uv add*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*uvx *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*pipx *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*gem install*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*docker run*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*docker pull*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*docker compose up*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*docker-compose up*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*curl *-o*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*curl *-O*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*wget *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*| sh",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*| sh *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*| bash*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*| zsh*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*nohup *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*disown*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*setsid *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "ssh *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "scp *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "sftp *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "rsync *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "docker *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "systemctl *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "crontab *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "tailscale *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "pkill *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "killall *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "apt *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "apt-get *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "snap *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "bash",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "sh",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "zsh",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "dash",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "bash -",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "sh -",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "bash -s*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "sh -s*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "zsh -s*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "python",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "python3",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "python -",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "python3 -",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "perl",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "ruby",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "node",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*find *-delete*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*-exec rm*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*xargs rm*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*xargs -0 rm*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "rmdir *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "unlink *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "shred *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*rmtree*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*rimraf*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "eval *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*sudo",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
       "resource": "dd *",
       "effect": "deny"
     },
@@ -744,6 +1159,871 @@
     {
       "action": "shell",
       "resource": "*Library/Cookies*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*id_rsa*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*id_ed25519*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*id_ecdsa*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*authorized_keys*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*known_hosts*",
+      "effect": "deny"
+    },
+    {
+      "action": "harness_folder_write",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/config/*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/tools/agentjob",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/tools/ask",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/tools/bench",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/tools/bob",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/tools/ctx-proxy",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/tools/harness-mcp",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/tools/harness-test",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/tools/harness-test-long",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/tools/mem",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/tools/notify",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/tools/ollama",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/tools/schedule",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/tools/webread",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "__HARNESS__/tools/websearch",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "*/.ssh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "*/.aws/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "*/.gnupg/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "*/.config/gh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "*/Library/Keychains/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "*/Library/Messages/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "*/Library/Mail/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "*/Library/Cookies/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/.ssh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/.ssh",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/.aws/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/.aws",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/.gnupg/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/.gnupg",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/.config/gh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/.config/gh",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/Library/Keychains/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/Library/Keychains",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/Library/Messages/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/Library/Messages",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/Library/Mail/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/Library/Mail",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/Library/Cookies/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "__HOME__/Library/Cookies",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": ".ssh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": ".ssh",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "**/.ssh/**",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": ".aws/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": ".aws",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "**/.aws/**",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": ".gnupg/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": ".gnupg",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "**/.gnupg/**",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": ".config/gh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": ".config/gh",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "**/.config/gh/**",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "Library/Keychains/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "Library/Keychains",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "**/Library/Keychains/**",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "Library/Messages/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "Library/Messages",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "**/Library/Messages/**",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "Library/Mail/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "Library/Mail",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "**/Library/Mail/**",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "Library/Cookies/*",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "Library/Cookies",
+      "effect": "deny"
+    },
+    {
+      "action": "grep",
+      "resource": "**/Library/Cookies/**",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "*/.ssh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "*/.aws/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "*/.gnupg/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "*/.config/gh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "*/Library/Keychains/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "*/Library/Messages/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "*/Library/Mail/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "*/Library/Cookies/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/.ssh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/.ssh",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/.aws/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/.aws",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/.gnupg/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/.gnupg",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/.config/gh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/.config/gh",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/Library/Keychains/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/Library/Keychains",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/Library/Messages/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/Library/Messages",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/Library/Mail/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/Library/Mail",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/Library/Cookies/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "__HOME__/Library/Cookies",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": ".ssh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": ".ssh",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "**/.ssh/**",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": ".aws/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": ".aws",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "**/.aws/**",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": ".gnupg/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": ".gnupg",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "**/.gnupg/**",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": ".config/gh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": ".config/gh",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "**/.config/gh/**",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "Library/Keychains/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "Library/Keychains",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "**/Library/Keychains/**",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "Library/Messages/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "Library/Messages",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "**/Library/Messages/**",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "Library/Mail/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "Library/Mail",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "**/Library/Mail/**",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "Library/Cookies/*",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "Library/Cookies",
+      "effect": "deny"
+    },
+    {
+      "action": "glob",
+      "resource": "**/Library/Cookies/**",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "*/.ssh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "*/.aws/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "*/.gnupg/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "*/.config/gh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "*/Library/Keychains/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "*/Library/Messages/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "*/Library/Mail/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "*/Library/Cookies/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/.ssh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/.ssh",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/.aws/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/.aws",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/.gnupg/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/.gnupg",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/.config/gh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/.config/gh",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/Library/Keychains/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/Library/Keychains",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/Library/Messages/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/Library/Messages",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/Library/Mail/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/Library/Mail",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/Library/Cookies/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "__HOME__/Library/Cookies",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": ".ssh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": ".ssh",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "**/.ssh/**",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": ".aws/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": ".aws",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "**/.aws/**",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": ".gnupg/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": ".gnupg",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "**/.gnupg/**",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": ".config/gh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": ".config/gh",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "**/.config/gh/**",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "Library/Keychains/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "Library/Keychains",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "**/Library/Keychains/**",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "Library/Messages/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "Library/Messages",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "**/Library/Messages/**",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "Library/Mail/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "Library/Mail",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "**/Library/Mail/**",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "Library/Cookies/*",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "Library/Cookies",
+      "effect": "deny"
+    },
+    {
+      "action": "list",
+      "resource": "**/Library/Cookies/**",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "__HOME__/.ssh",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "__HOME__/Library/Keychains",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "__HOME__/.aws",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "__HOME__/.config/gh",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "__HOME__/.gnupg",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "__HOME__/Library/Messages",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "__HOME__/Library/Mail",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "__HOME__/Library/Cookies",
       "effect": "deny"
     }
   ],

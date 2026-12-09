@@ -49,6 +49,9 @@ Anything else outside the folder needs your approval (and some places are always
 - **Memory**: say "remember …", or `/remember …` and `/recall …`.
 - **New tools**: `/tool <what it should do>`. The toolsmith writes, tests and documents a script in `~/harness/tools`.
 - **Bigger jobs**: `orchestrator` or `/job <description>`. Keeps a todo plan; it rarely delegates, so verify its results.
+- **Code review**: `reviewer` or `/review <folder or what to look for>`. Looks for bugs, vulnerabilities and planted
+  backdoors, and reports them by severity with file:line. It only reads: it never runs, builds or installs the code,
+  and keeps its notes in `~/harness/reviews/<project>.md` so a long review survives context compaction.
 - **Hard reasoning**: `deep` (27B, ~10 tokens/s).
 - **Unrestricted**: `free`.
 - **Images**: ask any agent to "make an image of …" (`harness_generate_image`), or attach a picture or screenshot
@@ -131,6 +134,9 @@ chat model, loads the image model, generates, exits). The chat model loads again
 Images and their prompt and seed (PNG metadata) are kept in `~/harness/images`.
 
 ## On the server
+
+(For running the whole harness on the server and using it from a browser, see [server mode](server-mode.md). Then
+`oc` on the server opens the harness itself, and the `harness-help` shortcuts work there too.)
 
 SSH in (`bob ssh`) for a status box and these shortcuts (`llm-help`):
 

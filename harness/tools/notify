@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""notify "message" [-t title]  - notify the user: a macOS notification, plus a push to the phone when
-~/harness/config/ntfy-url holds an ntfy topic URL (e.g. https://ntfy.sh/<secret-topic> or your own server)."""
+"""notify "message" [-t title]  - notify the user: a macOS notification (on a Mac), plus a push to the phone when
+~/harness/config/ntfy-url holds an ntfy topic URL (e.g. https://ntfy.sh/<secret-topic> or your own server).
+With neither, the message goes to ~/harness/jobs/logs/notifications.log."""
 import argparse, os, subprocess, sys, urllib.request
 p = argparse.ArgumentParser(); p.add_argument("message"); p.add_argument("-t", "--title", default="harness")
 p.add_argument("-p", "--priority", default="3"); a = p.parse_args()
@@ -21,6 +22,10 @@ if os.path.exists(url_file):
         sent.append("phone")
     except Exception as e:
         print(f"phone push failed: {e}", file=sys.stderr)
-if not sent:
-    sys.exit("notify: nothing sent (not on macOS and no ntfy-url configured)")
+if not sent:      # e.g. on the server without a phone push set up: keep it in a log
+    import time
+    os.makedirs(os.path.join(HH, "jobs", "logs"), exist_ok=True)
+    with open(os.path.join(HH, "jobs", "logs", "notifications.log"), "a") as f:
+        f.write(f"{time.strftime('%Y-%m-%d %H:%M')}  {a.title}: {a.message[:900]}\n")
+    sent.append("log (~/harness/jobs/logs/notifications.log; add config/ntfy-url for phone pushes)")
 print("sent: " + ", ".join(sent))

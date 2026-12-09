@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""bob - the GPU server, from this Mac.
+"""bob - the GPU server, from this Mac (or on bob itself, when the harness runs there: config/bob-host is "local").
 
   bob status            GPU, power, loaded models, disk (one SSH call)
   bob models            installed models          bob loaded   models in GPU memory now
@@ -12,7 +12,7 @@
 
 The server address is in ~/harness/config/bob-host (e.g. bob@192.168.1.20 or bob@bob.<tailnet>.ts.net).
 """
-import argparse, json, os, shlex, subprocess, sys, time, urllib.request
+import argparse, json, os, shlex, shutil, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
 HH = Path(os.environ.get("HARNESS_HOME", Path.home() / "harness"))
@@ -29,11 +29,18 @@ UID = os.getuid()
 def host():
     f = HH / "config/bob-host"
     if not f.exists():
-        sys.exit(f"no server address: echo 'user@host' > {f}")
+        sys.exit(f"no server address: echo 'user@host' > {f}   (or 'local' when the harness runs on the server)")
     return f.read_text().strip()
 
 
+LOCAL = (HH / "config/bob-host").exists() and host() in ("local", "localhost")   # the harness runs on bob itself
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
+
+
+def on_bob(script, timeout=20, **kw):
+    """Run a shell script on bob: over SSH from the Mac, or directly when the harness runs there."""
+    cmd = ["bash", "-c", script] if LOCAL else SSH + [host(), script]
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, **kw)
 
 
 def api(path, data=None, timeout=10):
@@ -58,7 +65,7 @@ echo "UP|$(uptime -p)"; echo "OLLAMA|$(systemctl is-active ollama)"
 
 def status():
     try:
-        out = subprocess.run(SSH + [host(), REMOTE_STATUS], capture_output=True, text=True, timeout=20).stdout
+        out = on_bob(REMOTE_STATUS).stdout
     except subprocess.TimeoutExpired:
         out = ""
     if not out:
@@ -157,6 +164,8 @@ def use(name):
 
 
 def tunnel_line():
+    if LOCAL:
+        return local_services()
     up = launchctl_ok()
     try:
         urllib.request.urlopen(OLLAMA + "/api/version", timeout=3)
@@ -171,6 +180,21 @@ def tunnel_line():
         print("context proxy :11435 NOT RUNNING: OpenCode can't reach the models "
               f"(launchctl kickstart -k gui/{UID}/local.harness.ctx-proxy)")
     return api_ok
+
+
+def local_services():
+    """On bob: the harness services are systemd user units."""
+    ok = True
+    for unit, url, what in (("harness-ctx-proxy", "http://127.0.0.1:11435/api/version", "context proxy :11435"),
+                            ("harness-opencode", "http://127.0.0.1:4096/", "OpenCode web UI :4096")):
+        try:
+            urllib.request.urlopen(url, timeout=3); state = "ok"
+        except urllib.error.HTTPError:
+            state = "ok"                       # it answered (a login page counts)
+        except OSError:
+            state = f"NOT RUNNING (systemctl --user restart {unit})"; ok = False
+        print(f"{what:<22} {state}")
+    return ok
 
 
 def launchctl_ok():
@@ -206,6 +230,8 @@ def main():
         use(a.model)
     elif cmd == "tunnel":
         plist = Path.home() / f"Library/LaunchAgents/{TUNNEL}.plist"
+        if LOCAL:
+            print("the harness runs on bob: the models are local, no tunnel"); return
         if a.action == "status":
             sys.exit(0 if tunnel_line() else 1)
         elif a.action in ("restart", "start"):
@@ -229,17 +255,22 @@ def main():
         args = ["~/imagegen/.venv/bin/python", "~/imagegen/imagine.py", "--prompt", shlex.quote(a.prompt),
                 "-W", str(a.width), "-H", str(a.height), "--steps", str(a.steps), "--out", remote] + \
                (["--seed", str(a.seed)] if a.seed is not None else [])
-        r = subprocess.run(SSH + [host(), " ".join(args)], capture_output=True, text=True, timeout=900)
+        r = on_bob(" ".join(args), timeout=900)
         if r.returncode:
             sys.exit("image failed: " + (r.stderr or r.stdout).strip()[-600:])
         info = json.loads(r.stdout.strip().splitlines()[-1])
         slug = "".join(c if c.isalnum() else "-" for c in a.prompt.lower())[:40].strip("-")
         local = out_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}.png"
-        subprocess.run(["scp", "-q", "-o", "BatchMode=yes", f"{host()}:{remote}", str(local)], check=True)
-        subprocess.run(SSH + [host(), f"rm -f {remote}"], capture_output=True)
+        if LOCAL:
+            shutil.move(remote, local)          # /tmp may be another filesystem
+        else:
+            subprocess.run(["scp", "-q", "-o", "BatchMode=yes", f"{host()}:{remote}", str(local)], check=True)
+            on_bob(f"rm -f {remote}")
         print(f"{local}\n({info['width']}x{info['height']}, seed {info['seed']}, {info['seconds']} s generating, "
               f"{info['load_seconds']} s loading)")
     elif cmd == "ssh":
+        if LOCAL:                                  # already on bob: run the command here
+            os.execvp("bash", ["bash", "-c", " ".join(a.command)] if a.command else ["bash", "-l"])
         os.execvp("ssh", ["ssh", host()] + a.command)
 
 

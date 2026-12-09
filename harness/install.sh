@@ -24,14 +24,14 @@ ssh -o BatchMode=yes -o ConnectTimeout=8 "$BOB_HOST" 'curl -s http://127.0.0.1:1
 echo
 
 step "Folders and tools (~/harness)"
-mkdir -p "$H"/{tools,memory,jobs/logs,bench/results,images,projects,config,tests/results}
+mkdir -p "$H"/{tools,memory,jobs/logs,bench/results,images,projects,config,tests/results,reviews}
 echo "$BOB_HOST" > "$H/config/bob-host"
 for f in "$REPO"/tools/*; do
   n="$(basename "$f")"
   [ "$n" = README.md ] && [ -f "$H/tools/README.md" ] && continue    # keep lines agents added
-  cp "$f" "$H/tools/$n"
+  [ -f "$f" ] || continue
+  if [ "$n" = README.md ]; then cp "$f" "$H/tools/$n"; else install -m 0555 "$f" "$H/tools/$n"; fi   # read-only: agents can't rewrite them
 done
-chmod +x "$H"/tools/*; chmod -x "$H/tools/README.md"
 grep -q '^- `bob`' "$H/tools/README.md" || cat "$REPO/tools/README.md" >> "$H/tools/README.md"
 [ -f "$H/bench/tasks.yaml" ] || cp "$REPO/bench/tasks.yaml" "$H/bench/tasks.yaml"
 [ -f "$H/memory/MEMORY.md" ] || printf '# Memory index\nOne line per note file. Search with: mem search "question"\n' > "$H/memory/MEMORY.md"
