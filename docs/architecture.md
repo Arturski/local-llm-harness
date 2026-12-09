@@ -1,7 +1,8 @@
 # Architecture
 
 For a step-by-step picture, open [request-flow.html](request-flow.html) in a browser: it follows one request
-across the diagram and shows what each part does.
+across the diagram and shows what each part does. [context-proxy.html](context-proxy.html) explains the proxy alone,
+with a simulator for trying its settings on a session.
 
 ## Parts
 

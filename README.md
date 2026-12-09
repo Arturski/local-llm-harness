@@ -62,6 +62,7 @@ Settings live in `~/.pi/agent` (pi-host) and `~/.pi/sandbox-agent` (pi). The pro
 | `proxy/` | `ctx-proxy`, its installer, Langfuse setup and the 7-day retention job |
 | `client/` | Mac setup: SSH tunnel, Pi, the sandbox image, `pi` and `pi-host` |
 | `docs/request-flow.html` | Interactive diagram: one request followed from the terminal to the GPU and back (open it in a browser) |
+| `docs/context-proxy.html` | Interactive: the proxy's six stages and a simulator of its clearing policy (open it in a browser) |
 | `docs/architecture.md` | How the parts fit, what the proxy does and why, what is planned |
 | `docs/security.md` | What the sandbox does and does not protect |
 | `docs/benchmarks.md` | Speed, Ollama against llama.cpp, prompt-cache measurements |

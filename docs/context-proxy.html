@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the context proxy works · local-llm-harness</title>
+<style>
+  :root {
+    --bg: #f5f4ef; --panel: #ffffff; --ink: #1d1c1a; --muted: #6a665e; --line: #c9c4b8; --rule: #e3dfd5; --soft: #efece4;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --neutral: #b8b3a7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #131312; --panel: #1c1c1a; --ink: #eceae4; --muted: #a29e94; --line: #4a4842; --rule: #2e2d2a; --soft: #262623;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --neutral: #5d5a52;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 56px; }
+  h1 { font-size: 24px; line-height: 1.2; margin: 0 0 4px; letter-spacing: -.01em; }
+  h2 { font-size: 18px; line-height: 1.25; margin: 34px 0 4px; }
+  h3 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; font-weight: 700; }
+  p { margin: 0 0 10px; max-width: 72ch; } .lede, .sub { color: var(--muted); }
+  .sub { margin-bottom: 14px; }
+  a { color: inherit; }
+  code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; } code { font-size: .92em; }
+  pre { margin: 10px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--rule);
+        font-size: 12.5px; line-height: 1.5; overflow-x: auto; }
+  .card { background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; padding: 18px 20px; }
+  button { font: inherit; color: var(--ink); cursor: pointer; }
+
+  /* stages */
+  .stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+  @media (max-width: 760px) { .stages { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stages button { text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--rule); background: var(--panel); }
+  .stages button b { display: block; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .stages button[aria-selected="true"] { border-color: var(--ink); box-shadow: inset 0 -3px 0 var(--ink); }
+
+  /* controls */
+  .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 22px; margin-top: 14px; }
+  @media (max-width: 760px) { .row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; flex-wrap: wrap; }
+  .seg button { border: 0; background: transparent; padding: 6px 13px; border-radius: 999px; font-weight: 600; font-size: 13.5px; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  label.sl { display: grid; gap: 2px; font-size: 12.5px; color: var(--muted); min-width: 150px; }
+  label.sl output { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  label.sl input { width: 100%; accent-color: var(--ink); }
+  label.sl.off { opacity: .4; }
+  .adds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; align-items: center; }
+  .adds button { padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-size: 13.5px; }
+  .adds span { color: var(--muted); font-size: 12.5px; margin-right: 2px; }
+
+  /* tiles */
+  .tiles { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 8px; }
+  .tile { height: 34px; border-radius: 5px; font-size: 10.5px; display: grid; place-items: center; position: relative;
+          font-variant-numeric: tabular-nums; color: var(--ink); background: var(--soft); border: 1px solid var(--line); overflow: hidden; }
+  .tile.stub { background: transparent; border-style: dashed; color: var(--muted); }
+  .tile.gone { background: transparent; border-style: dotted; color: var(--muted); opacity: .55; }
+  .tile.cut::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: var(--cutw);
+                     background: repeating-linear-gradient(135deg, transparent 0 3px, var(--line) 3px 5px); border-left: 1px solid var(--line); }
+  .tile.safe { box-shadow: inset 0 -3px 0 var(--ink); }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+  .key i { display: inline-block; width: 16px; height: 11px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; border: 1px solid var(--line); background: var(--soft); }
+  .key i.stub { background: transparent; border-style: dashed; } .key i.gone { background: transparent; border-style: dotted; }
+  .key i.cut { background: repeating-linear-gradient(135deg, var(--soft) 0 3px, var(--line) 3px 5px); }
+  .key i.safe { box-shadow: inset 0 -3px 0 var(--ink); }
+  .key i.sw { border: 0; height: 10px; border-radius: 2px; }
+  .key i.k-new { background: var(--s1); } .key i.k-reread { background: var(--s2); } .key i.k-compact { background: var(--s3); } .key i.reused { background: var(--neutral); }
+
+  /* meters */
+  .meter { position: relative; height: 14px; background: var(--soft); border-radius: 7px; margin: 26px 0 30px; }
+  .meter .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px 4px 4px 7px; background: var(--neutral); }
+  .meter .tick { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--ink); }
+  .meter .tick span { position: absolute; top: -19px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11.5px; color: var(--muted); }
+  .meter .tick.low span, .meter .tick.below span { top: auto; bottom: -19px; }
+  .stack { display: flex; gap: 2px; height: 22px; background: var(--soft); border-radius: 6px; overflow: hidden; }
+  .stack div { height: 100%; } .stack .reused { background: var(--neutral); }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0 4px; }
+  @media (max-width: 760px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat { border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 22px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12.5px; color: var(--muted); }
+
+  /* chart */
+  .chart { width: 100%; height: auto; display: block; margin-top: 4px; }
+  .chart .grid { stroke: var(--rule); stroke-width: 1; } .chart .axis { fill: var(--muted); font-size: 11px; }
+  .chart .lab { fill: var(--ink); font-size: 11px; font-weight: 600; }
+  .chart .bar { cursor: default; } .chart .hit { fill: transparent; }
+  .chart .bar.hot .m { opacity: .78; }
+  .k-new { fill: var(--s1); background: var(--s1); } .k-reread { fill: var(--s2); background: var(--s2); } .k-compact { fill: var(--s3); background: var(--s3); }
+  #tip { position: fixed; pointer-events: none; z-index: 5; background: var(--ink); color: var(--bg); border-radius: 8px;
+         padding: 7px 10px; font-size: 12.5px; line-height: 1.4; max-width: 280px; display: none; }
+  #tip b { font-variant-numeric: tabular-nums; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; } th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+  tr.cur td { font-weight: 700; } tr.cur td:first-child::after { content: "  ← shown above"; font-weight: 400; color: var(--muted); }
+  details { margin-top: 12px; } summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } @media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+  ul { margin: 0; padding-left: 20px; } li { margin-bottom: 6px; }
+  footer { color: var(--muted); font-size: 12.5px; margin-top: 26px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>How the context proxy works</h1>
+  <p class="lede">A coding agent resends the whole conversation on every step, and most of it is old tool output.
+    <code>ctx-proxy</code> sits between the agent and the model and decides what of that the model still needs to see.
+    Where it sits in the system is on the <a href="request-flow.html">request-flow page</a>.</p>
+
+  <h2>One request, six stages</h2>
+  <p class="sub">Click a stage.</p>
+  <div class="stages" id="stages" role="tablist"></div>
+  <div class="card" id="stage"></div>
+
+  <h2>Try it: a session filling up with tool results</h2>
+  <p class="sub">Each tile is one tool result the agent received. Add more, switch the policy, move the marks, and watch what the
+    model is sent and how long it waits. Everything on this page is recalculated from the same list of results.</p>
+
+  <div class="card">
+    <h3>Policy</h3>
+    <div class="seg" id="policy">
+      <button type="button" data-p="marks">High and low marks (current)</button>
+      <button type="button" data-p="count">Every 4 results (earlier)</button>
+      <button type="button" data-p="off">Proxy off</button>
+    </div>
+    <div class="row">
+      <label class="sl" id="l-high">Start clearing above <output id="o-high"></output><input id="high" type="range" min="12000" max="72000" step="2000" value="36000"></label>
+      <label class="sl" id="l-low">Clear down to <output id="o-low"></output><input id="low" type="range" min="2000" max="36000" step="2000" value="12000"></label>
+      <label class="sl" id="l-keep">Never clear the latest <output id="o-keep"></output><input id="keep" type="range" min="0" max="10" step="1" value="4"></label>
+      <label class="sl" id="l-cap">Cut a single result above <output id="o-cap"></output><input id="cap" type="range" min="4000" max="30000" step="1000" value="12000"></label>
+    </div>
+    <div class="adds">
+      <span>Add a tool result:</span>
+      <button type="button" data-add="400">command, 400 characters</button>
+      <button type="button" data-add="3000">file, 3,000</button>
+      <button type="button" data-add="9000">big file, 9,000</button>
+      <button type="button" data-add="30000">huge log, 30,000</button>
+      <button type="button" data-add="mix">10 mixed</button>
+      <button type="button" data-add="reset">Start over</button>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <h3>The tool results so far, oldest first</h3>
+    <div class="tiles" id="tiles"></div>
+    <div class="key">
+      <span><i></i>sent in full</span><span><i class="cut"></i>cut on arrival (shaded part removed)</span>
+      <span><i class="stub"></i>replaced by a one-line stub</span><span><i class="gone"></i>folded into the agent's own summary</span>
+      <span><i class="safe"></i>latest results, never cleared</span>
+    </div>
+
+    <div id="gaugewrap">
+      <h3 style="margin-top:20px">Tool output still in the prompt</h3>
+      <div class="meter" id="gauge"></div>
+    </div>
+
+    <h3 style="margin-top:26px">The prompt for the latest step, against the 32,768-token window</h3>
+    <div class="meter" style="height:22px;margin-top:8px;background:transparent">
+      <div class="stack" id="stack"></div>
+      <div class="tick below" style="left:75%"><span>the agent compacts at 24,576</span></div>
+    </div>
+    <div class="key" id="stackkey"></div>
+    <div class="stats" id="stats"></div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <h3>Wait before the model starts answering, per step (seconds)</h3>
+    <div class="key">
+      <span><i class="sw k-new"></i>only the new text is read</span>
+      <span><i class="sw k-reread"></i>earlier history changed: everything is read again</span>
+      <span><i class="sw k-compact"></i>the agent compacted: a summary is written, then everything is read again</span>
+    </div>
+    <svg class="chart" id="chart" role="img" aria-label="Wait before the first token, per step"></svg>
+    <details><summary>Show as a table</summary><div style="overflow-x:auto"><table id="steptable"></table></div></details>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <h3>The same session under each policy</h3>
+    <div style="overflow-x:auto"><table id="compare"></table></div>
+    <p class="sub" style="margin:10px 0 0">What costs time is how often the start of the prompt changes, because that forces a full re-read.
+      The current policy clears by size, so a run of small and medium results is re-read less often than under the earlier policy, and the
+      prompt stays bounded however large the results are. A run of big results fills the budget quickly, and then the two come out close:
+      try "Start over" and a dozen 3,000-character files, then a few huge logs. With the proxy off nothing is re-read until the agent has
+      to compact, which is the slowest step of all.</p>
+  </div>
+
+  <h2>What it leaves alone, and what it writes down</h2>
+  <div class="two">
+    <div class="card">
+      <h3>Never touched</h3>
+      <ul>
+        <li>The system prompt, tool definitions, your messages and the model's own replies.</li>
+        <li>The latest tool results (four by default) and any result under 800 characters.</li>
+        <li>The reply: it is streamed back byte for byte.</li>
+        <li>A request it cannot parse is passed on unchanged rather than failing.</li>
+        <li>Nothing in a request is ever executed; the proxy only edits text and forwards it.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Written for every call</h3>
+      <p>One line in <code>~/ctx-proxy/logs/ctx-proxy.log</code>, and the same numbers with the full messages in Langfuse.</p>
+      <pre>{"model": "qwen3.6:35b", "msgs": 50, "tool_results": 24,
+ "cleared": 13, "capped": 0,
+ "chars_before": 68560, "chars_after": 35493,
+ "prompt_tokens": 17988, "cached_tokens": 16526,
+ "first_token_s": 3.36, "seconds": 4.0}</pre>
+    </div>
+  </div>
+
+  <footer>The simulator uses the proxy's actual clearing rule. Timings are modelled from measurements on the reference machine
+    (<a href="benchmarks.md">benchmarks.md</a>): 470 tokens per second to read a prompt, 0.2 s overhead, 74 tokens per second to write,
+    and 3 characters per token. The agent's own compaction (Pi: at 24,576 tokens, keeping the last 8,000) is estimated, not measured.</footer>
+</main>
+<div id="tip" role="status"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const fmt = n => Math.round(n).toLocaleString("en-US");
+const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+/* ---------- stages ---------- */
+const STAGES = [
+  ["Receive", "The agent's request arrives",
+   "The proxy listens on <code>127.0.0.1:11435</code> and speaks the same API as Ollama, so the agent does not know it is there. Only <code>POST …/chat/completions</code> is looked at. Everything else (the model list, version checks) is passed straight through.",
+   null],
+  ["Read settings", "Settings are read fresh for this request",
+   "<code>~/ctx-proxy/config.json</code> is read on every request, so a change takes effect on the next call with no restart. <code>\"enabled\": false</code> turns rewriting off, <code>\"trace\": false</code> turns tracing off.",
+   `{"enabled": true, "high_chars": 36000, "low_chars": 12000,\n "keep": 4, "min_chars": 800, "cap_chars": 12000, "trace": true}`],
+  ["Rewrite", "Old tool output is replaced by stubs",
+   "The proxy walks the conversation from the start, adding up tool output. When the total passes the high mark it replaces the oldest results with one-line stubs until the total is under the low mark. A stub names the call, so the model knows what it already ran and can run it again. Because the walk uses only the history, the same conversation always gets the same stubs: the start of the prompt changes only at those steps.",
+   `[Output cleared by the harness to save context: read src/app.py\n returned 9,000 characters earlier in this task, starting: import os.\n Use what you noted from it; run the tool again only if you need\n the exact text.]`],
+  ["Forward", "The edited request goes to Ollama",
+   "The request is sent to <code>127.0.0.1:11434</code>. If tracing is on, the proxy also asks for token counts in the stream. Ollama compares the prompt with the previous one: if the beginning is identical it reads only the new text, and if anything earlier changed it reads all of it again.",
+   null],
+  ["Stream back", "The reply passes through untouched",
+   "Each chunk is written to the agent as soon as it arrives. The proxy keeps a copy (up to 8 MB) and notes when the first chunk came. If you press Esc in the agent, the proxy stops reading from Ollama.",
+   null],
+  ["Record", "The call is logged and traced",
+   "After the stream ends, a background thread writes one log line and sends one record to Langfuse: the messages as sent, the reply, tokens computed and cached, and the time to the first token. This happens after the agent has its answer, and a failure here is logged and ignored.",
+   null],
+];
+function showStage(i) {
+  [...$("stages").children].forEach((b, j) => b.setAttribute("aria-selected", i === j));
+  const [, title, html, code] = STAGES[i];
+  $("stage").innerHTML = `<h3>Stage ${i + 1} of ${STAGES.length}</h3><p style="font-size:17px;font-weight:700;margin-bottom:6px">${title}</p><p>${html}</p>`;
+  if (code) $("stage").append(h("pre", "", code));
+}
+STAGES.forEach((s, i) => { const b = h("button"); b.type = "button"; b.setAttribute("role", "tab"); b.append(h("b", "", String(i + 1)), s[0]); b.onclick = () => showStage(i); $("stages").append(b); });
+showStage(2);
+
+/* ---------- the model ---------- */
+const SYS = 1500, USER = 60, CALL = 40, STUB = 250, FLOOR = 800, CPT = 3, READ = 470, OVER = 0.2, GEN = 74,
+      WINDOW = 32768, COMPACT_AT = 24576, KEEP_RECENT = 8000, SUMMARY = 900, BATCH = 4;
+const MIX = [3000, 800, 9000, 3000, 400, 3000, 14000, 3000, 2000, 9000, 400, 3000, 3000, 30000, 800, 3000, 9000, 3000, 400, 6000];
+let sizes = MIX.slice(0, 16), mixAt = 16, policy = "marks";
+
+/* the proxy's rule, as in proxy/ctx-proxy rewrite() */
+function clearedSet(sz, cfg) {
+  const out = new Set();
+  if (cfg.policy === "off") return out;
+  if (cfg.policy === "count") {
+    const n = Math.floor(Math.max(0, sz.length - cfg.keep) / BATCH) * BATCH;
+    for (let i = 0; i < n; i++) if (sz[i] > FLOOR) out.add(i);
+    return out;
+  }
+  let live = 0;
+  sz.forEach((size, n) => {
+    live += Math.min(size, cfg.cap);
+    if (live > cfg.high) for (let j = 0; j <= n - cfg.keep; j++) {
+      if (live <= cfg.low) break;
+      if (!out.has(j) && sz[j] > FLOOR) { out.add(j); live -= Math.min(sz[j], cfg.cap) - STUB; }
+    }
+  });
+  return out;
+}
+function simulate(sz, cfg) {
+  const steps = []; let prev = [], prevPrompt = 0, base = 0;
+  const tok = c => Math.round(c / CPT), capOf = s => cfg.policy === "off" ? s : Math.min(s, cfg.cap);
+  for (let k = 1; k <= sz.length; k++) {
+    let extra = 0, compacted = false;
+    if (prevPrompt + CALL + tok(sz[k - 1]) > COMPACT_AT && k - 1 > base) {      // the agent summarises old history first
+      let b = k - 1, kept = CALL + tok(sz[k - 1]);
+      while (b > base && kept + CALL + tok(sz[b - 1]) <= KEEP_RECENT) { b--; kept += CALL + tok(sz[b]); }
+      extra = Math.max(0, prevPrompt - kept + CALL + tok(sz[k - 1])) / READ + SUMMARY / GEN; base = b; compacted = true;
+    }
+    const view = sz.slice(base, k), cl = clearedSet(view, cfg);
+    const blocks = [["sys", SYS], [base ? "sum" + base : "user", base ? SUMMARY : USER]];
+    const state = sz.slice(0, k).map((s, i) => i < base ? "gone" : cl.has(i - base) ? "stub" : (cfg.policy !== "off" && s > cfg.cap) ? "cut" : "full");
+    let live = 0;
+    view.forEach((s, i) => {
+      const st = state[base + i], chars = st === "stub" ? STUB : capOf(s); live += chars;
+      blocks.push(["c" + (base + i), CALL], ["r" + (base + i) + st, tok(chars)]);
+    });
+    const prompt = blocks.reduce((a, x) => a + x[1], 0);
+    let same = 0; while (same < prev.length && same < blocks.length && prev[same][0] === blocks[same][0]) same++;
+    const intact = same === prev.length;
+    const reused = intact ? prev.reduce((a, x) => a + x[1], 0) + (prev.length ? CALL : 0) : 0;
+    const read = Math.max(0, prompt - reused);
+    const kind = compacted ? "compact" : intact ? "new" : "reread";
+    steps.push({ k, size: sz[k - 1], kind, prompt, read, reused: prompt - read, wait: extra + OVER + read / READ, live, state,
+                 cleared: state.filter(x => x === "stub").length });
+    prev = blocks; prevPrompt = prompt;
+  }
+  return steps;
+}
+const cfgOf = p => ({ policy: p, high: +$("high").value, low: Math.min(+$("low").value, +$("high").value - 2000), keep: +$("keep").value, cap: +$("cap").value });
+const NAMES = { marks: "High and low marks (current)", count: "Every 4 results (earlier)", off: "Proxy off" };
+const KIND = { new: "only the new text read", reread: "everything read again", compact: "agent compacted, then everything read" };
+
+/* ---------- drawing ---------- */
+const tip = $("tip");
+function hover(node, lines) {
+  const show = e => { tip.replaceChildren(...lines().map(([b, t]) => { const d = h("div"); if (b) d.append(h("b", "", b + " ")); d.append(t); return d; }));
+    tip.style.display = "block"; const r = node.getBoundingClientRect(), x = e && e.clientX != null ? e.clientX : r.left, y = r.top;
+    tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, x + 12)) + "px"; tip.style.top = Math.max(8, y - tip.offsetHeight - 8) + "px"; };
+  node.addEventListener("pointermove", show); node.addEventListener("pointerleave", () => tip.style.display = "none");
+}
+const NS = "http://www.w3.org/2000/svg";
+const s = (name, attrs, text) => { const e = document.createElementNS(NS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+
+function draw() {
+  const cfg = cfgOf(policy), steps = simulate(sizes, cfg), last = steps[steps.length - 1];
+  $("o-high").textContent = fmt(cfg.high) + " characters"; $("o-low").textContent = fmt(cfg.low) + " characters";
+  $("o-keep").textContent = cfg.keep + " results"; $("o-cap").textContent = fmt(cfg.cap) + " characters";
+  [...$("policy").children].forEach(b => b.setAttribute("aria-pressed", b.dataset.p === policy));
+  $("l-high").classList.toggle("off", policy !== "marks"); $("l-low").classList.toggle("off", policy !== "marks");
+  $("l-keep").classList.toggle("off", policy === "off"); $("l-cap").classList.toggle("off", policy === "off");
+
+  /* tiles */
+  $("tiles").replaceChildren(...sizes.map((size, i) => {
+    const st = last ? last.state[i] : "full", w = Math.max(20, Math.min(150, size / 180));
+    const t = h("div", "tile " + st + (policy !== "off" && st !== "gone" && i >= sizes.length - cfg.keep ? " safe" : ""), w >= 34 ? (size >= 1000 ? (size / 1000) + "k" : String(size)) : "");
+    t.style.width = w + "px"; if (st === "cut") t.style.setProperty("--cutw", (1 - cfg.cap / size) * 100 + "%");
+    hover(t, () => [["#" + (i + 1), fmt(size) + " characters"], ["", { full: "sent to the model in full", cut: "cut to " + fmt(cfg.cap) + " characters when it arrived",
+      stub: "replaced by a one-line stub", gone: "folded into the agent's summary" }[st]]]);
+    return t;
+  }));
+  if (!last) { $("stack").replaceChildren(); $("stats").replaceChildren(); $("chart").replaceChildren(); $("gaugewrap").hidden = true; drawCompare(); return; }
+
+  /* gauge */
+  $("gaugewrap").hidden = policy !== "marks";
+  if (policy === "marks") {
+    const max = Math.max(cfg.high * 1.25, last.live * 1.05), g = $("gauge"); g.replaceChildren();
+    const f = h("div", "fill"); f.style.width = last.live / max * 100 + "%"; g.append(f);
+    for (const [cls, v, text] of [["low", cfg.low, "clear down to " + fmt(cfg.low)], ["", cfg.high, "start clearing above " + fmt(cfg.high)]]) {
+      const t = h("div", "tick " + cls); t.style.left = v / max * 100 + "%"; t.append(h("span", "", text)); g.append(t); }
+    hover(g, () => [[fmt(last.live), "characters of tool output in the prompt now"]]);
+  }
+
+  /* prompt bar and tiles of numbers */
+  const a = h("div", "reused"), b = h("div", "k-" + last.kind);
+  a.style.width = Math.min(100, last.reused / WINDOW * 100) + "%"; b.style.width = Math.min(100 - last.reused / WINDOW * 100, last.read / WINDOW * 100) + "%";
+  $("stack").replaceChildren(...(last.reused ? [a, b] : [b]));
+  $("stackkey").replaceChildren(...[["reused", "reused from the server's cache: " + fmt(last.reused) + " tokens"], ["k-" + last.kind, "read now: " + fmt(last.read) + " tokens"]]
+    .map(([c, t]) => { const sp = h("span"), i = h("i", "sw " + c); sp.append(i, t); return sp; }));
+  const total = steps.reduce((x, y) => x + y.wait, 0);
+  $("stats").replaceChildren(...[[fmt(last.prompt), "tokens in the latest prompt"], [last.wait.toFixed(1) + " s", "wait before the latest answer starts"],
+    [String(steps.filter(x => x.kind !== "new").length), "steps where everything was read again"], [total.toFixed(0) + " s", "total waiting across " + steps.length + " steps"]]
+    .map(([v, t]) => { const d = h("div", "stat"); d.append(h("b", "", v), h("span", "", t)); return d; }));
+
+  /* chart */
+  const W = 1040, H = 230, L = 34, R = 10, T = 16, B = 26, n = steps.length, band = (W - L - R) / Math.max(n, 12), bw = Math.min(24, band - 2);
+  const top = Math.max(4, ...steps.map(x => x.wait)), unit = top > 60 ? 20 : top > 24 ? 10 : top > 12 ? 5 : top > 5 ? 2 : 1, ymax = Math.ceil(top / unit) * unit;
+  const y = v => T + (H - T - B) * (1 - v / ymax), c = $("chart"); c.setAttribute("viewBox", `0 0 ${W} ${H}`); c.replaceChildren();
+  for (let v = 0; v <= ymax; v += unit) c.append(s("line", { class: "grid", x1: L, x2: W - R, y1: y(v), y2: y(v) }), s("text", { class: "axis", x: L - 6, y: y(v) + 4, "text-anchor": "end" }, v));
+  const peak = steps.reduce((m, x) => x.wait > m.wait ? x : m, steps[0]);
+  steps.forEach((st, i) => {
+    const x = L + band * i + (band - bw) / 2, y0 = y(st.wait), hh = Math.max(1, H - B - y0), r = Math.min(4, hh, bw / 2), g = s("g", { class: "bar" });
+    g.append(s("rect", { class: "hit", x: L + band * i, y: T, width: band, height: H - T - B }),
+             s("path", { class: "m k-" + st.kind, d: `M${x},${H - B} V${y0 + r} Q${x},${y0} ${x + r},${y0} H${x + bw - r} Q${x + bw},${y0} ${x + bw},${y0 + r} V${H - B} Z` }));
+    if (n <= 30 || (i + 1) % 5 === 0 || i === 0) g.append(s("text", { class: "axis", x: x + bw / 2, y: H - 9, "text-anchor": "middle" }, i + 1));
+    if (st === peak) g.append(s("text", { class: "lab", x: Math.min(W - R - 24, Math.max(L + 20, x + bw / 2)), y: y0 - 5, "text-anchor": "middle" }, st.wait.toFixed(1) + " s"));
+    hover(g, () => [["Step " + st.k, "after a " + fmt(st.size) + "-character result"], [st.wait.toFixed(1) + " s", "before the answer starts"],
+                    [fmt(st.read), "of " + fmt(st.prompt) + " prompt tokens read"], ["", KIND[st.kind]]]);
+    g.addEventListener("pointerenter", () => g.classList.add("hot")); g.addEventListener("pointerleave", () => g.classList.remove("hot"));
+    c.append(g);
+  });
+  const tb = $("steptable"); tb.replaceChildren();
+  const hr = h("tr"); ["Step", "Result (characters)", "Prompt tokens", "Read now", "Wait (s)", "What happened"].forEach(t => hr.append(h("th", "", t))); tb.append(hr);
+  steps.forEach(st => { const tr = h("tr"); [st.k, fmt(st.size), fmt(st.prompt), fmt(st.read), st.wait.toFixed(1), KIND[st.kind]].forEach(t => tr.append(h("td", "", String(t)))); tb.append(tr); });
+  drawCompare();
+}
+function drawCompare() {
+  const tb = $("compare"); tb.replaceChildren();
+  const hr = h("tr"); ["Policy", "Full re-reads", "Agent compactions", "Total waiting", "Longest single wait", "Largest prompt"].forEach(t => hr.append(h("th", "", t))); tb.append(hr);
+  for (const p of ["marks", "count", "off"]) {
+    const st = simulate(sizes, cfgOf(p)), tr = h("tr", p === policy ? "cur" : "");
+    const cells = st.length ? [NAMES[p], st.filter(x => x.kind === "reread").length, st.filter(x => x.kind === "compact").length,
+      st.reduce((a, x) => a + x.wait, 0).toFixed(0) + " s", Math.max(...st.map(x => x.wait)).toFixed(1) + " s", fmt(Math.max(...st.map(x => x.prompt))) + " tokens"]
+      : [NAMES[p], "-", "-", "-", "-", "-"];
+    cells.forEach(t => tr.append(h("td", "", String(t)))); tb.append(tr);
+  }
+}
+
+/* ---------- controls ---------- */
+$("policy").addEventListener("click", e => { const p = e.target.dataset.p; if (p) { policy = p; draw(); } });
+["high", "low", "keep", "cap"].forEach(id => $(id).addEventListener("input", draw));
+document.querySelector(".adds").addEventListener("click", e => {
+  const a = e.target.dataset.add; if (!a) return;
+  if (a === "reset") { sizes = []; mixAt = 0; }
+  else if (a === "mix") { for (let i = 0; i < 10 && sizes.length < 80; i++) sizes.push(MIX[mixAt++ % MIX.length]); }
+  else if (sizes.length < 80) sizes.push(+a);
+  draw();
+});
+draw();
+</script>
+</body>
+</html>
