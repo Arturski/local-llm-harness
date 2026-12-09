@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# client/uninstall.sh - remove what client/install.sh installed. Keeps ~/.pi (your settings and sessions).
+set -u
+launchctl bootout "gui/$(id -u)/local.llm.tunnel" 2>/dev/null
+rm -f "$HOME/Library/LaunchAgents/local.llm.tunnel.plist" "$HOME/.local/bin/pi" "$HOME/.local/bin/pi-host" "$HOME/Library/Logs/local-llm-tunnel.log"
+rm -rf "$HOME/.local/share/pi-host" "$HOME/.config/local-llm"
+docker rmi pi-sandbox >/dev/null 2>&1
+echo "removed. Your Pi settings and sessions are still in ~/.pi"

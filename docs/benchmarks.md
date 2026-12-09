@@ -20,8 +20,7 @@ generation speed from Ollama's `eval_count / eval_duration`. Plugged in, `balanc
 | `qwen3.6:35b` | 233 |
 | `qwen3.8:27b` | 419 |
 
-OpenCode's first request of a session (about 7,600 tokens of system prompt and tools) is read at about
-3,100 tokens/s by `qwen3.5:9b`.
+A first request of about 7,600 tokens (system prompt and tools) is read at about 3,100 tokens/s by `qwen3.5:9b`.
 
 ## Power matters
 
@@ -35,16 +34,11 @@ OpenCode's first request of a session (about 7,600 tokens of system prompt and t
 Raising the context from 16K to 32K left all three fast models fully on the GPU with no speed change
 (GPU memory with `qwen3.6:35b` loaded: ~11.3 GB of 12 GB).
 
-## Quality: your own benchmark
+## Quality: a 12-task comparison
 
-`bench` scores models on tasks you write in `~/harness/bench/tasks.yaml` on the Mac. Each task has a prompt and automatic checks:
-expected strings, a regex, JSON fields, Python tests the answer's code must pass, an expected tool call, a word
-limit, or a rubric for a judge model. Answers from all models are collected first, then judged by one model, so the
-GPU doesn't swap models for every task. `bench show` prints what failed and the answer.
-
-The repository ships 12 starter tasks (code, shell, extraction, tool calls, reasoning, instructions, writing).
-**Replace them with tasks from your own work**: that's the point. Results on the starters, thinking off, temperature 0,
-judge `qwen3.6:35b`:
+Twelve starter tasks (code, shell, extraction, tool calls, reasoning, instructions, writing) with automatic checks,
+thinking off, temperature 0, judge `qwen3.6:35b`. The runner belonged to the earlier OpenCode harness (tag
+`opencode-harness`, `harness/tools/bench`).
 
 | Model | Score | Tokens/s | Total time |
 |---|---|---|---|
@@ -54,18 +48,55 @@ judge `qwen3.6:35b`:
 
 - Both 9B models wrote a `dedupe` that crashes on lists, and answered the tokens-to-seconds question with a wrong
   number and no working. The abliterated model also rambled past 8,000 tokens on the scheduling puzzle.
-- All three wrote the correct tool calls, JSON extraction, systemd timer and shell command, and scored 5/5 on both judged writing tasks.
 - The judge is one of the contestants. Judged tasks are a sanity check, not a verdict.
+
+## Ollama or llama.cpp
+
+Same GGUF files, same machine, llama.cpp v1.1.1 built with CUDA against Ollama 0.40.21 (whose runner is llama.cpp).
+Median of 3 runs; llama.cpp's figure is the best of the settings tried.
+
+| Model | Ollama generation | llama.cpp generation | Ollama prompt reading | llama.cpp prompt reading |
+|---|---|---|---|---|
+| `qwen3.6:35b` | 74.2 tok/s | 72.3 tok/s | 534 tok/s | 605 tok/s |
+| `qwen3.5:9b` | 63.6 | 70.1 | 3,077 | 3,471 |
+| `qwen3.8:27b` | 10.8 | 7.9 (five settings tried) | 452 | - |
+
+No reason to leave Ollama on this machine: it already keeps the 35B's experts in RAM and its shared layers on the GPU.
+
+## Does the server re-read the conversation on every turn?
+
+No, as long as the earlier part of the prompt is unchanged. Measured through the proxy on `qwen3.6:35b`
+(a hybrid recurrent/attention model, for which llama.cpp has open reports of full re-reads).
+
+A 6-turn chat that starts with an 8,100-token message:
+
+| Turn | Prompt tokens | Reused from cache | Wait for first token |
+|---|---|---|---|
+| 1 | 8,129 | 0 | 28.1 s (includes loading the model) |
+| 2 | 8,145 | 8,125 | 0.19 s |
+| 3-6 | 8,164-8,242 | all but ~23 | 0.19-0.58 s |
+
+An agent run with 24 tool results of about 1,450 tokens each:
+
+| Policy | Full re-reads in 24 steps | Cost of each | Other steps |
+|---|---|---|---|
+| Clear old results every 4 (the earlier policy) | at steps 8, 12, 16, 20, 24 | 13-14 s | ~3.1 s |
+| Clear when tool output passes a high mark, down to a low mark (now; measured with marks at 48,000 and 16,000 characters) | once, at step 17 | 16.8 s | ~3.2 s |
+
+Changing anything earlier in the conversation throws the whole cache away (reused tokens drop to 0), so the proxy
+now changes history rarely and in one big step. The shipped marks are lower (36,000 and 12,000 characters) because
+code-like text runs nearer 2 to 3 characters per token and the window is 32K. The ~3 s on ordinary steps is the new tool result being read
+(about 1,450 tokens at ~500 tokens/s).
 
 ## Image generation
 
-Z-Image-Turbo, 4-bit (nf4), 9 steps, 1024×1024, through `bob image` from the Mac:
+Z-Image-Turbo, 4-bit (nf4), 9 steps, 1024×1024, run over SSH from the Mac (`~/imagegen/imagine.py`):
 
 | Step | Time |
 |---|---|
 | Unload chat model, load the image pipeline | ~20 s |
 | Generate | 13–16 s |
-| Whole `bob image` call, including copying the PNG to the Mac | ~38 s |
+| Whole call, including copying the PNG to the Mac | ~38 s |
 
 The pipeline exits after each image, so every call pays the load time. That is the price of running nothing in the
 background on the server.

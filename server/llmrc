@@ -1,8 +1,8 @@
 # ~/.llmrc - shell environment of the GPU server. Sourced from ~/.bashrc for interactive shells.
-# The full harness runs on the Mac; this is for working directly on the server. Edit the model names here.
-export LLM_MAIN="qwen3.5:9b"
+# The agent (Pi) runs on the Mac; this is for working directly on the server. Edit the model names here.
+export LLM_MAIN="qwen3.6:35b"
 export LLM_FREE="huihui_ai/qwen3.5-abliterated:9b"
-export LLM_BIG="qwen3.6:35b"
+export LLM_SMALL="qwen3.5:9b"
 export LLM_SLOW="qwen3.8:27b"
 export OLLAMA_HOST_URL="http://127.0.0.1:11434"
 
@@ -45,17 +45,16 @@ llm-help() {
  shortcuts
    q            chat with main model      ($LLM_MAIN)
    qf           chat with abliterated     ($LLM_FREE)
-   qb           chat with big model       ($LLM_BIG)
+   q9           chat with small 9B model  ($LLM_SMALL)
    qs           chat with slow 27B extra  ($LLM_SLOW)
    ask "..."    one-shot question, main model, no thinking
-   askf "..."   one-shot question, abliterated model    askb "..."  big model
-   oc/ocf/ocb   agent (OpenCode) in this folder: main / abliterated / big
+   askf "..."   one-shot question, abliterated model    ask9 "..."  small model
    models       list installed models       loaded   what is in memory now
    unload       free the GPU (stop loaded models)
    gpu          GPU snapshot                gpuw     live GPU view (Ctrl-C to quit)
    llm-status   the status box              llm-help this list
    perf / quiet switch power profile (performance / balanced)
- The full harness (agents, memory, web search, jobs, browser) runs on the Mac.
+ The agent (Pi) runs on the Mac and reaches the models here through the context proxy (port 11435).
  in a chat: /bye to leave, /set nothink to turn thinking off, /? for more
 HELP
 }
@@ -65,13 +64,8 @@ alias q='ollama run "$LLM_MAIN"'
 alias qf='ollama run "$LLM_FREE"'
 ask()  { ollama run "$LLM_MAIN" --think=false "$*"; }
 askf() { ollama run "$LLM_FREE" --think=false "$*"; }
-# plain local OpenCode (no harness tools) - works in the current directory
-export PATH="$HOME/.opencode/bin:$PATH"
-alias oc='opencode -m "ollama/$LLM_MAIN"'
-alias ocf='opencode -m "ollama/$LLM_FREE"'
-alias qb='ollama run "$LLM_BIG"'
-askb() { ollama run "$LLM_BIG" --think=false "$*"; }
-alias ocb='opencode -m "ollama/$LLM_BIG"'
+alias q9='ollama run "$LLM_SMALL"'
+ask9() { ollama run "$LLM_SMALL" --think=false "$*"; }
 alias qs='ollama run "$LLM_SLOW"'
 alias models='ollama list'
 alias loaded='ollama ps'

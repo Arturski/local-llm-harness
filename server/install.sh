@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# server/install.sh - turn an Ubuntu machine with an NVIDIA GPU into the model server for the harness.
+# server/install.sh - turn an Ubuntu machine with an NVIDIA GPU into the model server.
 #
 # Run as your normal user (not root) from the repository folder:  ./server/install.sh
-# Installs only what serves models: the NVIDIA driver, Ollama (localhost only), the models, a plain local
-# OpenCode and a shell with model shortcuts. The harness itself runs on your Mac (harness/install.sh) and
-# reaches Ollama through an SSH tunnel. Safe to re-run.
+# Installs only what serves models: the NVIDIA driver, Ollama (localhost only), the model and a shell with model
+# shortcuts. Then run proxy/langfuse-setup.sh and proxy/install.sh here, and client/install.sh on your Mac.
+# Safe to re-run.
 #
 # Options (environment variables):
-#   MODELS="qwen3.5:9b huihui_ai/qwen3.5-abliterated:9b qwen3.6:35b qwen3.8:27b"   chat models to pull
+#   MODELS="qwen3.6:35b"   chat models to pull (space-separated)
 #   SKIP_MODELS=1   do not pull models
 #   IMAGES=1        also set up on-demand image generation (~5 GB of Python packages + ~30 GB model; no service)
 #   LID_IGNORE=1    keep running with the laptop lid closed and disable suspend
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")" && pwd)"
-MODELS="${MODELS:-qwen3.5:9b huihui_ai/qwen3.5-abliterated:9b qwen3.6:35b qwen3.8:27b}"
+MODELS="${MODELS:-qwen3.6:35b}"
 step() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 
 [ "$(id -u)" -ne 0 ] || { echo "Run as your normal user, not root."; exit 1; }
@@ -44,7 +44,7 @@ sudo cp "$REPO/ollama-override.conf" /etc/systemd/system/ollama.service.d/contex
 sudo systemctl daemon-reload && sudo systemctl restart ollama
 for i in $(seq 1 30); do curl -s http://127.0.0.1:11434/api/version >/dev/null && break; sleep 1; done
 if [ -z "${SKIP_MODELS:-}" ]; then
-  for m in $MODELS qwen3-embedding:0.6b; do echo "pulling $m"; ollama pull "$m"; done
+  for m in $MODELS; do echo "pulling $m"; ollama pull "$m"; done
 fi
 # The 9Bs fit a 64K window on a 12 GB GPU (7.8 GB vs 6.6 GB at 32K), which halves how often long sessions compact.
 # Baked into the model so it beats the 32K default; re-run after `ollama pull` of these models (a pull resets it).
@@ -64,14 +64,6 @@ if [ -n "${IMAGES:-}" ]; then
   [ -n "${SKIP_MODELS:-}" ] || "$HOME/imagegen/.venv/bin/hf" download Tongyi-MAI/Z-Image-Turbo --cache-dir "$HOME/imagegen/models/hf" >/dev/null
 fi
 
-step "Plain local OpenCode (for working directly on this machine)"
-[ -x "$HOME/.opencode/bin/opencode" ] || curl -fsSL https://opencode.ai/install | bash
-C="$HOME/.config/opencode"; mkdir -p "$C"
-[ -f "$C/opencode.json" ] && cp "$C/opencode.json" "$C/opencode.json.bak.$(date +%s)"
-sed "s|__HOME__|$HOME|g" "$REPO/opencode.json" > "$C/opencode.json"
-cp "$REPO/AGENTS.md" "$C/AGENTS.md"
-[ -s "$HOME/AGENTS.local.md" ] && { echo; cat "$HOME/AGENTS.local.md"; } >> "$C/AGENTS.md"   # machine-specific context, not in the repo
-
 step "Shell environment"
 cp "$REPO/llmrc" "$HOME/.llmrc"
 grep -q 'llmrc' "$HOME/.bashrc" || printf '\n# LLM shell environment\n[ -f ~/.llmrc ] && . ~/.llmrc\n' >> "$HOME/.bashrc"
@@ -87,8 +79,11 @@ fi
 
 step "Done"
 cat <<MSG
-Ollama listens on 127.0.0.1:11434 only. On your Mac:  BOB_HOST=$(id -un)@<this machine> ./harness/install.sh
-On this machine: open a new terminal or SSH session for the status box and shortcuts (llm-help).
+Ollama listens on 127.0.0.1:11434 only. Next, on this machine:
+  ./proxy/langfuse-setup.sh    local tracing (optional)
+  ./proxy/install.sh           the context proxy on 127.0.0.1:11435
+Then on your Mac:  ./client/install.sh $(id -un)@<this machine>
+Open a new terminal or SSH session here for the status box and shortcuts (llm-help).
 MSG
 [ -n "${NEED_REBOOT:-}" ] && echo "REBOOT NOW to load the NVIDIA driver: sudo reboot"
 exit 0

@@ -1,4 +1,4 @@
-"""imagine.py - one-shot text-to-image on the GPU (no service). Run by `bob image` on the Mac over SSH.
+"""imagine.py - one-shot text-to-image on the GPU (no service). Run over SSH from the Mac.
 
 Unloads the chat models (they don't fit next to the image model in 12 GB), loads Z-Image-Turbo in 4-bit,
 makes one image, exits (freeing the GPU). Prints one JSON line with the result.

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# pi - the Pi coding agent in a Docker container that can see only the folder you start it in.
+#   pi                 interactive, in this folder        pi -p "question"   one answer, then exit
+#   pi-host            the same agent directly on this machine, with your whole account (no container)
+# The container gets: this folder (read-write, at the same path), its own settings and sessions
+# (~/.pi/sandbox-agent), and the network. It does not get your home folder, SSH keys or other projects.
+set -euo pipefail
+IMAGE="${PI_SANDBOX_IMAGE:-pi-sandbox}"
+AGENT="${PI_SANDBOX_AGENT_DIR:-$HOME/.pi/sandbox-agent}"
+DIR="$(pwd -P)"
+case "$DIR" in
+  "$HOME"|/|/Users|/home|/tmp|/private/tmp)
+    echo "pi: refusing to give the sandbox all of $DIR. cd into a project folder, or use pi-host." >&2; exit 2 ;;
+esac
+docker info >/dev/null 2>&1 || { echo "pi: Docker is not running. Start Docker Desktop, or use pi-host." >&2; exit 1; }
+docker image inspect "$IMAGE" >/dev/null 2>&1 || { echo "pi: image $IMAGE is missing; run client/install.sh" >&2; exit 1; }
+mkdir -p "$AGENT"
+tty=(); [ -t 0 ] && [ -t 1 ] && tty=(-t)
+name=(); n="$(git config user.name 2>/dev/null || true)"; e="$(git config user.email 2>/dev/null || true)"
+[ -n "$n" ] && name+=(-e "GIT_AUTHOR_NAME=$n" -e "GIT_COMMITTER_NAME=$n")
+[ -n "$e" ] && name+=(-e "GIT_AUTHOR_EMAIL=$e" -e "GIT_COMMITTER_EMAIL=$e")
+exec docker run --rm -i ${tty[@]+"${tty[@]}"} --init \
+  --security-opt no-new-privileges --pids-limit 1024 \
+  -e TERM="${TERM:-xterm-256color}" -e COLORTERM="${COLORTERM:-}" -e TZ="${TZ:-}" ${name[@]+"${name[@]}"} \
+  -v "$DIR:$DIR" -w "$DIR" \
+  -v "$AGENT:/root/.pi/agent" \
+  "$IMAGE" "$@"

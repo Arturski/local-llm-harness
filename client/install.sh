@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# client/install.sh - set up the Pi coding agent on a Mac, with the models served by another machine.
+#   ./client/install.sh user@server      first run: the SSH address of the model server (key login must work)
+#   ./client/install.sh                  later runs: reuses the saved address
+# Installs:  an SSH tunnel kept open by launchd (this Mac's 127.0.0.1:11435 -> the server's context proxy,
+#            127.0.0.1:3300 -> the server's Langfuse), Pi itself (private copy under ~/.local/share/pi-host),
+#            the sandbox image, and two commands in ~/.local/bin:  pi (in Docker)  and  pi-host (direct).
+# Safe to re-run. Remove with ./client/uninstall.sh
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+CONF="$HOME/.config/local-llm"; BIN="$HOME/.local/bin"; PREFIX="$HOME/.local/share/pi-host"
+LABEL="local.llm.tunnel"; PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+step() { printf '\n==> %s\n' "$*"; }
+
+mkdir -p "$CONF" "$BIN" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+if [ $# -ge 1 ]; then (umask 077; printf '%s\n' "$1" > "$CONF/server-host"); fi
+[ -s "$CONF/server-host" ] || { echo "usage: $0 user@server" >&2; exit 2; }
+HOST="$(cat "$CONF/server-host")"
+
+step "SSH tunnel to the model server"
+ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" 'curl -fsS -o /dev/null http://127.0.0.1:11435/api/version' \
+  || { echo "cannot reach the context proxy on the server (run proxy/install.sh there first)" >&2; exit 1; }
+cat > "$PLIST" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key><array>
+    <string>/usr/bin/ssh</string><string>-N</string>
+    <string>-o</string><string>BatchMode=yes</string>
+    <string>-o</string><string>ExitOnForwardFailure=yes</string>
+    <string>-o</string><string>ServerAliveInterval=15</string>
+    <string>-o</string><string>ServerAliveCountMax=3</string>
+    <string>-L</string><string>127.0.0.1:11435:127.0.0.1:11435</string>
+    <string>-L</string><string>127.0.0.1:3300:127.0.0.1:3000</string>
+    <string>$HOST</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardErrorPath</key><string>$HOME/Library/Logs/local-llm-tunnel.log</string>
+</dict></plist>
+PL
+chmod 600 "$PLIST"
+launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$PLIST"
+for _ in $(seq 1 20); do curl -fsS -o /dev/null http://127.0.0.1:11435/api/version 2>/dev/null && break; sleep 1; done
+curl -fsS -o /dev/null http://127.0.0.1:11435/api/version && echo "models: http://127.0.0.1:11435   traces: http://localhost:3300"
+
+step "Pi on this machine (pi-host)"
+npm install -g --prefix "$PREFIX" --ignore-scripts --no-fund --no-audit --loglevel=error @earendil-works/pi-coding-agent
+VER="$("$PREFIX/bin/pi" --version 2>/dev/null | tail -1)"
+cat > "$BIN/pi-host" <<SH
+#!/usr/bin/env bash
+# pi-host - the Pi coding agent directly on this machine, with your whole account. Use pi for the sandboxed one.
+export PI_OFFLINE="\${PI_OFFLINE:-1}"
+exec "$PREFIX/bin/pi" "\$@"
+SH
+chmod +x "$BIN/pi-host"
+
+step "Settings"
+install_agent() {   # $1 = agent folder, $2 = how that side reaches this Mac's 127.0.0.1
+  mkdir -p "$1"
+  for f in models.json settings.json; do
+    [ -f "$1/$f" ] && ! cmp -s <(sed "s/@HOST@/$2/" "$HERE/agent/$f") "$1/$f" && cp "$1/$f" "$1/$f.bak"
+    sed "s/@HOST@/$2/" "$HERE/agent/$f" > "$1/$f"
+  done
+}
+install_agent "$HOME/.pi/agent" 127.0.0.1
+install_agent "$HOME/.pi/sandbox-agent" host.docker.internal
+python3 - "$HOME/.pi/agent/settings.json" "$PREFIX" <<'PY'
+import json, sys
+p, prefix = sys.argv[1:3]; s = json.load(open(p))
+s["selfUpdateCommand"] = ["npm", "install", "-g", "--prefix", prefix, "--ignore-scripts", "{installSpec}"]
+json.dump(s, open(p, "w"), indent=2); open(p, "a").write("\n")
+PY
+echo "~/.pi/agent (pi-host) and ~/.pi/sandbox-agent (pi)"
+
+step "Sandbox image (pi)"
+if docker info >/dev/null 2>&1; then
+  docker build -q -t pi-sandbox --build-arg "PI_VERSION=${VER:-latest}" -f "$HERE/Dockerfile.pi" "$HERE" >/dev/null && echo "pi-sandbox built (Pi ${VER:-latest})"
+else
+  echo "Docker is not running: start Docker Desktop and run this script again to build the sandbox"
+fi
+install -m 0755 "$HERE/pi" "$BIN/pi"
+
+step "Done"
+case ":$PATH:" in *":$BIN:"*) ;; *) echo "add $BIN to your PATH";; esac
+echo "pi        sandboxed: sees only the folder you start it in"
+echo "pi-host   direct: your whole account"

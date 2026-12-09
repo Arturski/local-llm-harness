@@ -1,0 +1,10 @@
+# The sandbox image for `pi`: Pi and the usual command-line tools, nothing from the host.
+FROM node:24-bookworm-slim
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends bash ca-certificates curl git jq less procps python3 ripgrep fd-find \
+  && rm -rf /var/lib/apt/lists/* \
+  && git config --system --add safe.directory '*'
+ARG PI_VERSION=latest
+RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@${PI_VERSION}
+ENV PI_OFFLINE=1
+ENTRYPOINT ["pi"]
