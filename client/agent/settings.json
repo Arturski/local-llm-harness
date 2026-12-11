@@ -4,6 +4,7 @@
   "defaultModel": "qwen3.6:35b",
   "defaultThinkingLevel": "medium",
   "enableAnalytics": false,
+  "httpIdleTimeoutMs": 900000,
   "compaction": {
     "enabled": true,
     "reserveTokens": 8192,

@@ -237,7 +237,7 @@ const SCENARIOS = [
       html: `<p>The model has no memory between calls, so every request carries everything: the system prompt, the four tool definitions, and every message and tool result so far.</p>`,
       wire: `POST /v1/chat/completions
 { "model": "qwen3.6:35b", "stream": true,
-  "max_tokens": 8192, "reasoning_effort": "medium",
+  "max_tokens": 16384, "reasoning_effort": "medium",
   "tools":    [ read, bash, edit, write ],
   "messages": [ system, user, assistant, tool, ... , user ] }`,
       facts: [["First request", "about 1,500 tokens (pi), 3,150 (pi-host, with your skills)"], ["Grows by", "every reply and every tool result"]] },
