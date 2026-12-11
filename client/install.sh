@@ -100,6 +100,11 @@ if docker info >/dev/null 2>&1; then
 else
   echo "Docker is not running: start Docker Desktop and run this script again to build the sandbox"
 fi
+# PI_TOOLS=1 also builds pi-sandbox:tools: numpy, pandas, scipy, scikit-learn, Semgrep with its standard rules, Bandit
+# and gitleaks (about 1.1 GB more on disk). The data-scientist and security profiles use it when it exists.
+if [ "${PI_TOOLS:-0}" = 1 ] && docker image inspect pi-sandbox >/dev/null 2>&1; then
+  docker build -q -t pi-sandbox:tools -f "$HERE/Dockerfile.tools" "$HERE" >/dev/null && echo "pi-sandbox:tools built"
+fi
 install -m 0755 "$HERE/pi" "$BIN/pi"
 install -m 0755 "$HERE/team" "$BIN/pi-team"                               # expert profiles and the task runner
 install -m 0755 "$HERE/pagecheck" "$BIN/pagecheck"     # for pi-host; the sandbox image carries its own copy and browser

@@ -25,7 +25,8 @@ SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".team", ".resea
 def external(root):
     out = []
     if shutil.which("semgrep"):
-        r = subprocess.run(["semgrep", "scan", "--config", "auto", "--json", "--metrics=off", "-q", root], capture_output=True, text=True)
+        rules = os.environ.get("SEMGREP_RULES") or "auto"       # a folder of rules kept on this machine; "auto" needs the network
+        r = subprocess.run(["semgrep", "scan", "--config", rules, "--json", "--metrics=off", "-q", root], capture_output=True, text=True)
         try:
             for x in json.loads(r.stdout).get("results", []):
                 out.append({"tool": "semgrep", "rule": x["check_id"].split(".")[-1], "file": os.path.relpath(x["path"], root), "line": x["start"]["line"], "message": x["extra"].get("message", "")[:200]})
@@ -37,11 +38,13 @@ def external(root):
                 out.append({"tool": "bandit", "rule": x["test_name"], "file": os.path.relpath(x["filename"], root), "line": x["line_number"], "message": x["issue_text"][:200]})
         except ValueError: pass
     if shutil.which("gitleaks"):
-        r = subprocess.run(["gitleaks", "detect", "--no-git", "-s", root, "--report-format", "json", "--report-path", "/dev/stdout", "--exit-code", "0"], capture_output=True, text=True)
+        import tempfile                                    # gitleaks writes nothing when the report path is /dev/stdout
+        rep = os.path.join(tempfile.mkdtemp(), "gitleaks.json")
+        subprocess.run(["gitleaks", "detect", "--no-git", "-s", root, "--report-format", "json", "--report-path", rep, "--exit-code", "0"], capture_output=True, text=True)
         try:
-            for x in json.loads(r.stdout or "[]"):
+            for x in json.load(open(rep)):                     # the rule and the place only: the secret itself is left out
                 out.append({"tool": "gitleaks", "rule": x.get("RuleID", "secret"), "file": os.path.relpath(x.get("File", ""), root), "line": x.get("StartLine", 0), "message": x.get("Description", "")[:200]})
-        except ValueError: pass
+        except (OSError, ValueError): pass
     return out
 
 

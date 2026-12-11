@@ -9,6 +9,7 @@ tools: read, bash, edit, write
 extensions:
 skills: <at most three skill folder names, comma separated>
 thinking: medium
+image: <optional: pi-sandbox:tools if the field needs the data stack or the scanners; used when that image is built>
 max_turns: 60
 status: candidate
 bench: <name of its task set in bench/agents/suites, without .py>

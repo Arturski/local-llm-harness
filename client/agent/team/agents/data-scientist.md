@@ -9,6 +9,7 @@ tools: read, bash, edit, write
 extensions:
 skills: profile-data, test-claims, model-step
 thinking: medium
+image: pi-sandbox:tools
 max_turns: 60
 status: candidate
 bench: data

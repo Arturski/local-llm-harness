@@ -37,6 +37,16 @@ EMBED_URL = os.environ.get("PI_TEAM_EMBED_URL", "http://127.0.0.1:11435/api/embe
 EMBED_MODEL = os.environ.get("PI_TEAM_EMBED_MODEL", "qwen3-embedding:0.6b")
 SKILL_CONFIDENT = float(os.environ.get("PI_TEAM_SKILL_CONFIDENT", "0.35"))    # below this no skill is put in front of the task
 IMAGE = os.environ.get("PI_SANDBOX_IMAGE", "pi-sandbox")
+_HAVE = {}
+
+
+def image_for(prof=None):
+    """The sandbox image for a run. PI_SANDBOX_IMAGE wins; else the image a profile asks for in its header
+    (image: pi-sandbox:tools) when it has been built; else the plain sandbox."""
+    want = (prof or {}).get("image")
+    if os.environ.get("PI_SANDBOX_IMAGE") or not want: return IMAGE
+    if want not in _HAVE: _HAVE[want] = subprocess.run(["docker", "image", "inspect", want], capture_output=True).returncode == 0
+    return want if _HAVE[want] else IMAGE
 PROTECTED = ["tasks.json", "ledger.md", "progress.jsonl", "evidence"]         # read-only for workers in the sandbox
 
 
@@ -79,7 +89,7 @@ def load_profile(env, name):
     rules = os.path.join(env.team, "agents", "_rules.md")
     body = m.group(2).strip() + ("\n\n" + open(rules).read().strip() if os.path.exists(rules) else "")
     return {"name": name, "description": meta.get("description", ""), "tools": lst("tools"), "skills": lst("skills"),
-            "extensions": lst("extensions"), "thinking": meta.get("thinking", "medium"), "max_turns": int(meta.get("max_turns", 60)),
+            "extensions": lst("extensions"), "thinking": meta.get("thinking", "medium"), "image": meta.get("image", ""), "max_turns": int(meta.get("max_turns", 60)),
             "route": meta.get("route", meta.get("description", "")), "keywords": meta.get("keywords", ""), "body": body,
             "domain": meta.get("domain", "general"), "status": meta.get("status", "candidate"), "bench": meta.get("bench", ""),
             "examples": [x.strip() for x in meta.get("examples", "").split(";") if x.strip()], "own_words": len(m.group(2).split())}
@@ -144,7 +154,7 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
     if session_dir: os.makedirs(session_dir, exist_ok=True); cmd += ["--session-dir", session_dir]
     else: cmd += ["--no-session"]
     cmd.append(prompt)
-    extra = {"PI_SANDBOX_RO": ":".join(".team/" + p for p in PROTECTED)} if not env.host else {"TEAM": env.inside_team, "RESEARCH_BIN": os.path.join(env.inside_team, "bin", "research")}
+    extra = {"PI_SANDBOX_RO": ":".join(".team/" + p for p in PROTECTED), "PI_SANDBOX_IMAGE": image_for(prof)} if not env.host else {"TEAM": env.inside_team, "RESEARCH_BIN": os.path.join(env.inside_team, "bin", "research")}
     t0 = time.time()
     p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          env={**os.environ, **extra}, start_new_session=True)
@@ -196,13 +206,13 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
     return r
 
 
-def run_check(env, cmd, cwd, timeout=600):
+def run_check(env, cmd, cwd, timeout=600, prof=None):
     """Run one acceptance check. In the sandbox it gets the project folder, the profiles (read-only) and no network."""
     if env.host: args = ["bash", "-lc", cmd]
     else:
         args = ["docker", "run", "--rm", "--init", "--network", "none", "--security-opt", "no-new-privileges", "--pids-limit", "512",
                 "--entrypoint", "bash", "-v", "%s:%s" % (cwd, cwd), "-w", cwd, "-v", "%s:%s:ro" % (env.agent, env.inside),
-                "-e", "TEAM=" + env.inside_team, IMAGE, "-lc", cmd]
+                "-e", "TEAM=" + env.inside_team, image_for(prof), "-lc", cmd]
     try:
         r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, env={**os.environ, "TEAM": env.inside_team})
         return r.returncode, (r.stdout + r.stderr)
@@ -474,7 +484,7 @@ def attempt(env, state, doc, task, failure=None, quiet=False):
     # evidence/ is read-only for workers, so this file is what this program saw, not what a worker says it saw
     with open(ev_path, "w") as ev:
         for c in checks:
-            code, out = run_check(env, c, state.cwd)
+            code, out = run_check(env, c, state.cwd, prof=prof)
             ev.write("$ %s\nexit status %d\n%s\n\n" % (c, code, out[-6000:]))
             state.log("check", task=task["id"], attempt=n, command=c, exit=code)
             if code != 0: failed.append("$ %s  -> exit status %d\n%s" % (c, code, (out[:800] + "\n...\n" + out[-1200:]) if len(out) > 2200 else out))

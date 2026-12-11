@@ -9,6 +9,7 @@ tools: read, bash, edit, write
 extensions:
 skills: scan-and-scope, verify-finding, patch-and-prove
 thinking: medium
+image: pi-sandbox:tools
 max_turns: 60
 status: candidate
 bench: security

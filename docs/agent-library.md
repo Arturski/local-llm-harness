@@ -11,6 +11,13 @@ the model, the routing models, the helper scripts and the checks are all local.
 
 Add `--host` to run on this machine directly instead of in the sandbox.
 
+Optional tools image: `PI_TOOLS=1 ./client/install.sh` also builds `pi-sandbox:tools` (numpy, pandas, scipy,
+scikit-learn, Semgrep with its standard rules kept in the image, Bandit, gitleaks; about 1.1 GB more). Profiles that
+name it in their header (`image: pi-sandbox:tools`: data-scientist and security) use it when it exists and fall back
+to the plain sandbox and the standard library when it does not. `PI_SANDBOX_IMAGE=pi-sandbox:tools pi` gives plain Pi
+the same tools. The benchmarks pin one image for every arm (`run.py --image`), so a profile is never credited with
+what the tools did.
+
 ## What an expert is
 
 Not a persona. Telling a model it is a world-class cryptographer does not make it one, and the studies behind this
@@ -47,18 +54,18 @@ The model has a 32,000-token window, so the library is built so that almost none
 
 ## How a request finds its expert
 
-Measured by `bench/agents/routing.py` on 60 requests typed the way people type (6 experts, 12 requests that should
+Measured by `bench/agents/routing.py` on 76 requests typed the way people type (8 experts, 12 requests that should
 go to nobody):
 
 | Method | Right | Sent to the wrong expert |
 |---|---|---|
-| Keyword rules alone | 46 of 60 | 2 |
-| Decision model (Laya) reading all route lines, then rules | 49 of 60 | 7 |
-| Closest example by embedding | 45 of 60 | 4 |
-| **Shortlist: closest three by embedding, then Laya among them, then rules** | **55 of 60** | **2** |
+| Keyword rules alone | 58 of 76 | 4 |
+| Decision model (Laya) reading all route lines, then rules | 55 of 76 | 15 |
+| Closest example by embedding | 60 of 76 | 5 |
+| **Shortlist: closest three by embedding, then Laya among them, then rules** | **70 of 76** | **3** |
 
-The shortlist is what `pi-team route` uses. The right expert was among the closest three for 48 of 48 real requests,
-and that step does not get slower as the library grows (0.1 s per request, on the processor, so the chat model stays
+The shortlist is what `pi-team route` uses. Going from six experts to eight, Laya reading every route line got worse
+(7 wrong experts became 15) while the shortlist held (55 of 60, then 70 of 76). The embedding step does not get slower as the library grows (0.1 s per request, on the processor, so the chat model stays
 loaded). Laya can only read about twenty options, so choosing among three keeps it inside its limit at any library
 size. These numbers are from a small set whose test half informed a few wording changes; they will be re-measured
 when the next experts land. Without the embedding model, routing falls back to Laya plus rules.
@@ -89,12 +96,13 @@ Those are large downloads and are the owner's decision.
 | Field | Experts | State |
 |---|---|---|
 | Computing | developer, security, data-scientist | built, being measured |
-| Computing | cryptography, database, sysadmin | being written |
+| Computing | cryptography | built, benchmark queued |
+| Computing | database, sysadmin | being written |
 | Knowledge work | researcher, project-manager | built, being measured |
 | Business | finance | built, being measured |
 | Business | accountant | being written |
 | Science | mathematician | being written |
-| Engineering | electronics | being written |
+| Engineering | electronics | built, benchmark queued |
 
 Proposed next, in the order in which a check can be automated today:
 

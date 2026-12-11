@@ -25,6 +25,7 @@ def main():
     ap.add_argument("--arms", default="base,profile"); ap.add_argument("--runs", type=int, default=3); ap.add_argument("--tasks", default="")
     ap.add_argument("--model", default="qwen3.6:35b"); ap.add_argument("--base-url", default="http://host.docker.internal:11435/v1")
     ap.add_argument("--timeout", type=int, default=1500); ap.add_argument("--max-turns", type=int, default=60)
+    ap.add_argument("--image", default="pi-sandbox", help="the sandbox image for every arm and every check (pi-sandbox:tools adds the data stack and scanners)")
     a = ap.parse_args()
     out = os.path.abspath(a.out); os.makedirs(os.path.join(out, "work"), exist_ok=True); os.makedirs(os.path.join(out, "events"), exist_ok=True)
     names = [s for s in a.suites.split(",") if s] or sorted(f[:-3] for f in os.listdir(os.path.join(HERE, "suites")) if f.endswith(".py") and not f.startswith("_"))
@@ -33,7 +34,8 @@ def main():
     shutil.rmtree(os.path.join(agent, "team"), ignore_errors=True)
     shutil.copytree(os.path.join(REPO, "client", "agent", "team"), os.path.join(agent, "team"))
     shutil.copytree(os.path.join(REPO, "client", "agent", "extensions"), os.path.join(agent, "team", "extensions"))
-    env = {**os.environ, "PI_SANDBOX_AGENT_DIR": agent}
+    env = {**os.environ, "PI_SANDBOX_AGENT_DIR": agent, "PI_SANDBOX_IMAGE": a.image}     # one image for all arms: a profile's own choice is overridden
+    os.environ["PI_SANDBOX_IMAGE"] = a.image
     res_path = os.path.join(out, "results.jsonl")
     have = set()
     if os.path.exists(res_path):
