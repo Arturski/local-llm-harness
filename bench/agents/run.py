@@ -2,6 +2,7 @@
 """Run the agent benchmarks: every task of a suite, once per arm per repeat, each in a fresh folder in the sandbox.
 
   python3 bench/agents/run.py --out DIR [--suites dev,data] [--split tune|test|all] [--arms base,profile] [--runs 3]
+                              [--tasks id,suite:id] [--model NAME] [--no-reasoning]
 
 Arms (what the agent is given):
   base      what you had before: plain Pi with its four tools. For a suite whose tasks cannot be done without the
@@ -25,12 +26,13 @@ def main():
     ap.add_argument("--arms", default="base,profile"); ap.add_argument("--runs", type=int, default=3); ap.add_argument("--tasks", default="")
     ap.add_argument("--model", default="qwen3.6:35b"); ap.add_argument("--base-url", default="http://host.docker.internal:11435/v1")
     ap.add_argument("--timeout", type=int, default=1500); ap.add_argument("--max-turns", type=int, default=60)
+    ap.add_argument("--no-reasoning", action="store_true", help="for a model that has no thinking mode: Pi then sends no reasoning setting")
     ap.add_argument("--image", default="pi-sandbox", help="the sandbox image for every arm and every check (pi-sandbox:tools adds the data stack and scanners)")
     a = ap.parse_args()
     out = os.path.abspath(a.out); os.makedirs(os.path.join(out, "work"), exist_ok=True); os.makedirs(os.path.join(out, "events"), exist_ok=True)
     names = [s for s in a.suites.split(",") if s] or sorted(f[:-3] for f in os.listdir(os.path.join(HERE, "suites")) if f.endswith(".py") and not f.startswith("_"))
     agent = os.path.join(out, "agent")
-    pirun.agent_dir(agent, a.model, a.base_url)
+    pirun.agent_dir(agent, a.model, a.base_url, reasoning=not a.no_reasoning)
     shutil.rmtree(os.path.join(agent, "team"), ignore_errors=True)
     shutil.copytree(os.path.join(REPO, "client", "agent", "team"), os.path.join(agent, "team"))
     shutil.copytree(os.path.join(REPO, "client", "agent", "extensions"), os.path.join(agent, "team", "extensions"))
@@ -50,9 +52,9 @@ def main():
             json.dump({"corpus": "/root/.pi/agent/team/corpus.json"}, open(os.path.join(agent, "team", "research.json"), "w"))
         for run in range(1, a.runs + 1):
             for t in mod.TASKS:
-                if (a.split != "all" and t["split"] != a.split) or (only and t["id"] not in only): continue
+                if (a.split != "all" and t["split"] != a.split) or (only and t["id"] not in only and "%s:%s" % (name, t["id"]) not in only): continue
                 flows = getattr(mod, "RUN", None)        # a suite may bring its own arms: {arm: [team command, ...]} with {prompt} filled in
-                use = [x for x in flows if x in arms or a.arms == "base,profile"] if flows else arms
+                use = [x for x in flows if x in arms or a.arms == "base,profile"] if flows else [x for x in arms if x in ("base", "profile", "skill")]
                 order = use if (run + mod.TASKS.index(t)) % 2 else use[::-1]       # alternate which arm goes first
                 for arm in order:
                     if (name, t["id"], arm, run) in have: continue

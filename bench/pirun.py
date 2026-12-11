@@ -17,12 +17,12 @@ PROXY = os.path.join(REPO, "proxy", "ctx-proxy")
 
 
 def agent_dir(path, model, base_url, context=32768, max_tokens=16384, thinking="medium", timeout=1800,
-              agents_md=None, extensions=(), images=False, compaction=None, extra_settings=None):
+              agents_md=None, extensions=(), images=False, compaction=None, extra_settings=None, reasoning=True):
     os.makedirs(path, exist_ok=True)
     json.dump({"providers": {"local": {
         "baseUrl": base_url, "api": "openai-completions", "apiKey": "local",
         "compat": {"supportsDeveloperRole": False, "supportsStore": False, "supportsReasoningEffort": True, "maxTokensField": "max_tokens"},
-        "models": [{"id": model, "name": model, "reasoning": True, "input": ["text", "image"] if images else ["text"],
+        "models": [{"id": model, "name": model, "reasoning": reasoning, "input": ["text", "image"] if images else ["text"],
                     "contextWindow": context, "maxTokens": max_tokens,
                     "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}]}}},
               open(os.path.join(path, "models.json"), "w"), indent=2)
