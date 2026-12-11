@@ -50,6 +50,8 @@ thinking off, temperature 0, judge `qwen3.6:35b`. The runner belonged to the ear
   number and no working. The abliterated model also rambled past 8,000 tokens on the scheduling puzzle.
 - The judge is one of the contestants. Judged tasks are a sanity check, not a verdict.
 
+A harder, end-to-end test (build a playable flight simulator from one sentence, through Pi) is in [flight-sim-benchmark.md](flight-sim-benchmark.md).
+
 ## Ollama or llama.cpp
 
 Same GGUF files, same machine, llama.cpp v1.1.1 built with CUDA against Ollama 0.40.21 (whose runner is llama.cpp).

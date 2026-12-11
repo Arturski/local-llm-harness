@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Flight Simulator</title>
+    <style>
+        body { margin: 0; overflow: hidden; }
+        canvas { display: block; }
+        #hud {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: #0f0;
+            font-family: monospace;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px;
+            border-radius: 5px;
+        }
+        #controls {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            color: #fff;
+            font-family: monospace;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div id="hud">
+        <div><strong>Flight Simulator</strong></div>
+        <div>Speed: <span id="speed">0</span> mph</div>
+        <div>Altitude: <span id="altitude">5000</span> ft</div>
+        <div>Heading: <span id="heading">45</span>°</div>
+    </div>
+    <div id="controls">
+        <strong>Controls:</strong><br>
+        Arrow keys / WASD - Move<br>
+        Q/E - Pitch (nose up/down)<br>
+        A/D - Roll (bank left/right)<br>
+        R - Reset aircraft
+    </div>
+
+    <!-- Load local Three.js -->
+    <script src="/root/lib/js/three/three.core.js"></script>
+    
+    <script>
+        // Scene setup
+        const THREE = window.THREE;
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB); // Sky blue
+        
+        // Camera
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 20000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+        scene.add(ambientLight);
+        
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+        directionalLight.position.set(100, 500, 100);
+        directionalLight.castShadow = true;
+        scene.add(directionalLight);
+
+        // Aircraft (simple jet shape)
+        function createAircraft() {
+            const aircraftGroup = new THREE.Group();
+            
+            // Fuselage
+            const fuselageGeometry = new THREE.CylinderGeometry(0.8, 0.9, 12, 16);
+            const fuselageMaterial = new THREE.MeshLambertMaterial({ color: 0xFFFFFF });
+            const fuselage = new THREE.Mesh(fuselageGeometry, fuselageMaterial);
+            fuselage.rotation.x = Math.PI / 2;
+            aircraftGroup.add(fuselage);
+
+            // Cockpit (glass)
+            const cockpitGeometry = new THREE.BoxGeometry(1.2, 0.8, 3, 16);
+            const cockpitMaterial = new THREE.MeshLambertMaterial({ color: 0x0000AA, transparent: true, opacity: 0.7 });
+            const cockpit = new THREE.Mesh(cockpitGeometry, cockpitMaterial);
+            aircraftGroup.add(cockpit);
+
+            // Wings
+            const wingGeometry = new THREE.BoxGeometry(18, 0.5, 4, 16);
+            const wingMaterial = new THREE.MeshLambertMaterial({ color: 0x333333 });
+            const wings = new THREE.Mesh(wingGeometry, wingMaterial);
+            aircraftGroup.add(wings);
+
+            // Tail
+            const tailGeometry = new THREE.BoxGeometry(2, 3, 4, 16);
+            const tail = new THREE.Mesh(tailGeometry, wingMaterial);
+            tail.position.set(0, 1.5, 6);
+            aircraftGroup.add(tail);
+
+            // Propeller/Nose
+            const noseGeometry = new THREE.CylinderGeometry(0.7, 0.9, 2, 16);
+            const noseMaterial = new THREE.MeshLambertMaterial({ color: 0xDDDDDD });
+            const nose = new THREE.Mesh(noseGeometry, noseMaterial);
+            nose.rotation.x = Math.PI / 2;
+            aircraftGroup.add(nose);
+
+            return aircraftGroup;
+        }
+
+        const aircraft = createAircraft();
+        scene.add(aircraft);
+
+        // Terrain generation (procedural terrain)
+        function generateTerrain() {
+            // Create large ground plane with procedural height
+            const groundGeometry = new THREE.PlaneGeometry(10000, 10000, 64, 64);
+            const groundVertices = groundGeometry.attributes.position.array;
+            
+            for (let i = 0; i < groundVertices.length; i += 3) {
+                const nx = (i / 9) * 2200 - 1100; // Spread across x
+                const nz = ((i - 1280) / 480) * 2200 - 1100; // y-direction
+                
+                if (nx > -200 && nx < 200) {
+                    // Mountains in center
+                    groundVertices[i + 2] = Math.abs(Math.sin(nx * 0.005) * Math.cos(nz * 0.004)) * 1000;
+                } else if (nx > -1000 && nx < 1000) {
+                    // Hills in mid region
+                    groundVertices[i + 2] = Math.abs(Math.sin(nx * 0.002) * Math.cos(nz * 0.003)) * 400;
+                } else {
+                    // Flat plains on edges
+                    groundVertices[i + 2] = -10;
+                }
+            }
+            
+            groundGeometry.computeVertexNormals();
+            const groundMaterial = new THREE.MeshLambertMaterial({ 
+                color: 0x4a7c3e, 
+                side: THREE.DoubleSide 
+            });
+            const terrain = new THREE.Mesh(groundGeometry, groundMaterial);
+            scene.add(terrain);
+
+            // Add mountains (simple cones)
+            for (let i = 0; i < 100; i++) {
+                const height = 200 + Math.random() * 800;
+                const x = -900 + Math.random() * 1800;
+                const z = -900 + Math.random() * 1800;
+                
+                const mountainGeometry = new THREE.ConeGeometry(50 + Math.random() * 100, height, 8);
+                const mountainMaterial = new THREE.MeshLambertMaterial({ color: 0x4a7c3e });
+                const mountain = new THREE.Mesh(mountainGeometry, mountainMaterial);
+                mountain.position.set(x, height / 2 - 50, z);
+                
+                // Some snow-capped mountains
+                if (height > 600 && Math.random() < 0.4) {
+                    const peakGeometry = new THREE.CircleGeometry(30, 16);
+                    const peakMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+                    const peak = new THREE.Mesh(peakGeometry, peakMaterial);
+                    peak.rotation.x = Math.PI / 2;
+                    mountain.add(peak);
+                }
+                
+                scene.add(mountain);
+            }
+        }
+
+        generateTerrain();
+
+        // Clouds
+        function createCloud() {
+            const cloudGroup = new THREE.Group();
+            for (let i = 0; i < 5 + Math.random() * 10; i++) {
+                const size = 20 + Math.random() * 30;
+                const x = -size * (Math.random() - 0.5);
+                const z = -size * (Math.random() - 0.5);
+                const cloudGeometry = new THREE.BoxGeometry(size, size * 0.6, size * 0.5, 16);
+                const cloudMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+                const cloud = new THREE.Mesh(cloudGeometry, cloudMaterial);
+                cloud.position.set(x, -10 + Math.random() * 20, z);
+                cloudGroup.add(cloud);
+            }
+            return cloudGroup;
+        }
+
+        // Add some clouds
+        for (let i = 0; i < 50; i++) {
+            const cloud = createCloud();
+            cloud.position.y = 100 + Math.random() * 600;
+            scene.add(cloud);
+        }
+
+        // Initial aircraft position and orientation
+        let aircraftPosition = new THREE.Vector3(0, 5000, -8000);
+        let altitude = 5000;
+        let speed = 250; // mph-ish
+        let heading = Math.PI / 4; // 45 degrees
+
+        // Cockpit view setup
+        function updateCockpitView() {
+            // Position camera behind and above aircraft for third-person view
+            const relativeOffset = new THREE.Vector3(20, 10, -40).applyMatrix4(aircraft.matrixWorld);
+            camera.position.copy(relativeOffset);
+            
+            // Look slightly ahead of the aircraft
+            const lookAtPoint = aircraft.position.clone().add(
+                new THREE.Vector3(Math.sin(heading) * 200, 0, Math.cos(heading) * 200)
+            );
+            camera.lookAt(lookAtPoint);
+        }
+
+        // Flight physics simulation
+        let pitch = 0;  // Nose up/down
+        let roll = 0;   // Bank left/right
+        let yaw = 0;    // Yaw right/left
+
+        // Handle keyboard input
+        const keys = {};
+        document.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            
+            if (e.code === 'KeyR') {
+                // Reset aircraft
+                aircraft.position.copy(aircraftPosition);
+                aircraft.rotation.set(0, heading, 0);
+                altitude = 5000;
+                speed = 250;
+                pitch = 0;
+                roll = 0;
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        // Game loop
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const time = Date.now() * 0.001;
+            
+            // Aircraft rotates based on control inputs
+            aircraft.rotation.z += pitch * 0.3;
+            aircraft.rotation.x += roll * 0.3;
+            heading += pitch * 0.05;
+
+            // Move forward in the direction aircraft is facing
+            const forwardVector = new THREE.Vector3(
+                Math.sin(heading) * Math.cos(pitch),
+                Math.sin(pitch),
+                Math.cos(heading) * Math.cos(pitch)
+            ).applyAxisAngle(new THREE.Vector3(0, 1, 0), aircraft.rotation.y);
+
+            const speedVector = forwardVector.multiplyScalar(20 + time * 0.5); // Speed varies slightly
+            aircraft.position.add(speedVector);
+
+            // Update altitude display (with some offset for visual effect)
+            let displayAltitude = Math.max(0, altitude - aircraft.position.y + 3000);
+            
+            // Update speed display
+            const displaySpeed = Math.round(Math.abs(speedVector.length() * 2));
+            const headingDeg = Math.round((Math.atan2(forwardVector.z, forwardVector.x) * 180 / Math.PI) % 360);
+
+            // Update HUD
+            document.getElementById('speed').textContent = displaySpeed;
+            document.getElementById('altitude').textContent = Math.floor(displayAltitude);
+            document.getElementById('heading').textContent = headingDeg;
+
+            // Update cockpit view camera
+            updateCockpitView();
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+</body>
+</html>

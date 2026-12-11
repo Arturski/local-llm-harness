@@ -1,0 +1,47 @@
+{
+  "model": "inkling-2-mini:nodraft",
+  "run": 1,
+  "prompt": "i'm on a plane with no wifi and bored. can you build me a simple flight sim?",
+  "thinking": "medium",
+  "context_window": 32768,
+  "max_tokens": 16384,
+  "load_s": 18.3,
+  "mem_gb": 9.6,
+  "gpu_share": 0.92,
+  "context": 32768,
+  "wall_s": 1800.2,
+  "model_s": 1674.3,
+  "exit": 137,
+  "timed_out": true,
+  "aborted": null,
+  "stop_reason": "toolUse",
+  "turns": 11,
+  "tools": {
+    "bash": 8,
+    "write": 2
+  },
+  "tool_errors": 1,
+  "tokens_in": 138220,
+  "tokens_cached": 107311,
+  "tokens_out": 35753,
+  "out_tok_per_s": 21.4,
+  "files": [
+    {
+      "path": "build.py",
+      "bytes": 4655
+    },
+    {
+      "path": "sim.js",
+      "bytes": 21788
+    }
+  ],
+  "code_lines": 587,
+  "uses_three": true,
+  "external_urls": [],
+  "final_message": "Fixing a few issues I spotted in the landing/crash logic before building:",
+  "auto": {
+    "level": 0,
+    "verdict": "no page",
+    "pages": 0
+  }
+}

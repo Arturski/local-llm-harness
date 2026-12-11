@@ -2,10 +2,13 @@
 FROM node:24-bookworm-slim
 RUN apt-get update \
   && apt-get install -y --no-install-recommends bash ca-certificates curl git jq less procps python3 ripgrep fd-find \
+       chromium fonts-liberation \
   && rm -rf /var/lib/apt/lists/* \
   && ln -s /usr/bin/fdfind /usr/local/bin/fd \
   && git config --system --add safe.directory '*'
 ARG PI_VERSION=latest
 RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@${PI_VERSION}
+# pagecheck: opens a page in headless Chromium so the model can see script errors and a screenshot of its own work
+COPY pagecheck /usr/local/bin/pagecheck
 ENV PI_OFFLINE=1
 ENTRYPOINT ["pi"]

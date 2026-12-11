@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>✈️ Flight Simulator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            overflow: hidden;
+            font-family: 'Courier New', monospace;
+            height: 100vh;
+            background: linear-gradient(to bottom, #87CEEB 0%, #E0F4FF 100%);
+            cursor: crosshair;
+        }
+        .window {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 400px;
+            height: 250px;
+            border: 8px solid #333;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: inset 0 0 50px rgba(0,0,0,0.3),
+                        0 0 20px rgba(0,0,0,0.3);
+            background: linear-gradient(to bottom, #87CEEB 0%, #E0F4FF 100%);
+        }
+        .sky {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 400px;
+            height: 250px;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        .cloud {
+            position: absolute;
+            width: 100px;
+            height: 60px;
+            background: white;
+            border-radius: 50px;
+            opacity: 0.9;
+            filter: blur(8px);
+        }
+        .cloud::before, .cloud::after {
+            content: '';
+            position: absolute;
+            background: inherit;
+            border-radius: 50px;
+        }
+        .cloud::before {
+            width: 60px;
+            height: 60px;
+            top: -30px;
+            left: 20px;
+        }
+        .cloud::after {
+            width: 70px;
+            height: 70px;
+            top: -35px;
+            right: 20px;
+        }
+        .control-panel {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255,255,255,0.9);
+            padding: 15px 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            font-size: 14px;
+            display: flex;
+            gap: 30px;
+            align-items: center;
+        }
+        .stat {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 80px;
+        }
+        .stat-label {
+            font-size: 10px;
+            color: #666;
+            text-transform: uppercase;
+        }
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #223;
+        }
+        .plane {
+            position: absolute;
+            bottom: -10px;
+            left: 50%;
+            transform: translateX(-50%) rotate(5deg);
+            width: 80px;
+            height: 40px;
+            filter: drop-shadow(2px 4px 6px rgba(0,0,0,0.3));
+            pointer-events: none;
+        }
+        .title {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            color: white;
+            font-size: 20px;
+            text-shadow: 1px 1px 3px rgba(0,0,0,0.3);
+        }
+        .instructions {
+            position: absolute;
+            bottom: -70px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #555;
+            font-size: 13px;
+            text-align: center;
+            background: rgba(255,255,255,0.8);
+            padding: 10px 20px;
+            border-radius: 8px;
+        }
+        .wing {
+            position: absolute;
+            width: 60px;
+            height: 20px;
+            background: #3498DB;
+            border-radius: 0 10px 10px 0;
+            left: 10px;
+            bottom: 0;
+            transform-origin: 60px 10px;
+            transition: transform 0.3s ease;
+        }
+        .wing.right {
+            left: auto;
+            right: 0;
+            border-radius: 10px 0 0 10px;
+            transform-origin: auto 10px;
+        }
+        .cockpit {
+            position: absolute;
+            left: 35px;
+            bottom: 5px;
+            width: 10px;
+            height: 15px;
+            background: #2C3E50;
+            border-radius: 3px;
+            transition: bottom 0.1s ease;
+        }
+        .nose {
+            position: absolute;
+            right: 10px;
+            top: 5px;
+            width: 20px;
+            height: 12px;
+            background: #3498DB;
+            border-radius: 5px 0 0 5px;
+            transition: transform 0.1s ease;
+        }
+        .tail {
+            position: absolute;
+            left: 10px;
+            top: 2px;
+            width: 15px;
+            height: 20px;
+            background: #3498DB;
+            border-radius: 5px 5px 0 5px;
+            transform: rotate(-20deg);
+            transition: transform 0.1s ease;
+        }
+        .rudder {
+            position: absolute;
+            left: 32px;
+            top: 0px;
+            width: 10px;
+            height: 18px;
+            background: inherit;
+            border-radius: 5px;
+            transform-origin: center 9px;
+            transition: transform 0.1s ease;
+        }
+        .title span {
+            position: absolute;
+            font-size: 40px;
+            top: -15px;
+            left: -15px;
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        .instructions span {
+            position: absolute;
+            font-size: 40px;
+            bottom: -45px;
+            left: -20px;
+            color: #555;
+        }
+    </style>
+</head>
+<body>
+    <div class="title"><span>✈️</span> FLIGHT SIM</div>
+    <div class="window">
+        <div class="sky" id="sky">
+            <div class="cloud" id="cloud1" style="top: -20px; left: -50px;"></div>
+            <div class="cloud" id="cloud2" style="top: -40px; left: 150px;"></div>
+            <div class="cloud" id="cloud3" style="top: 10px; left: 200px;"></div>
+            <div class="cloud" id="cloud4" style="top: 30px; left: -80px;"></div>
+            <div class="cloud" id="cloud5" style="top: -10px; left: 350px;"></div>
+        </div>
+        <div class="cockpit" id="cockpit"></div>
+    </div>
+    <div class="control-panel">
+        <div class="stat">
+            <div class="stat-label">ALTITUDE</div>
+            <div class="stat-value" id="alt">32,000</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">SPEED</div>
+            <div class="stat-value" id="speed">420</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">TIME</div>
+            <div class="stat-value" id="time">10:34</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">HOURS</div>
+            <div class="stat-value" id="hours">5h</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">FUEL</div>
+            <div class="stat-value" id="fuel">78%</div>
+        </div>
+        <div class="stat">
+            <div class="stat-label">DISTANCE</div>
+            <div class="stat-value" id="dist">1,240</div>
+        </div>
+    </div>
+    <div class="instructions">
+        <span>🪁</span> Click/Tap + Arrow Keys
+    </div>
+
+    <script>
+        const sky = document.getElementById('sky');
+        const plane = {
+            x: 100, y: 100,
+            tilt: 0, roll: 0, pitch: 0,
+            speed: 0,
+            altitude: 32000,
+            hours: 5,
+            fuel: 78,
+            distance: 1240
+        };
+
+        // Mouse/Touch tracking
+        let isDragging = false;
+        let dragStart = { x: 0, y: 0 };
+
+        function updatePlane() {
+            sky.style.transform = `translate(-50%, -50%) translate(${-plane.x}px, ${-plane.y}px)`;
+            sky.style.boxShadow = `inset 0 0 ${plane.pitch * 3}px rgba(0,0,100,0.2), 0 0 20px rgba(0,0,0,0.3)`;
+            sky.style.background = `linear-gradient(to bottom, #${colorFromAlt(plane.altitude)} 0%, #E0F4FF 100%)`;
+            
+            // Update wing angles
+            document.querySelectorAll('.wing').forEach((wing, i) => {
+                wing.style.transform = `rotate(${plane.roll * (i === 0 ? -1 : 1)}deg)`;
+            });
+            document.querySelectorAll('.cockpit').forEach((cockpit) => {
+                cockpit.style.bottom = `${10 + plane.pitch / 2}px`;
+            });
+            document.querySelectorAll('.nose').forEach((nose) => {
+                nose.style.transform = `rotate(${plane.pitch * 2}deg)`;
+            });
+            document.querySelectorAll('.rudder').forEach((rudder) => {
+                rudder.style.transform = `rotate(${plane.tilt * 2}deg)`;
+            });
+
+            // Update stats
+            document.getElementById('alt').textContent = Math.floor(plane.altitude).toLocaleString();
+            document.getElementById('speed').textContent = (400 + plane.speed * 5).toFixed(0);
+            document.getElementById('time').textContent = formatTime();
+            document.getElementById('hours').textContent = (5 + plane.hours / 24).toFixed(1) + 'h';
+            document.getElementById('fuel').textContent = (78 - plane.fuel / 10).toFixed(0) + '%';
+            document.getElementById('dist').textContent = (1240 + plane.distance).toLocaleString();
+        }
+
+        function colorFromAlt(alt) {
+            const ratio = 1 - (alt / 50000);
+            return {
+                '0.4': 'B8D8D8',
+                '0.6': '7FC9CF',
+                '0.7': '5FB3C5',
+                '0.8': '3F9DB8',
+                '0.9': '2981A1'
+            }[Math.floor(ratio * 5)] || '87CEEB';
+        }
+
+        function formatTime() {
+            const date = new Date();
+            const h = date.getHours().toString().padStart(2, '0');
+            const m = date.getMinutes().toString().padStart(2, '0');
+            return `${h}:${m}`;
+        }
+
+        // Controls
+        function setTilt(value) {
+            plane.tilt = Math.max(-30, Math.min(30, value));
+            plane.roll = plane.tilt / 10;
+            updatePlane();
+        }
+        function setPitch(value) {
+            plane.pitch = Math.max(-30, Math.min(30, value));
+            updatePlane();
+        }
+        function setSpeed(value) {
+            plane.speed = value;
+            updatePlane();
+        }
+
+        // Cloud animation
+        function animateClouds() {
+            const clouds = [
+                { id: 'cloud1', speed: 0.3 },
+                { id: 'cloud2', speed: 0.5 },
+                { id: 'cloud3', speed: 0.4 },
+                { id: 'cloud4', speed: 0.2 },
+                { id: 'cloud5', speed: 0.45 }
+            ];
+            
+            clouds.forEach(cloud => {
+                cloud.el = document.getElementById(cloud.id);
+                let pos = parseFloat(cloud.el.style.left);
+                cloud.el.style.left = `${pos + cloud.speed}%`;
+                
+                if (pos + cloud.speed >= 120) {
+                    cloud.el.style.left = '-150px';
+                }
+            });
+            requestAnimationFrame(animateClouds);
+        }
+
+        // Event listeners
+        sky.addEventListener('mousedown', e => {
+            isDragging = true;
+            dragStart = { x: e.clientX - plane.x, y: e.clientY - plane.y };
+        });
+        sky.addEventListener('touchstart', e => {
+            isDragging = true;
+            dragStart = { x: e.touches[0].clientX - plane.x, y: e.touches[0].clientY - plane.y };
+        });
+        
+        const handleMove = (e) => {
+            if (!isDragging) return;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            plane.x = clientX - dragStart.x;
+            plane.y = clientY - dragStart.y;
+            updatePlane();
+        };
+        
+        sky.addEventListener('mousemove', handleMove);
+        sky.addEventListener('touchmove', handleMove);
+        
+        sky.addEventListener('mouseup', () => isDragging = false);
+        sky.addEventListener('touchend', () => isDragging = false);
+
+        // Keyboard controls
+        document.addEventListener('keydown', e => {
+            switch(e.key) {
+                case 'ArrowUp':
+                    setPitch(Math.min(30, plane.pitch + 5));
+                    break;
+                case 'ArrowDown':
+                    setPitch(Math.max(-30, plane.pitch - 5));
+                    break;
+                case 'ArrowLeft':
+                    setTilt(Math.min(30, plane.tilt + 5));
+                    break;
+                case 'ArrowRight':
+                    setTilt(Math.max(-30, plane.tilt - 5));
+                    break;
+                case ' ':// Space
+                    setSpeed(Math.min(60, plane.speed + 5));
+                    break;
+                case 'Shift':
+                    setSpeed(Math.max(20, plane.speed - 5));
+                    break;
+                case 't':
+                    plane.fuel = Math.max(0, plane.fuel - 2);
+                    break;
+                case 'h':
+                    plane.pitch = plane.pitch + 10;
+                    break;
+                default:
+                    return;
+            }
+            updatePlane();
+        });
+
+        // Auto-rotate for immersion
+        let autoRotate = 0;
+        function autoRotatePlane() {
+            autoRotate += 0.3;
+            plane.x -= 0.3;
+            plane.y += 0.5;
+            updatePlane();
+            requestAnimationFrame(autoRotatePlane);
+        }
+
+        // Initialize
+        animateClouds();
+        updatePlane();
+        autoRotatePlane();
+
+        // Cloud spawn when altitude increases
+        function spawnCloud() {
+            for (let i = 0; i < 8; i++) {
+                setTimeout(() => {
+                    const cloud = document.createElement('div');
+                    cloud.className = 'cloud';
+                    cloud.style.cssText = `
+                        width: 80px; height: 50px;
+                        background: white; border-radius: 50px;
+                        opacity: 0.85; filter: blur(6px);
+                        left: ${Math.random() * 100 - 50}%;
+                        top: ${Math.random() * 100 - 50}%;
+                        transform-origin: center;
+                    `;
+                    sky.appendChild(cloud);
+                    
+                    // Animate the new cloud
+                    let pos = parseFloat(cloud.style.left);
+                    let speed = 0.2 + Math.random() * 0.3;
+                    let el = cloud;
+                    
+                    function animate() {
+                        pos += speed;
+                        el.style.left = `${pos}%`;
+                        if (pos >= 130 || pos <= -120) {
+                            cloud.style.opacity = 0;
+                            setTimeout(() => cloud.remove(), 300);
+                        }
+                        requestAnimationFrame(animate);
+                    }
+                    animate();
+                }, i * 2000);
+            }
+        }
+
+        // Show instructions
+        document.querySelector('.instructions').style.opacity = '1';
+    </script>
+</body>
+</html>

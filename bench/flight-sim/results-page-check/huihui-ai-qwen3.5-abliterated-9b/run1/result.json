@@ -1,0 +1,77 @@
+{
+  "model": "huihui_ai/qwen3.5-abliterated:9b",
+  "run": 1,
+  "prompt": "i'm on a plane with no wifi and bored. can you build me a simple flight sim?",
+  "thinking": "medium",
+  "context_window": 32768,
+  "max_tokens": 16384,
+  "page_check": true,
+  "screenshots": true,
+  "load_s": 5.1,
+  "mem_gb": 7.2,
+  "gpu_share": 1.0,
+  "context": 65536,
+  "wall_s": 1800.2,
+  "model_s": 1401.5,
+  "exit": 137,
+  "timed_out": true,
+  "aborted": null,
+  "stop_reason": "toolUse",
+  "turns": 602,
+  "tools": {
+    "bash": 577,
+    "check_page": 10,
+    "read": 3,
+    "edit": 11,
+    "write": 1
+  },
+  "tool_errors": 166,
+  "tokens_in": 11388078,
+  "tokens_cached": 10967916,
+  "tokens_out": 70754,
+  "out_tok_per_s": 50.5,
+  "files": [
+    {
+      "path": "flight-sim.html",
+      "bytes": 6237
+    }
+  ],
+  "three_copies": [
+    {
+      "path": "lib/js/three/three.module.js",
+      "source": "three.module.js"
+    },
+    {
+      "path": "lib/three/three.module.js",
+      "source": "three.module.js"
+    },
+    {
+      "path": "lib/three/flat/three.module.js",
+      "source": "three.module.js"
+    },
+    {
+      "path": "lib/lib/js/three/three.module.js",
+      "source": "three.module.js"
+    }
+  ],
+  "code_lines": 156,
+  "uses_three": true,
+  "external_urls": [],
+  "final_message": "The browser is treating `~/lib/...` as a relative path. Let's use the absolute path again, and copy the file to the expected location:",
+  "auto": {
+    "page": "flight-sim.html",
+    "errors": [],
+    "logged_errors": [],
+    "failed_requests": [
+      "404 /lib/three/flat/three.core.js"
+    ],
+    "problems": [
+      "1 file failed to load",
+      "the screen is blank (one flat colour)",
+      "nothing on screen changed while the keys were held"
+    ],
+    "level": 1,
+    "verdict": "broken",
+    "pages": 1
+  }
+}

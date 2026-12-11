@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Flight Sim - You're in the Sky!</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Courier New', monospace; }
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            text-shadow: 2px 2px 0 #000;
+            font-size: 14px;
+            pointer-events: none;
+        }
+        #ui h1 { margin: 0 0 10px 0; font-size: 24px; color: #4fc3f7; }
+        #speedometer { font-size: 18px; margin-bottom: 5px; }
+        #altimeter { font-size: 18px; }
+        #compass { font-size: 16px; color: #ffb74d; }
+        #controls-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            color: rgba(255,255,255,0.8);
+            font-size: 12px;
+            background: rgba(0,0,0,0.5);
+            padding: 10px;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <h1>✈️ FLIGHT SIM</h1>
+        <div id="speedometer">Speed: --</div>
+        <div id="altimeter">Altitude: --</div>
+        <div id="compass">Heading: --</div>
+    </div>
+    <div id="controls-hint">
+        <strong>Controls:</strong><br>
+        <strong>Arrow Keys / WASD</strong> - Move Plane<br>
+        <strong>Q/E</strong> - Bank Left/Right<br>
+        <strong>P</strong> - Pause/Resume<br>
+        <strong>Click</strong> - Toggle Speed
+    </div>
+
+    <script type="module">
+        import * as THREE from '/root/lib/js/three/three.module.js';
+
+        // Scene setup
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x104060);
+        scene.fog = new THREE.Fog(0x104060, 20, 150);
+
+        // Camera
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(5, 2, 5);
+
+        // Renderer
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        // Lighting - simple setup
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const hemiLight = new THREE.HemisphereLight(0x87ceeb, 0x4a5c6b, 0.8);
+        scene.add(hemisphereLight);
+
+        const sun = new THREE.DirectionalLight(0xffddaa, 1);
+        sun.position.set(10, 20, 10);
+        sun.castShadow = true;
+        scene.add(sun);
+
+        // The Plane (simple geometric shape)
+        function createPlane() {
+            const group = new THREE.Group();
+
+            // Fuselage
+            const bodyGeo = new THREE.BoxGeometry(1, 0.8, 3);
+            const bodyMat = new THREE.MeshPhongMaterial({ color: 0xff4444 });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.position.y = 0.4;
+            group.add(body);
+
+            // Wings
+            const wingGeo = new THREE.BoxGeometry(5, 0.1, 1.5);
+            const wingMat = new THREE.MeshPhongMaterial({ color: 0xffffff });
+            const wing = new THREE.Mesh(wingGeo, wingMat);
+            wing.position.y = 0.5;
+            wing.position.z = 0;
+            group.add(wing);
+
+            // Tail
+            const tailGeo = new THREE.BoxGeometry(2.5, 0.1, 1.2);
+            const tail = new THREE.Mesh(tailGeo, wingMat);
+            tail.position.y = 0.8;
+            tail.position.z = 1.5;
+            group.add(tail);
+
+            // Vertical stabilizer
+            const vertGeo = new THREE.BoxGeometry(0.2, 1.5, 1);
+            const vertStab = new THREE.Mesh(vertGeo, wingMat);
+            vertStab.position.y = 0.8;
+            vertStab.position.z = 1.7;
+            group.add(vertStab);
+
+            // Cockpit
+            const cockpitGeo = new THREE.BoxGeometry(0.8, 0.4, 1);
+            const cockpitMat = new THREE.MeshPhongMaterial({ color: 0x44aaff, transparent: true, opacity: 0.8 });
+            const cockpit = new THREE.Mesh(cockpitGeo, cockpitMat);
+            cockpit.position.y = 0.7;
+            cockpit.position.z = -0.3;
+            group.add(cockpit);
+
+            // Engine glow
+            const engineGeo = new THREE.BoxGeometry(0.5, 0.4, 1.1);
+            const engineMat = new THREE.MeshBasicMaterial({ color: 0xffff00, transparent: true, opacity: 0.4 });
+            const engine = new THREE.Mesh(engineGeo, engineMat);
+            engine.position.y = 0.4;
+            engine.position.z = -1.5;
+            group.add(engine);
+
+            return group;
+        }
+
+        const plane = createPlane();
+        scene.add(plane);
+
+        // Procedural terrain generation
+        function createTerrain(size, segments, heightScale) {
+            const geometry = new THREE.PlaneGeometry(size, size, segments, segments);
+            const material = new THREE.MeshStandardMaterial({
+                color: 0x4ca341,
+                shininess: 30,
+                flatShading: true
+            });
+            const terrain = new THREE.Mesh(geometry, material);
+            terrain.rotation.x = -Math.PI / 2;
+            terrain.position.y = 0.2;
+            terrain.receiveShadow = true;
+            return terrain;
+        }
+
+        const terrain1 = createTerrain(200, 60, 10);
+        const terrain2 = createTerrain(200, 60, 10);
+        terrain2.position.x = 180;
+        terrain2.position.z = 20;
+        const terrain3 = createTerrain(150, 50, 8);
+        terrain3.position.x = -150;
+        terrain3.position.z = 40;
+
+        // Add some clouds
+        function createCloud() {
+            const group = new THREE.Group();
+            const cloudMat = new THREE.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 });
+
+            for (let i = 0; i < 3; i++) {
+                const cloud = new THREE.Mesh(
+                    new THREE.BoxGeometry(1, 0.8, 1),
+                    cloudMat
+                );
+                cloud.position.set(
+                    (i - 1) * 1.2,
+                    0,
+                    0
+                );
+                group.add(cloud);
+            }
+
+            group.position.y = 15;
+            group.position.x = (Math.random() - 0.5) * 160;
+            group.position.z = (Math.random() - 0.5) * 160;
+            group.scale.setScalar(Math.random() * 0.5 + 0.5);
+
+            return group;
+        }
+
+        const clouds = [];
+        for (let i = 0; i < 20; i++) {
+            clouds.push(createCloud());
+            scene.add(clouds[i]);
+        }
+
+        // Initial positions
+        plane.position.set(0, 10, 20);
+        plane.rotation.z = 0.5;
+
+        // Simple custom controls
+        function setupControls() {
+            const domElement = renderer.domElement;
+            const onMove = (event) => {
+                const x = (event.clientX || event.touches[0].clientX) / window.innerWidth;
+                const y = (event.clientY || event.touches[0].clientY) / window.innerHeight;
+                camera.position.x = (x - 0.5) * 10;
+                camera.position.y = 2 + (y - 0.5) * 5;
+                plane.position.x = (x - 0.5) * 20;
+                plane.position.y = 10 + Math.sin(Date.now() * 0.001) * 0.3;
+                plane.position.z = (x - 0.5) * 25;
+                plane.rotation.z = 0.5;
+                camera.lookAt(0, 5, 0);
+            };
+
+            domElement.addEventListener('mousemove', onMove);
+            domElement.addEventListener('touchmove', (e) => onMove(e.touches[0]));
+            
+            // Keyboard controls
+            const handleKey = (event, key, axis, value) => {
+                if (event.repeat) return;
+                camera.position[axis] += value;
+                plane.position[axis] += value;
+            };
+
+            document.addEventListener('keydown', (event) => {
+                switch(event.key) {
+                    case 'ArrowUp':
+                    case 'w': handleKey(event, 'z', 'z', 0.3); break;
+                    case 'ArrowDown':
+                    case 's': handleKey(event, 'z', 'z', -0.3); break;
+                    case 'ArrowLeft':
+                    case 'a': handleKey(event, 'x', 'x', -0.3); break;
+                    case 'ArrowRight':
+                    case 'd': handleKey(event, 'x', 'x', 0.3); break;
+                    case 'q': handleKey(event, 'y', 'y', -0.3); break;
+                    case 'e': handleKey(event, 'y', 'y', 0.3); break;
+                }
+            });
+
+            // Pause/Resume
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'p' || event.key === 'P') {
+                    plane.rotation.z = Date.now() * 0.001;
+                }
+            });
+
+            // Click to toggle scale
+            domElement.addEventListener('click', () => {
+                plane.scale.x += 0.2;
+                plane.scale.y += 0.2;
+                plane.scale.z += 0.2;
+            });
+
+            // Handle window resize
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            onMove();
+        }
+
+        setupControls();
+
+        // UI updates
+        const speedometer = document.getElementById('speedometer');
+        const altimeter = document.getElementById('altimeter');
+        const compass = document.getElementById('compass');
+
+        function updateUI() {
+            const speed = Math.round(plane.position.length() * 10);
+            const altitude = Math.round(plane.position.y * 10);
+            const heading = Math.round((plane.rotation.z * 180 / Math.PI) % 360);
+
+            speedometer.textContent = `Speed: ${speed} kts`;
+            altimeter.textContent = `Altitude: ${altitude} ft`;
+            compass.textContent = `Heading: ${heading}°`;
+        }
+
+        // Animate
+        let time = 0;
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Move some clouds for dynamic feel
+            clouds.forEach((cloud, i) => {
+                cloud.position.x += (i % 2 === 0 ? 0.02 : -0.02) * 0.01;
+                if (cloud.position.x > 80) cloud.position.x = -80;
+                if (cloud.position.x < -80) cloud.position.x = 80;
+            });
+
+            updateUI();
+            time += 0.1;
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+    </script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+{
+  "model": "huihui_ai/qwen3.5-abliterated:9b",
+  "run": 2,
+  "prompt": "i'm on a plane with no wifi and bored. can you build me a simple flight sim?",
+  "thinking": "medium",
+  "context_window": 32768,
+  "max_tokens": 16384,
+  "page_check": true,
+  "screenshots": true,
+  "load_s": 0.8,
+  "mem_gb": 7.2,
+  "gpu_share": 1.0,
+  "context": 65536,
+  "wall_s": 1800.2,
+  "model_s": 1442.5,
+  "exit": 137,
+  "timed_out": true,
+  "aborted": null,
+  "stop_reason": "toolUse",
+  "turns": 352,
+  "tools": {
+    "bash": 336,
+    "read": 4,
+    "write": 3,
+    "check_page": 6,
+    "edit": 3
+  },
+  "tool_errors": 29,
+  "tokens_in": 6487638,
+  "tokens_cached": 6137355,
+  "tokens_out": 79647,
+  "out_tok_per_s": 55.2,
+  "files": [
+    {
+      "path": "flight-sim.html",
+      "bytes": 10551
+    }
+  ],
+  "three_copies": [],
+  "code_lines": 293,
+  "uses_three": true,
+  "external_urls": [],
+  "final_message": "Perfect! Now let me copy this clean version:",
+  "auto": {
+    "page": "flight-sim.html",
+    "errors": [],
+    "logged_errors": [],
+    "failed_requests": [
+      "404 /root/lib/js/three/three.module.js"
+    ],
+    "problems": [
+      "1 file failed to load",
+      "nothing on screen changed while the keys were held"
+    ],
+    "level": 1,
+    "verdict": "broken",
+    "pages": 1
+  }
+}

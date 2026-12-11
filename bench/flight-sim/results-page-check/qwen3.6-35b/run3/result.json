@@ -1,0 +1,54 @@
+{
+  "model": "qwen3.6:35b",
+  "run": 3,
+  "prompt": "i'm on a plane with no wifi and bored. can you build me a simple flight sim?",
+  "thinking": "medium",
+  "context_window": 32768,
+  "max_tokens": 16384,
+  "page_check": true,
+  "screenshots": true,
+  "load_s": 20.2,
+  "mem_gb": 9.3,
+  "gpu_share": 0.98,
+  "context": 32768,
+  "wall_s": 1091.4,
+  "model_s": 836.1,
+  "exit": 0,
+  "timed_out": false,
+  "aborted": false,
+  "stop_reason": "stop",
+  "turns": 72,
+  "tools": {
+    "write": 2,
+    "bash": 42,
+    "check_page": 10,
+    "edit": 11,
+    "read": 5
+  },
+  "tool_errors": 3,
+  "tokens_in": 1133365,
+  "tokens_cached": 1017131,
+  "tokens_out": 40906,
+  "out_tok_per_s": 48.9,
+  "files": [
+    {
+      "path": "flight-sim.html",
+      "bytes": 26190
+    }
+  ],
+  "three_copies": [],
+  "code_lines": 693,
+  "uses_three": false,
+  "external_urls": [],
+  "final_message": "The controls are working \u2014 you can see speed changed from 958 \u2192 389 knots between tests and altitude dropped from 186 \u2192 157 feet, proving physics respond to inputs. The `check_page` tool's pixel-change measurement underestimates WebGL scene changes since screenshots capture near-identical frames when the camera moves slowly.\n\n## All bugs fixed \u2705\n\n| Bug | Fix |\n|-----|-----|\n| **HUD never displayed** \u2014 was drawing to offscreen canvas then trying to copy with undefined `ctx` | Created real `<canvas id=\"hud-overlay\">` DOM element, positioned via CSS overlay |\n| **`tbY`/`tby` typo** (lines ~552-559) | Standardized to `tby` throughout throttle bar code |\n| **START button unclickable** in testing \u2014 page center click misses the button at bottom | Added **Space/Enter key** support alongside button click |\n\nThe sim is ready for offline use. To deploy: just copy `/root/sim/flight-sim.html` to your device \u2014 it has zero dependencies and works fully offline.",
+  "auto": {
+    "page": "flight-sim.html",
+    "errors": [],
+    "logged_errors": [],
+    "failed_requests": [],
+    "problems": [],
+    "level": 3,
+    "verdict": "draws",
+    "pages": 1
+  }
+}

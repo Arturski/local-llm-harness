@@ -1,0 +1,54 @@
+{
+  "model": "huihui_ai/qwen3.5-abliterated:9b",
+  "run": 3,
+  "prompt": "i'm on a plane with no wifi and bored. can you build me a simple flight sim?",
+  "thinking": "medium",
+  "context_window": 32768,
+  "max_tokens": 16384,
+  "page_check": true,
+  "screenshots": true,
+  "load_s": 1.2,
+  "mem_gb": 7.2,
+  "gpu_share": 1.0,
+  "context": 65536,
+  "wall_s": 83.7,
+  "model_s": 77.6,
+  "exit": 0,
+  "timed_out": false,
+  "aborted": false,
+  "stop_reason": "stop",
+  "turns": 3,
+  "tools": {
+    "write": 1,
+    "check_page": 1
+  },
+  "tool_errors": 0,
+  "tokens_in": 15853,
+  "tokens_cached": 8334,
+  "tokens_out": 5036,
+  "out_tok_per_s": 64.9,
+  "files": [
+    {
+      "path": "flight-sim.html",
+      "bytes": 15357
+    }
+  ],
+  "three_copies": [],
+  "code_lines": 459,
+  "uses_three": false,
+  "external_urls": [],
+  "final_message": "Perfect! Your flight sim is ready \u2708\ufe0f\n\nThe simulator features:\n- **A cockpit window** showing drifting clouds and a dynamic sky\n- **Real-time stats** tracking altitude (32,000 ft), speed, time, hours in the air, fuel, and distance traveled\n- **Auto-rotation** that gives a sense of cruising at altitude\n- **Interactive controls** via click/drag and arrow keys\n\n**How to play:**\n- **Click & drag** the sky window to pan around\n- **Arrow keys** to tilt and pitch the plane\n- **Space/Shift** to speed up or slow down\n- **Alt + arrow** to change altitude (changes the sky gradient)\n\nThe clouds will drift across the sky, and the color will shift from light blue at 32k ft to deeper blue as you descend. The little cockpit at the bottom reacts to your input.\n\nEnjoy your in-flight boredom! \ud83e\ude81",
+  "auto": {
+    "page": "flight-sim.html",
+    "errors": [],
+    "logged_errors": [],
+    "failed_requests": [],
+    "problems": [],
+    "responds_because": [
+      "2 of 7 numbers on the page ended up different"
+    ],
+    "level": 4,
+    "verdict": "responds",
+    "pages": 1
+  }
+}

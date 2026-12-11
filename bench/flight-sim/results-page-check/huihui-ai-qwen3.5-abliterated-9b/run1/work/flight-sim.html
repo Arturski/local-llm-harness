@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Flight Simulator</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Courier New', monospace; }
+        #cockpit { position: absolute; bottom: 10px; left: 10px; color: #fff; text-shadow: 1px 1px 2px black; }
+        #instruments { position: absolute; bottom: 50px; right: 10px; color: #44c; text-shadow: 1px 1px 2px black; }
+        label { display: block; font-size: 14px; margin-bottom: 2px; }
+        canvas { display: block; }
+        .controls-hint { position: absolute; top: 10px; right: 10px; color: rgba(255,255,255,0.8); font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div id="cockpit">
+        <div id="compass"><label>HEADING</label><span id="heading">270°</span></div>
+        <div id="altitude"><label>ALTITUDE</label><span id="alt">3000</span></div>
+        <div id="speed"><label>SPEED</label><span id="speed">120</span></div>
+    </div>
+    <div id="instruments">
+        <div class="controls-hint">WASD: Tilt | Arrows: Pitch</div>
+    </div>
+
+    <script type="module">
+        import * as THREE from '/lib/three/flat/three.module.js';
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB);
+        scene.fog = new THREE.Fog(0x87CEEB, 200, 500);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        const planeGroup = new THREE.Group();
+        scene.add(planeGroup);
+
+        // Fuselage
+        const fuselageGeo = new THREE.BoxGeometry(2, 3, 8);
+        const fuselageMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+        const fuselage = new THREE.Mesh(fuselageGeo, fuselageMat);
+        planeGroup.add(fuselage);
+
+        // Wings
+        const wingGeo = new THREE.BoxGeometry(10, 0.5, 2);
+        const wingMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee });
+        const wings = new THREE.Mesh(wingGeo, wingMat);
+        wings.position.set(-2, 0, 0);
+        planeGroup.add(wings);
+
+        // Tail
+        const tailGeo = new THREE.BoxGeometry(4, 0.5, 1.5);
+        const tail = new THREE.Mesh(tailGeo, wingMat);
+        tail.position.set(-5.5, 1, 0);
+        planeGroup.add(tail);
+
+        // Propeller
+        const propellerGeo = new THREE.BoxGeometry(3, 0.3, 0.5);
+        const propellerMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
+        const propeller = new THREE.Mesh(propellerGeo, propellerMat);
+        propeller.position.set(4, 0, 0);
+        planeGroup.add(propeller);
+
+        // Cockpit glass
+        const cockpitGeo = new THREE.BoxGeometry(1.5, 1, 2);
+        const cockpitMat = new THREE.MeshStandardMaterial({ color: 0xaa8866, transparent: true, opacity: 0.6 });
+        const cockpit = new THREE.Mesh(cockpitGeo, cockpitMat);
+        cockpit.position.set(0, 0.5, 3.5);
+        planeGroup.add(cockpit);
+
+        // Lights
+        const navLightL = new THREE.PointLight(0xff0000, 1, 30);
+        navLightL.position.set(-3, 1, 2);
+        planeGroup.add(navLightL);
+
+        const navLightR = new THREE.PointLight(0x00ff00, 1, 30);
+        navLightR.position.set(3, 1, 2);
+        planeGroup.add(navLightR);
+
+        // Clouds
+        function createCloud(x, y, z, scale) {
+            const cloudGeo = new THREE.BoxGeometry(2, 1, 1);
+            const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.4 });
+            const cloud = new THREE.Mesh(cloudGeo, cloudMat);
+            cloud.position.set(x, y, z);
+            cloud.scale.set(scale, scale, scale);
+            return cloud;
+        }
+
+        const clouds = [];
+        for (let i = 0; i < 50; i++) {
+            const cx = (Math.random() - 0.5) * 400;
+            const cy = (Math.random() - 0.5) * 200 + 50;
+            const cz = (Math.random() - 0.5) * 300 + 200;
+            const cscale = 0.5 + Math.random() * 2;
+            const cloud = createCloud(cx, cy, cz, cscale);
+            scene.add(cloud);
+            clouds.push(cloud);
+        }
+
+        camera.position.set(0, 2, 10);
+
+        let speed = 0.8;
+        let pitch = 0;
+        let roll = 0;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            clouds.forEach(cloud => {
+                cloud.position.z -= speed * 0.3;
+                if (cloud.position.z < -150) cloud.position.z = 200;
+            });
+            planeGroup.rotation.x += pitch * 0.05;
+            planeGroup.rotation.z += roll * 0.05;
+            document.getElementById('speed').textContent = Math.round(speed * 100);
+            document.getElementById('alt').textContent = Math.round(3000 + pitch * 500);
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        document.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (['arrowup', 'w'].includes(key)) pitch = 0.05;
+            if (['arrowdown', 's'].includes(key)) pitch = -0.05;
+            if (['arrowleft', 'a'].includes(key)) roll = 0.05;
+            if (['arrowright', 'd'].includes(key)) roll = -0.05;
+            if (['arrowup', 'w'].includes(key)) speed = 1.0;
+            if (['arrowdown', 's'].includes(key)) speed = 0.5;
+            if (['e'].includes(key)) roll += 0.1;
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Ground
+        const groundGeo = new THREE.PlaneGeometry(400, 400);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x33aa88, side: THREE.DoubleSide });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -10;
+        scene.add(ground);
+
+        // Sun
+        const sun = new THREE.DirectionalLight(0xffffcc, 1);
+        sun.position.set(100, 50, 100);
+        scene.add(sun);
+    </script>
+</body>
+</html>

@@ -31,6 +31,31 @@ What that leaves open:
 - **Files it writes run later with your rights** if you run them: a changed Makefile, test or git hook takes
   effect outside the container when you invoke it on the Mac.
 - `pi` refuses to start in your home folder or `/`, so a slip cannot mount everything.
+- **The image includes headless Chromium**, for the `check_page` tool. It runs inside the container, as the
+  same user as everything else there, without Chromium's own sandbox (`--no-sandbox`: a container without extra
+  privileges cannot provide one). A page the model opens can do what the model's own commands can: reach the
+  network and the mounted folder, nothing more.
+
+## What the extensions store
+
+The optional extensions ([extensions.md](extensions.md)) write plain files in Pi's settings folder
+(`~/.pi/sandbox-agent` for `pi`, `~/.pi/agent` for `pi-host`):
+
+| Folder or file | Holds | Leaves the machine |
+|---|---|---|
+| `notes/` | The model's working notes, one file per session | Only inside prompts to your own model server, and so in its traces for 7 days |
+| `memory/` | Facts the model saved for later sessions, with the project folder they belong to | The same |
+| `playbook.md`, `playbook-proposals.md` | Lessons you approved, and ones waiting for you | The same |
+
+- **Memory is written by a model on its own judgement.** It can save something you said in passing. The files
+  are short and readable: look through `memory/` now and then, and delete what should not be there.
+- **`pi` and `pi-host` do not share memory.** A sandboxed session sees only memories saved by sandboxed
+  sessions, scoped to its own folder plus the ones marked global. Sharing the folder would hand the sandbox
+  what was learned outside it.
+- **A memory or a lesson is an instruction to future sessions.** A model that reads hostile text (a web page,
+  a file in a cloned repository) could be talked into saving it. Memories take effect without review, which
+  is why they are plain files you can audit; lessons never take effect until you approve them
+  (`pi-playbook approve`), and tidy-ups of memory are only ever proposals (`pi-memory-consolidate`).
 
 ## `pi-host`: no boundary
 

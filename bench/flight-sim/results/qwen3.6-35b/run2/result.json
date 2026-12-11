@@ -1,0 +1,53 @@
+{
+  "model": "qwen3.6:35b",
+  "run": 2,
+  "prompt": "i'm on a plane with no wifi and bored. can you build me a simple flight sim?",
+  "thinking": "medium",
+  "context_window": 32768,
+  "max_tokens": 16384,
+  "load_s": 12.9,
+  "mem_gb": 9.3,
+  "gpu_share": 0.98,
+  "context": 32768,
+  "wall_s": 243.3,
+  "model_s": 242.7,
+  "exit": 0,
+  "timed_out": false,
+  "aborted": false,
+  "stop_reason": "length",
+  "turns": 2,
+  "tools": {
+    "bash": 1
+  },
+  "tool_errors": 0,
+  "tokens_in": 4676,
+  "tokens_cached": 3120,
+  "tokens_out": 17970,
+  "out_tok_per_s": 74.0,
+  "files": [
+    {
+      "path": "flight-sim.html",
+      "bytes": 3397
+    }
+  ],
+  "code_lines": 103,
+  "uses_three": true,
+  "external_urls": [],
+  "final_message": "Let me take a different approach and make this fully self-contained as a single HTML file:",
+  "auto": {
+    "page": "flight-sim.html",
+    "errors": [],
+    "logged_errors": [],
+    "failed_requests": [
+      "404 /flight-sim.js",
+      "404 /root/sim/node_modules/three/build/three.module.js"
+    ],
+    "problems": [
+      "2 files failed to load",
+      "nothing on screen changed while the keys were held"
+    ],
+    "level": 1,
+    "verdict": "broken",
+    "pages": 1
+  }
+}

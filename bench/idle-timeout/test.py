@@ -51,7 +51,7 @@ def run(pi, port, settings, label, limit):
     t0 = time.time()
     try:
         r = subprocess.run([pi, "-p", "--no-mcp", "--no-skills", "--no-extensions", "--session-dir", os.path.join(home, "s"), "hello"],
-                           env={**os.environ, "HOME": home, "PI_OFFLINE": "1"}, cwd=home, capture_output=True, text=True, timeout=limit)
+                           env={**os.environ, "HOME": home, "PI_OFFLINE": "1"}, stdin=subprocess.DEVNULL, cwd=home, capture_output=True, text=True, timeout=limit)
         out, code = (r.stdout + r.stderr).strip(), r.returncode
     except subprocess.TimeoutExpired:
         out, code = "no result within the test's own limit", -1

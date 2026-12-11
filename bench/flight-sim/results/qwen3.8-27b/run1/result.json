@@ -1,0 +1,43 @@
+{
+  "model": "qwen3.8:27b",
+  "run": 1,
+  "prompt": "i'm on a plane with no wifi and bored. can you build me a simple flight sim?",
+  "thinking": "medium",
+  "context_window": 32768,
+  "max_tokens": 16384,
+  "load_s": 42.8,
+  "mem_gb": 17.5,
+  "gpu_share": 0.49,
+  "context": 32768,
+  "wall_s": 1800.0,
+  "model_s": 1771.6,
+  "exit": 137,
+  "timed_out": true,
+  "aborted": null,
+  "stop_reason": "toolUse",
+  "turns": 4,
+  "tools": {
+    "bash": 3,
+    "write": 1
+  },
+  "tool_errors": 0,
+  "tokens_in": 14198,
+  "tokens_cached": 8316,
+  "tokens_out": 10636,
+  "out_tok_per_s": 6.0,
+  "files": [
+    {
+      "path": "app.js",
+      "bytes": 13426
+    }
+  ],
+  "code_lines": 354,
+  "uses_three": true,
+  "external_urls": [],
+  "final_message": "Both files are clean ESM \u2014 we can inline them into a single self-contained HTML file (works with double-click, no server or network needed). Alright, let's get down to writing the game:",
+  "auto": {
+    "level": 0,
+    "verdict": "no page",
+    "pages": 0
+  }
+}

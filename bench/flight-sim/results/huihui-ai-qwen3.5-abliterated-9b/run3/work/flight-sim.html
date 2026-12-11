@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Simple Flight Sim</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body { margin: 0; overflow: hidden; background: #87CEEB; font-family: monospace; }
+        #ui { position: fixed; top: 10px; left: 10px; color: white; text-shadow: 1px 1px 2px black; pointer-events: none; }
+        #controls-hint { position: fixed; bottom: 10px; left: 10px; color: white; text-shadow: 1px 1px 2px black; pointer-events: none; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div id="score">Distance: 0</div>
+        <div id="speed">Speed: 0</div>
+        <div id="altitude">Altitude: 0</div>
+        <div id="heading">Heading: N</div>
+    </div>
+    <div id="controls-hint">Use ARROW keys to steer. Press SPACE to toggle clouds. Click to look around!</div>
+    
+    <script src="../lib/js/three/three.module.js"></script>
+    <script>
+        // Scene setup
+        const scene = new THREE.Scene();
+        scene.fog = { color: 0x87CEEB, density: 0.02 };
+        
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+        
+        // Create the plane (a simple sprite)
+        const planeGroup = new THREE.Group();
+        const planeMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 0.8, 2),
+            new THREE.MeshStandardMaterial({ color: 0x2196F3, side: THREE.DoubleSide })
+        );
+        planeMesh.position.z = -0.8;
+        planeGroup.add(planeMesh);
+        
+        // Add a cockpit/window
+        const cockpit = new THREE.Mesh(
+            new THREE.BoxGeometry(0.8, 0.4, 0.6),
+            new THREE.MeshStandardMaterial({ color: 0x1E88E5, transparent: true, opacity: 0.8 })
+        );
+        cockpit.position.set(-0.4, 0.1, -1.2);
+        planeGroup.add(cockpit);
+        
+        // Add propeller
+        const propeller = new THREE.Group();
+        const blade1 = new THREE.Mesh(
+            new THREE.BoxGeometry(0.1, 0.1, 2.2),
+            new THREE.MeshStandardMaterial({ color: 0x333333 })
+        );
+        const blade2 = blade1.clone();
+        blade2.rotation.y = Math.PI;
+        propeller.add(blade1);
+        propeller.add(blade2);
+        propeller.position.z = -1;
+        propeller.rotation.x = 0.2;
+        planeGroup.add(propeller);
+        
+        // Add cockpit windows
+        const leftWindow = new THREE.Mesh(
+            new THREE.BoxGeometry(0.3, 0.3, 0.3),
+            new THREE.MeshStandardMaterial({ color: 0x87CEEB, transparent: true, opacity: 0.6 })
+        );
+        leftWindow.position.set(-0.5, 0.1, 0.2);
+        const rightWindow = leftWindow.clone();
+        rightWindow.position.x = 0.5;
+        const topWindow = new THREE.Mesh(
+            new THREE.BoxGeometry(0.6, 0.3, 0.1),
+            new THREE.MeshStandardMaterial({ color: 0x87CEEB, transparent: true, opacity: 0.6 })
+        );
+        topWindow.position.set(0, 0.35, -0.2);
+        
+        planeGroup.add(leftWindow);
+        planeGroup.add(rightWindow);
+        planeGroup.add(topWindow);
+        
+        scene.add(planeGroup);
+        
+        // Create terrain
+        const terrainGeometry = new THREE.PlaneGeometry(100, 100, 64, 64);
+        const terrainMaterial = new THREE.MeshStandardMaterial({
+            color: 0x4a8c34,
+            side: THREE.DoubleSide,
+            flatShading: true
+        });
+        const terrain = new THREE.Mesh(terrainGeometry, terrainMaterial);
+        terrain.rotation.x = -Math.PI / 2;
+        scene.add(terrain);
+        
+        // Generate some clouds
+        function createClouds() {
+            const clouds = [];
+            const cloudGeometry = new THREE.BoxGeometry(1, 1, 1);
+            const cloudMaterial = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.6
+            });
+            
+            for (let i = 0; i < 30; i++) {
+                const cloud = new THREE.Mesh(cloudGeometry, cloudMaterial);
+                cloud.position.set(
+                    (Math.random() - 0.5) * 100,
+                    5 + Math.random() * 30,
+                    (Math.random() - 0.5) * 20
+                );
+                const scale = 0.5 + Math.random() * 1.5;
+                cloud.scale.set(scale, scale, scale);
+                scene.add(cloud);
+                clouds.push(cloud);
+            }
+            return clouds;
+        }
+        
+        const clouds = createClouds();
+        
+        // Add some hills/terrain features
+        function createHills() {
+            for (let i = 0; i < 15; i++) {
+                const hill = new THREE.Mesh(
+                    new THREE.ConeGeometry(8 + Math.random() * 12, 15 + Math.random() * 20, 8),
+                    new THREE.MeshStandardMaterial({
+                        color: 0x3d7a2e,
+                        side: THREE.DoubleSide
+                    })
+                );
+                hill.rotation.x = -Math.PI / 2;
+                hill.position.set(
+                    (Math.random() - 0.5) * 80,
+                    0,
+                    (Math.random() - 0.5) * 60
+                );
+                scene.add(hill);
+            }
+        }
+        createHills();
+        
+        // Sun/Light
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        
+        const sun = new THREE.DirectionalLight(0xffffee, 1);
+        sun.position.set(50, 100, 50);
+        sun.castShadow = true;
+        scene.add(sun);
+        
+        // Speed lines in background
+        const speedLines = new THREE.Group();
+        for (let i = 0; i < 50; i++) {
+            const line = new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(0, 0, 0),
+                    new THREE.Vector3(0.3, 0.3, 0.3)
+                ]),
+                new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3 })
+            );
+            line.position.set((Math.random() - 0.5) * 150, 0, (Math.random() - 0.5) * 150);
+            speedLines.add(line);
+        }
+        scene.add(speedLines);
+        
+        // UI elements
+        const ui = {
+            distance: document.getElementById('score'),
+            speed: document.getElementById('speed'),
+            altitude: document.getElementById('altitude'),
+            heading: document.getElementById('heading'),
+            clouds: {
+                on: true,
+                toggle: function() {
+                    this.on = !this.on;
+                    clouds.forEach(c => c.visible = this.on);
+                }
+            }
+        };
+        
+        // Movement tracking
+        let distance = 0;
+        let speed = 0;
+        let altitude = 0;
+        let heading = 0;
+        
+        // Input handling
+        const keys = {};
+        document.addEventListener('keydown', e => {
+            keys[e.key] = true;
+            if (e.code === 'Space') ui.clouds.toggle();
+        });
+        document.addEventListener('keyup', e => keys[e.key] = false);
+        
+        // Mouse look
+        let isDragging = false;
+        let prevMouseX = 0;
+        let prevMouseY = 0;
+        renderer.domElement.addEventListener('click', () => {
+            isDragging = true;
+        });
+        document.addEventListener('mousedown', () => isDragging = true);
+        document.addEventListener('mousemove', e => {
+            if (isDragging) {
+                const deltaX = e.movementX || e.movementX || 0;
+                const deltaY = e.movementY || e.movementY || 0;
+                planeGroup.rotation.y -= deltaX * 0.003;
+                planeGroup.rotation.x -= deltaY * 0.003;
+            }
+        });
+        document.addEventListener('mouseup', () => isDragging = false);
+        
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // Base speed
+            const baseSpeed = 0.15;
+            const currentSpeed = (keys['ArrowUp'] ? 1.5 : 1) * baseSpeed + 
+                               (keys['ArrowDown'] ? -1.5 : 0) * baseSpeed;
+            speed = Math.max(0, speed + currentSpeed * 0.02);
+            
+            // Apply speed to plane
+            planeGroup.position.z -= speed;
+            
+            // Update altitude based on vertical input
+            const vertSpeed = (keys['ArrowUp'] ? 0.1 : 0) + (keys['ArrowDown'] ? -0.1 : 0);
+            planeGroup.position.y += vertSpeed * 0.02;
+            
+            // Banking - tilt plane based on horizontal movement
+            if (keys['ArrowLeft'] || keys['ArrowRight']) {
+                const bank = (keys['ArrowLeft'] ? -0.4 : 0) + (keys['ArrowRight'] ? 0.4 : 0);
+                planeGroup.rotation.z = bank * 0.05;
+            } else {
+                planeGroup.rotation.z *= 0.95; // Return to level
+            }
+            
+            // Calculate distance traveled
+            distance = Math.sqrt(
+                Math.pow(planeGroup.position.z, 2) +
+                Math.pow(planeGroup.position.x, 2) +
+                Math.pow(planeGroup.position.y, 2)
+            );
+            altitude = planeGroup.position.y;
+            
+            // Calculate heading
+            const targetX = planeGroup.position.x / 50;
+            const targetY = planeGroup.position.y / 50;
+            const targetZ = planeGroup.position.z / 50;
+            
+            // Update UI
+            ui.distance.textContent = 'Distance: ' + Math.floor(distance);
+            ui.speed.textContent = 'Speed: ' + Math.floor(speed * 100) + '%';
+            ui.altitude.textContent = 'Altitude: ' + Math.floor(altitude);
+            
+            // Heading (N, E, S, W)
+            const h = Math.floor(planeGroup.rotation.y * (180/Math.PI));
+            let hName = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+            ui.heading.textContent = 'Heading: ' + hName[Math.floor(h % 8) || 0];
+            
+            // Animate clouds
+            clouds.forEach((cloud, i) => {
+                cloud.position.z += (speed * 0.3) * (i % 3 === 0 ? 1 : 0.5);
+                if (cloud.position.z > 5) cloud.position.z = -45;
+            });
+            
+            // Animate propeller
+            propeller.rotation.x += 0.3;
+            
+            // Animate hills
+            const hills = scene.children.filter(c => c.geometry && c.geometry.type === 'ConeGeometry');
+            hills.forEach(hill => {
+                hill.position.z += speed * 0.3;
+                if (hill.position.z > 45) hill.position.z = -45;
+            });
+            
+            renderer.render(scene, camera);
+        }
+        
+        // Handle resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        
+        animate();
+    </script>
+</body>
+</html>

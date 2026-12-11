@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Flight Sim</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { overflow: hidden; background: #000; font-family: 'Courier New', monospace; }
+canvas { display: block; }
+
+#hud {
+  position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+  color: #0f0; font-size: 14px; pointer-events: none; text-align: center;
+  text-shadow: 0 0 8px rgba(0,255,0,0.6);
+}
+#hud .row { display: flex; gap: 30px; justify-content: center; }
+#hud .label { font-size: 11px; color: #0a0; }
+#hud .val { font-size: 22px; font-weight: bold; }
+
+#crosshair {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  pointer-events: none; color: #0f0; font-size: 30px; opacity: 0.7;
+  text-shadow: 0 0 6px rgba(0,255,0,0.8);
+}
+
+#controls-help {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  color: #aaa; font-size: 12px; pointer-events: none; text-align: center;
+  background: rgba(0,0,0,0.4); padding: 8px 20px; border-radius: 8px;
+}
+
+#speed-bar-container {
+  position: fixed; right: 30px; top: 50%; transform: translateY(-50%);
+  width: 12px; height: 300px; background: rgba(255,255,255,0.1);
+  border-radius: 6px; overflow: hidden; pointer-events: none;
+}
+#speed-bar {
+  position: absolute; bottom: 0; width: 100%; height: 30%;
+  background: linear-gradient(to top, #f00, #ff0, #0f0);
+  border-radius: 6px; transition: height 0.1s;
+}
+
+#throttle-container {
+  position: fixed; left: 30px; top: 50%; transform: translateY(-50%);
+  width: 12px; height: 300px; background: rgba(255,255,255,0.1);
+  border-radius: 6px; overflow: hidden; pointer-events: none;
+}
+#throttle-bar {
+  position: absolute; bottom: 0; width: 100%; height: 50%;
+  background: linear-gradient(to top, #3388ff, #88ccff);
+  border-radius: 6px; transition: height 0.1s;
+}
+
+#minimap {
+  position: fixed; bottom: 70px; left: 20px;
+  width: 160px; height: 160px; border: 1px solid #0a0;
+  border-radius: 8px; background: rgba(0,20,0,0.6); pointer-events: none;
+}
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="row">
+    <span><span class="label">ALTITUDE</span><br><span class="val" id="alt-val">0</span> ft</span>
+    <span><span class="label">AIRSPEED</span><br><span class="val" id="spd-val">0</span> kts</span>
+    <span><span class="label">HEADING</span><br><span class="val" id="hdg-val">360</span>°</span>
+    <span><span class="label">PITCH</span><br><span class="val" id="pit-val">0</span>°</span>
+    <span><span class="label">ROLL</span><br><span class="val" id="rol-val">0</span>°</span>
+  </div>
+</div>
+
+<div id="crosshair">+</div>
+
+<div id="speed-bar-container"><div id="speed-bar"></div></div>
+<div id="throttle-container"><div id="throttle-bar"></div></div>
+
+<canvas id="minimap"></canvas>
+
+<div id="controls-help">
+  WASD: Pitch &amp; Roll | Q/E: Yaw | SHIFT/CTRL: Throttle Up/Down | R: Land | F: Flaps | C: Camera | T: Terrain view
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "/root/sim/node_modules/three/build/three.module.js"
+  }
+}
+</script>
+
+<!-- Fallback: try local node_modules first, then CDN -->
+<script>
+window.THREE = null;
+</script>
+<script type="module">
+// Attempt to load from local Three.js
+import * as THREE from '/root/sim/node_modules/three/build/three.module.js';
+</script>
+<script type="module" src="./flight-sim.js"></script>
+
+</body>
+</html>

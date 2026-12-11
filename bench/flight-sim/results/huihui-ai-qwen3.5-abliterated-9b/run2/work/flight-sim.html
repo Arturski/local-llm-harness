@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>✈️ Sky Bound - Flight Simulator</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Courier New', monospace; 
+            overflow: hidden; 
+            background: #000;
+        }
+        #canvas { position: fixed; width: 100%; height: 100%; }
+        #ui { 
+            position: fixed; 
+            bottom: 20px; 
+            left: 20px; 
+            color: #fff; 
+            text-shadow: 1px 1px 2px #000;
+            font-size: 14px;
+        }
+        #instrument {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 200px;
+            background: rgba(0,0,20,0.8);
+            border: 2px solid #444;
+            border-radius: 10px;
+            padding: 15px;
+            color: #0f0;
+            font-family: 'Courier New', monospace;
+        }
+        h2 { font-size: 18px; margin-bottom: 10px; color: #4ff; }
+        .gauge { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+        .circle { 
+            width: 50px; height: 50px; 
+            border-radius: 50%; 
+            border: 3px solid currentColor;
+            position: relative;
+        }
+        #compass-arrow {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 2px; height: 15px;
+            background: #0f0;
+            transform-origin: 50% 5px;
+            transform: translate(-50%, -100%);
+            border-radius: 1px;
+        }
+        #controls {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #fff;
+            text-align: center;
+            font-size: 12px;
+            opacity: 0.7;
+        }
+        #controls span { margin: 2px; cursor: pointer; }
+        #speed-lines {
+            position: fixed;
+            bottom: 0; left: 0;
+            width: 100%; height: 50%;
+            pointer-events: none;
+            overflow: hidden;
+        }
+        #speed-lines line { 
+            stroke: rgba(255,255,255,0.3); 
+            stroke-width: 2;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas"></div>
+    <div id="speed-lines"></div>
+    <div id="instrument">
+        <h2>🧭 COCKPIT</h2>
+        <div class="gauge"><div class="circle"><div id="compass-arrow"></div></div><div>ALT</div></div>
+        <div class="gauge"><div class="circle" style="border-color:#4af;"><div id="speed-arc"></div></div><div>SPEED</div></div>
+        <div class="gauge"><div class="circle" style="border-color:#fa4;"><div id="hdg-arc"></div></div><div>HDG</div></div>
+        <div class="gauge"><div class="circle" style="border-color:#4fa;"><div id="v-arc"></div></div><div>V.S.</div></div>
+        <div id="readout">SPEED: ---</div>
+    </div>
+    <div id="controls">
+        <span>🖱️ Drag to bank</span>
+        <span>🖐️ Or use 4 arrows</span>
+        <span>Scroll to climb</span>
+        <span>Space to thrust</span>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+
+        // === SCENE SETUP ===
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x87CEEB, 0.02);
+        scene.background = new THREE.Color(0x87CEEB);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.getElementById('canvas').appendChild(renderer.domElement);
+
+        // === LIGHTING ===
+        const sunLight = new THREE.DirectionalLight(0xfff7e6, 1.5);
+        sunLight.position.set(50, 100, 50);
+        scene.add(sunLight);
+        scene.add(sunLight.target);
+
+        const ambient = new THREE.AmbientLight(0x404040, 0.5);
+        scene.add(ambient);
+
+        // === COCKPIT VIEW (Camera Rig) ===
+        const cockpit = new THREE.Group();
+        const cockpitFrame = new THREE.Mesh(
+            new THREE.BoxGeometry(4, 3, 2),
+            new THREE.MeshStandardMaterial({ color: 0x2a3a4a, transparent: true, opacity: 0.8 })
+        );
+        cockpit.add(cockpitFrame);
+        camera.add(cockpitFrame);
+        scene.add(camera);
+
+        // === TERRAIN ===
+        const planeGroup = new THREE.Group();
+        scene.add(planeGroup);
+
+        // Main fuselage
+        const fuselage = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 0.8, 6),
+            new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, side: THREE.DoubleSide })
+        );
+        fuselage.position.y = 0.8;
+        planeGroup.add(fuselage);
+
+        // Wings
+        const wings = new THREE.Mesh(
+            new THREE.BoxGeometry(7, 0.2, 2),
+            new THREE.MeshStandardMaterial({ color: 0xcccccc, transparent: true })
+        );
+        wings.position.set(0, -0.2, 1.5);
+        planeGroup.add(wings);
+
+        // Tail
+        const tail = new THREE.Mesh(
+            new THREE.BoxGeometry(3, 0.4, 1),
+            new THREE.MeshStandardMaterial({ color: 0xcccccc, transparent: true })
+        );
+        tail.position.set(0, 0.4, 3.5);
+        planeGroup.add(tail);
+
+        // Cockpit windshield
+        const windshield = new THREE.Mesh(
+            new THREE.BoxGeometry(1.4, 1, 0.2),
+            new THREE.MeshStandardMaterial({ color: 0xaaddff, transparent: true, opacity: 0.7 })
+        );
+        windshield.position.set(0, 0.7, -2.5);
+        planeGroup.add(windshield);
+
+        // === GROUND GRID ===
+        const gridHelper = new THREE.GridHelper(200, 50, 0xffffff, 0x88ccff);
+        const ground = new THREE.Mesh(
+            new THREE.PlaneGeometry(200, 200),
+            new THREE.MeshStandardMaterial({ 
+                color: 0x2e8b57,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.3
+            })
+        );
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -0.5;
+        scene.add(ground);
+        scene.add(gridHelper);
+
+        // === CLOUDS GENERATOR ===
+        function createCloud() {
+            const cloud = new THREE.Group();
+            const segments = 8;
+            const shape = new THREE.Shape();
+            for (let i = 0; i < segments; i++) {
+                shape.moveTo(i * 3, 0);
+                shape.lineTo((i + 1) * 3, i % 2 === 0 ? 2 : 1);
+            }
+            const cloudMesh = new THREE.Mesh(
+                new THREE.ShapeGeometry(shape).extrude({ segments: 4, steps: 8 }),
+                new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, side: THREE.DoubleSide })
+            );
+            cloud.add(cloudMesh);
+            return cloud;
+        }
+
+        const clouds = [];
+        for (let i = 0; i < 30; i++) {
+            const cloud = createCloud();
+            cloud.position.set(
+                (Math.random() - 0.5) * 180,
+                3 + Math.random() * 5,
+                (Math.random() - 0.5) * 180
+            );
+            cloud.scale.set(1 + Math.random() * 2, 1 + Math.random() * 2, 1 + Math.random() * 2);
+            scene.add(cloud);
+            clouds.push(cloud);
+        }
+
+        // === GROUND SPEED LINES ===
+        const speedLines = new THREE.Group();
+        const speedLineCount = 20;
+        for (let i = 0; i < speedLineCount; i++) {
+            const lineGeo = new THREE.PlaneGeometry(40, 0.2);
+            const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.3, transparent: true });
+            const line = new THREE.Mesh(lineGeo, lineMat);
+            line.position.z = -i * 1.5;
+            line.rotation.x = -Math.PI / 2;
+            speedLines.add(line);
+        }
+        planeGroup.add(speedLines);
+
+        // === FLIGHT MECHANICS ===
+        const plane = {
+            speed: 0,
+            bank: 0,
+            pitch: 0,
+            yaw: 0,
+            targetSpeed: 0,
+            altitude: 25
+        };
+
+        // === CONTROLS ===
+        const controls = {
+            bank: 0, // 0 to 180
+            tilt: 0  // -45 to 45
+        };
+
+        function updatePlane() {
+            // Smooth speed
+            plane.speed = plane.speed + (plane.targetSpeed - plane.speed) * 0.05;
+            
+            // Calculate bank effect
+            const bankEffect = plane.bank * Math.PI / 180;
+            
+            // Rotate the plane
+            planeGroup.rotation.x = plane.pitch - Math.sin(bankEffect) * 0.3; // Pitch tilt
+            planeGroup.rotation.z = plane.bank * -Math.PI / 180; // Roll
+            planeGroup.rotation.y = plane.yaw; // Yaw
+
+            // Move the world under the plane
+            gridHelper.position.x = (planeGroup.position.x - plane.speed * Math.cos(plane.yaw)) / 10;
+            gridHelper.position.z = (planeGroup.position.z - plane.speed * Math.sin(plane.yaw)) / 10;
+            ground.position.x = gridHelper.position.x;
+            ground.position.z = gridHelper.position.z;
+            
+            // Update cockpit view
+            const viewY = plane.altitude + Math.sin(bankEffect) * 10;
+            camera.position.y = viewY;
+            camera.position.z = 5 + Math.sin(bankEffect) * 2;
+
+            // Animate clouds
+            clouds.forEach((cloud, i) => {
+                cloud.position.x = cloud.position.x + (plane.bank * 0.02) - plane.speed * 0.05;
+                cloud.position.z = cloud.position.z + plane.speed * 0.02;
+            });
+
+            // Wrap clouds
+            clouds.forEach((cloud, i) => {
+                if (cloud.position.x > 100) cloud.position.x -= 180;
+                if (cloud.position.x < -100) cloud.position.x += 180;
+                if (cloud.position.z > 100) cloud.position.z -= 180;
+                if (cloud.position.z < -100) cloud.position.z += 180;
+            });
+
+            // Speed lines effect
+            speedLines.position.x = speedLines.position.x + plane.speed * 0.1;
+            if (speedLines.position.x > 40) speedLines.position.x = -40;
+        }
+
+        // === UI UPDATES ===
+        const ui = {
+            speed: document.getElementById('readout'),
+            alt: null,
+            pitch: null,
+            bank: null
+        };
+
+        function updateUI() {
+            ui.speed.textContent = `SPEED: ${(plane.speed * 200).toFixed(0)} 🦅`;
+            ui.alt.textContent = `ALT: ${(plane.altitude * 1000).toFixed(0)} 📏`;
+            
+            const compass = document.getElementById('compass-arrow');
+            compass.style.transform = `translate(-50%, -100%) rotate(${-plane.yaw * 100}deg)`;
+        }
+
+        // === INPUT HANDLING ===
+        document.addEventListener('mousemove', (e) => {
+            const move = (e.movementX || 0) / 100;
+            plane.bank += move;
+        });
+
+        document.addEventListener('mousedown', () => {
+            plane.targetSpeed = Math.min(plane.targetSpeed + 5, 100);
+        });
+
+        document.addEventListener('mousedown', () => {
+            plane.pitch -= 0.2;
+        });
+
+        // Touch support
+        document.addEventListener('touchmove', (e) => {
+            const touch = e.touches[0];
+            const move = touch.offsetX / 100;
+            plane.bank += move;
+            e.preventDefault();
+        });
+
+        // Arrow keys
+        document.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === ' ') { // Space to boost
+                plane.targetSpeed = Math.min(plane.targetSpeed + 15, 120);
+            }
+            if (key === 'arrowup') { plane.pitch -= 0.1; plane.targetSpeed += 5; }
+            if (key === 'arrowdown') { plane.pitch += 0.1; plane.targetSpeed -= 3; }
+            if (key === 'arrowleft') { plane.bank -= 0.3; }
+            if (key === 'arrowright') { plane.bank += 0.3; }
+            if (key === 'c') { plane.targetSpeed = 80; } // Reset
+        });
+
+        // === ANIMATION LOOP ===
+        let time = 0;
+        function animate() {
+            requestAnimationFrame(animate);
+            time += 0.016;
+            
+            // Slow bank recovery
+            plane.bank = plane.bank * 0.95;
+            if (Math.abs(plane.bank) < 0.05) plane.bank = 0;
+            
+            if (plane.pitch > 0.8) plane.pitch = 0.8;
+            if (plane.pitch < -0.8) plane.pitch = -0.8;
+
+            // Ground follow
+            const groundY = (planeGroup.position.y - plane.pitch) - (plane.altitude + Math.sin(plane.bank * Math.PI/180) * 10);
+            ground.position.y = groundY;
+
+            updatePlane();
+            updateUI();
+            renderer.render(scene, camera);
+        }
+
+        // === RESIZE HANDLER ===
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Initialize UI
+        updateUI();
+        animate();
+    </script>
+</body>
+</html>

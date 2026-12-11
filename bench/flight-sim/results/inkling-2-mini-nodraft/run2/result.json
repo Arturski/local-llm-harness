@@ -1,0 +1,64 @@
+{
+  "model": "inkling-2-mini:nodraft",
+  "run": 2,
+  "prompt": "i'm on a plane with no wifi and bored. can you build me a simple flight sim?",
+  "thinking": "medium",
+  "context_window": 32768,
+  "max_tokens": 16384,
+  "load_s": 9.6,
+  "mem_gb": 9.6,
+  "gpu_share": 0.92,
+  "context": 32768,
+  "wall_s": 1800.2,
+  "model_s": 1445.8,
+  "exit": 137,
+  "timed_out": true,
+  "aborted": null,
+  "stop_reason": "toolUse",
+  "turns": 14,
+  "tools": {
+    "bash": 14
+  },
+  "tool_errors": 2,
+  "tokens_in": 230249,
+  "tokens_cached": 156834,
+  "tokens_out": 27716,
+  "out_tok_per_s": 19.2,
+  "files": [
+    {
+      "path": "index.html",
+      "bytes": 5145
+    },
+    {
+      "path": "sim.js",
+      "bytes": 17878
+    }
+  ],
+  "code_lines": 531,
+  "uses_three": true,
+  "external_urls": [],
+  "final_message": "Let me check the remaining part of sim.js and the HTML shell:",
+  "three_copies": [
+    {
+      "path": "vendor/three.module.js",
+      "source": "three.module.js"
+    },
+    {
+      "path": "vendor/three.core.js",
+      "source": "three.core.js"
+    }
+  ],
+  "auto": {
+    "page": "index.html",
+    "errors": [],
+    "logged_errors": [],
+    "failed_requests": [],
+    "problems": [],
+    "responds_because": [
+      "1 of 4 numbers on the page ended up different"
+    ],
+    "level": 4,
+    "verdict": "responds",
+    "pages": 1
+  }
+}

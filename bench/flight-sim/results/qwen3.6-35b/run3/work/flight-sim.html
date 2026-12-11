@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>✈️ Flight Simulator</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { overflow: hidden; background: #000; font-family: 'Courier New', monospace; cursor: crosshair; }
+canvas { display: block; }
+#hud {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 10;
+}
+#controls-hint {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  color: rgba(255,255,255,0.6); font-size: 13px; text-align: center;
+  background: rgba(0,0,0,0.4); padding: 8px 20px; border-radius: 8px;
+  pointer-events: none; z-index: 10; transition: opacity 2s;
+}
+#minimap {
+  position: fixed; top: 20px; right: 20px; width: 160px; height: 160px;
+  border: 2px solid rgba(0,255,100,0.4); border-radius: 8px; overflow: hidden;
+  background: rgba(0,10,0,0.3); z-index: 10; pointer-events: none;
+}
+#minimap canvas { width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="controls-hint">W/S: Throttle &nbsp;|&nbsp; Mouse: Pitch/Roll &nbsp;|&nbsp; A/D: Yaw &nbsp;|&nbsp; Q/E: Roll Trim &nbsp;|&nbsp; R: Reset &nbsp;|&nbsp; F: Flaps &nbsp;|&nbsp; Space: Gear Toggle</div>
+<div id="minimap"><canvas id="minimap-canvas" width="160" height="160"></canvas></div>
+<script type="module">
+import * as THREE from '/root/lib/js/three/three.module.js';
+
+// ─── Simplex-like noise (fast, no imports) ───
+class SimpleNoise {
+  constructor(seed = 42) {
+    this.perm = new Uint8Array(512);
+    const p = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) p[i] = i;
+    let s = seed;
+    for (let i = 255; i > 0; i--) {
+      s = (s * 16807 + 0) % 2147483647;
+      const j = s % (i + 1);
+      [p[i], p[j]] = [p[j], p[i]];
+    }
+    for (let i = 0; i < 512; i++) this.perm[i] = p[i & 255];
+  }
+  fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+  lerp(a, b, t) { return a + t * (b - a); }
+  grad(hash, x, y) {
+    const h = hash & 3;
+    return ((h & 1) ? -x : x) + ((h & 2) ? -y : y);
+  }
+  noise2D(x, y) {
+    const X = Math.floor(x) & 255, Y = Math.floor(y) & 255;
+    const xf = x - Math.floor(x), yf = y - Math.floor(y);
+    const u = this.fade(xf), v = this.fade(yf);
+    const p = this.perm;
+    const aa = p[p[X] + Y], ab = p[p[X] + Y + 1];
+    const ba = p[p[X + 1] + Y], bb = p[p[X + 1] + Y + 1];
+    return this.lerp(
+      this.lerp(this.grad(aa, xf, yf), this.grad(ba, xf - 1, yf), u),
+      this.lerp(this.grad(ab, xf, yf - 1), this.grad(bb, xf - 1, yf - 1), u), v
+    );
+  }
+  fbm(x, y, octaves = 6) {
+    let val = 0, amp = 1, freq = 1, max = 0;
+    for (let i = 0; i < octaves; i++) {
+      val += this.noise2D(x * freq, y * freq) * amp;
+      max += amp; amp *= 0.5; freq *= 2;
+    }
+    return val / max;
+  }
+}
+
+// ─── Config ───
+const CONFIG = {
+  worldSize: 4000,
+  chunksPerSide: 128,
+  fogNear: 300,
+  fogFar: 1500,
+  seaLevel: -10,
+  maxHeight: 200,
+  treeCount: 600,
+  cloudCount: 40,
+};
+
+// ─── State ───
+const plane = {
+  pos: new THREE.Vector3(0, 50, 0),
+  quat: new THREE.Quaternion(),
+  speed: 0,
+  throttle: 0.15,       // 0-1
+  flaps: 0,               // 0 (retracted) to 3 (full)
+  gearDown: true,
+  pitchInput: 0,
+  rollInput: 0,
+  yawInput: 0,
+};
+
+// Initialize flight attitude
+plane.quat.setFromEuler(new THREE.Euler(0, 0, 0));
+
+const keys = {};
+let mouseX = 0, mouseY = 0;
+let isLocked = false;
+let time = 0;
+
+// ─── Renderer / Scene / Camera ───
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87CEEB);
+scene.fog = new THREE.Fog(0xc8e0f5, CONFIG.fogNear, CONFIG.fogFar);
+
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.5, 2000);
+
+// ─── Lighting ───
+const ambientLight = new THREE.AmbientLight(0x406080, 0.6);
+scene.add(ambientLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff4e0, 2.0);
+sunLight.position.set(200, 300, 100);
+scene.add(sunLight);
+
+const hemisphereLight = new THREE.HemisphereLight(0x87CEEB, 0x3a5f0b, 0.5);
+scene.add(hemisphereLight);
+
+// ─── Sun disk ───
+const sunGeo = new THREE.SphereGeometry(15, 16, 16);
+const sunMat = new THREE.MeshBasicMaterial({ color: 0xffffcc });
+const sunMesh = new THREE.Mesh(sunGeo, sunMat);
+sunMesh.position.copy(sunLight.position).normalize().multiplyScalar(800);
+scene.add(sunMesh);
+
+// Sun glow
+const glowGeo = new THREE.SphereGeometry(35, 16, 16);
+const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffaa, transparent: true, opacity: 0.3 });
+const glowMesh = new THREE.Mesh(glowGeo, glowMat);
+glowMesh.position.copy(sunMesh.position);
+scene.add(glowMesh);
+
+// ─── Noise ───
+const noise = new SimpleNoise(12345);
+const waterNoise = new SimpleNoise(99999);
+
+// ─── Terrain ───
+let terrainMesh = null;
+function createTerrain() {
+  const geo = new THREE.PlaneGeometry(CONFIG.worldSize, CONFIG.worldSize, CONFIG.chunksPerSide, CONFIG.chunksPerSide);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    let h = noise.fbm(x * 0.0005, z * 0.0005, 6) * CONFIG.maxHeight;
+    // Add ridgeline detail
+    h += Math.abs(noise.fbm(x * 0.002 + 50, z * 0.002 + 50, 4)) * CONFIG.maxHeight * 0.4;
+    // Flatten valleys
+    if (h < 5) h = h * 0.3 - 2;
+    pos.setY(i, Math.max(h, CONFIG.seaLevel));
+  }
+
+  geo.computeVertexNormals();
+
+  // Vertex colors for terrain
+  const colors = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const h = pos.getY(i);
+    let r, g, b;
+    if (h <= CONFIG.seaLevel + 1) {
+      // Sand/wet beach
+      r = 0.76; g = 0.7; b = 0.5;
+    } else if (h < 30) {
+      // Grass
+      const t = (h - CONFIG.seaLevel) / 29;
+      r = THREE.MathUtils.lerp(0.4, 0.25, t);
+      g = THREE.MathUtils.lerp(0.6, 0.45, t);
+      b = 0.15;
+    } else if (h < 80) {
+      // Forest/mountain
+      const t = (h - 30) / 50;
+      r = THREE.MathUtils.lerp(0.25, 0.35, t);
+      g = THREE.MathUtils.lerp(0.45, 0.38, t);
+      b = THREE.MathUtils.lerp(0.15, 0.2, t);
+    } else if (h < 140) {
+      // Rock
+      const t = (h - 80) / 60;
+      r = THREE.MathUtils.lerp(0.35, 0.5, t);
+      g = THREE.MathUtils.lerp(0.38, 0.48, t);
+      b = THREE.MathUtils.lerp(0.2, 0.45, t);
+    } else {
+      // Snow
+      const t = Math.min((h - 140) / 60, 1);
+      r = THREE.MathUtils.lerp(0.5, 0.92, t);
+      g = THREE.MathUtils.lerp(0.48, 0.93, t);
+      b = THREE.MathUtils.lerp(0.45, 0.95, t);
+    }
+    colors[i * 3] = r;
+    colors[i * 3 + 1] = g;
+    colors[i * 3 + 2] = b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.85,
+    metalness: 0.05,
+    flatShading: false,
+  });
+
+  terrainMesh = new THREE.Mesh(geo, mat);
+  scene.add(terrainMesh);
+}
+createTerrain();
+
+// ─── Water plane ───
+const waterGeo = new THREE.PlaneGeometry(CONFIG.worldSize * 2, CONFIG.worldSize * 2, 1, 1);
+waterGeo.rotateX(-Math.PI / 2);
+const waterMat = new THREE.MeshStandardMaterial({
+  color: 0x1a6baa,
+  roughness: 0.15,
+  metalness: 0.4,
+  transparent: true,
+  opacity: 0.75,
+});
+const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+waterMesh.position.y = CONFIG.seaLevel + 0.5;
+scene.add(waterMesh);
+
+// ─── Get terrain height at world position ───
+function getTerrainHeight(x, z) {
+  let h = noise.fbm(x * 0.0005, z * 0.0005, 6) * CONFIG.maxHeight;
+  h += Math.abs(noise.fbm(x * 0.002 + 50, z * 0.002 + 50, 4)) * CONFIG.maxHeight * 0.4;
+  if (h < 5) h = h * 0.3 - 2;
+  return Math.max(h, CONFIG.seaLevel);
+}
+
+// ─── Trees ───
+const treePositions = [];
+const treeGroup = new THREE.Group();
+scene.add(treeGroup);
+
+function createTree(x, y, z) {
+  const group = new THREE.Group();
+
+  // Trunk
+  const trunkGeo = new THREE.CylinderGeometry(0.3, 0.6, 4 + Math.random() * 2, 6);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a3a1a, roughness: 0.9 });
+  group.add(new THREE.Mesh(trunkGeo, trunkMat));
+
+  // Foliage layers (pine tree look)
+  const foliageColors = [0x2d6b1e, 0x1f5c14, 0x3a7a28];
+  for (let i = 0; i < 3 + Math.floor(Math.random() * 2); i++) {
+    const radius = 2.5 - i * 0.6 + Math.random() * 0.3;
+    const height = 3.5 - i * 0.5;
+    const fGeo = new THREE.ConeGeometry(radius, height, 7);
+    const fMat = new THREE.MeshStandardMaterial({
+      color: foliageColors[i % 3],
+      roughness: 0.8,
+    });
+    const cone = new THREE.Mesh(fGeo, fMat);
+    cone.position.y = 2 + i * 1.8;
+    group.add(cone);
+  }
+
+  group.position.set(x, y, z);
+  const scale = 0.7 + Math.random() * 0.6;
+  group.scale.set(scale, scale, scale);
+  return group;
+}
+
+function populateTrees() {
+  treePositions.length = 0;
+  for (let i = 0; i < CONFIG.treeCount; i++) {
+    const x = (Math.random() - 0.5) * CONFIG.worldSize * 0.8;
+    const z = (Math.random() - 0.5) * CONFIG.worldSize * 0.8;
+    const h = getTerrainHeight(x, z);
+    // Only place trees in grassy/mountain area
+    if (h > 2 && h < 60) {
+      const tree = createTree(x, h, z);
+      treeGroup.add(tree);
+      treePositions.push({ x, z });
+    }
+  }
+}
+populateTrees();
+
+// ─── Clouds ───
+const cloudMeshes = [];
+function createCloud() {
+  const group = new THREE.Group();
+  const cloudMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.85,
+    roughness: 1,
+    flatShading: true,
+  });
+
+  const count = 4 + Math.floor(Math.random() * 6);
+  for (let i = 0; i < count; i++) {
+    const r = 3 + Math.random() * 6;
+    const geo = new THREE.SphereGeometry(r, 8, 6);
+    const mesh = new THREE.Mesh(geo, cloudMat);
+    mesh.position.set(
+      (Math.random() - 0.5) * 14,
+      (Math.random() - 0.5) * 2,
+      (Math.random() - 0.5) * 8
+    );
+    mesh.scale.y = 0.4 + Math.random() * 0.3;
+    group.add(mesh);
+  }
+
+  return group;
+}
+
+function populateClouds() {
+  for (let i = 0; i < CONFIG.cloudCount; i++) {
+    const cloud = createCloud();
+    cloud.position.set(
+      (Math.random() - 0.5) * CONFIG.worldSize,
+      120 + Math.random() * 80,
+      (Math.random() - 0.5) * CONFIG.worldSize
+    );
+    scene.add(cloud);
+    cloudMeshes.push(cloud);
+  }
+}
+populateClouds();
+
+// ─── Runway ───
+function createRunway() {
+  const runwayGeo = new THREE.PlaneGeometry(40, 400, 1, 1);
+  runwayGeo.rotateX(-Math.PI / 2);
+  const runwayMat = new THREE.MeshStandardMaterial({
+    color: 0x333333,
+    roughness: 0.9,
+    metalness: 0.0,
+  });
+  const runway = new THREE.Mesh(runwayGeo, runwayMat);
+  const h = getTerrainHeight(0, -150);
+  runway.position.set(0, h + 0.3, -150);
+  scene.add(runway);
+
+  // Runway markings
+  const markingMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  for (let i = -4; i <= 4; i += 2) {
+    const stripeGeo = new THREE.PlaneGeometry(1.5, 30, 1, 1);
+    stripeGeo.rotateX(-Math.PI / 2);
+    const stripe = new THREE.Mesh(stripeGeo, markingMat);
+    stripe.position.set(i * 1.8, h + 0.35, -150 + i * 20);
+    scene.add(stripe);
+  }
+
+  // Center line
+  for (let z = -340; z <= 40; z += 8) {
+    const geo = new THREE.PlaneGeometry(0.5, 4, 1, 1);
+    geo.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, markingMat);
+    mesh.position.set(0, h + 0.36, z - 110);
+    scene.add(mesh);
+  }
+
+  // Threshold markings at each end
+  for (let i = -3; i <= 3; i++) {
+    const geo = new THREE.PlaneGeometry(5, 10, 1, 1);
+    geo.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, markingMat);
+    mesh.position.set(i * 8, h + 0.37, -150 - 195);
+    scene.add(mesh);
+
+    const mesh2 = mesh.clone();
+    mesh2.position.z = -150 + 195;
+    scene.add(mesh2);
+  }
+
+  // Runway lights
+  for (let z = -345; z <= 45; z += 15) {
+    const lightGeo = new THREE.SphereGeometry(0.3, 6, 6);
+    const greenMat = new THREE.MeshBasicMaterial({ color: 0x00ff44 });
+    [-22, 22].forEach(x => {
+      const light = new THREE.Mesh(lightGeo, greenMat);
+      light.position.set(x, h + 0.6, z - 150);
+      scene.add(light);
+    });
+  }
+}
+createRunway();
+
+// ─── Airplane Model ───
+const airplane = new THREE.Group();
+
+// Fuselage
+const fuselageGeo = new THREE.CylinderGeometry(1.2, 0.8, 16, 12);
+fuselageGeo.rotateZ(Math.PI / 2);
+const fuselageMat = new THREE.MeshStandardMaterial({ color: 0xe8e8e8, roughness: 0.3, metalness: 0.4 });
+const fuselage = new THREE.Mesh(fuselageGeo, fuselageMat);
+airplane.add(fuselage);
+
+// Nose cone
+const noseGeo = new THREE.ConeGeometry(0.8, 4, 12);
+noseGeo.rotateZ(-Math.PI / 2);
+const nose = new THREE.Mesh(noseGeo, fuselageMat);
+nose.position.x = 10;
+airplane.add(nose);
+
+// Cockpit windows
+const cockpitGeo = new THREE.SphereGeometry(1.3, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+const cockpitMat = new THREE.MeshStandardMaterial({
+  color: 0x88ccff, roughness: 0.1, metalness: 0.6,
+  transparent: true, opacity: 0.5, side: THREE.DoubleSide,
+});
+const cockpit = new THREE.Mesh(cockpitGeo, cockpitMat);
+cockpit.position.set(3, 0.8, 0);
+cockpit.scale.set(1.5, 0.6, 1);
+airplane.add(cockpit);
+
+// Wings
+const wingShape = new THREE.Shape();
+wingShape.moveTo(0, 0);
+wingShape.lineTo(-3, 7);
+wingShape.lineTo(-4, 8);
+wingShape.lineTo(-4, 8.5);
+wingShape.lineTo(-3, 7.5);
+wingShape.lineTo(0, 7);
+wingShape.closePath();
+
+const wingExtrudeSettings = { depth: 0.2, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05 };
+const wingGeo = new THREE.ExtrudeGeometry(wingShape, wingExtrudeSettings);
+const wingMat = new THREE.MeshStandardMaterial({ color: 0xd0d0d0, roughness: 0.4, metalness: 0.3 });
+
+const leftWing = new THREE.Mesh(wingGeo, wingMat);
+leftWing.position.set(-1, -0.5, 0);
+airplane.add(leftWing);
+
+const rightWing = new THREE.Mesh(wingGeo, wingMat);
+rightWing.position.set(-1, -0.5, 0);
+rightWing.rotation.x = Math.PI;
+rightWing.scale.z = -1;
+airplane.add(rightWing);
+
+// Wing tips (colored)
+const tipGeo = new THREE.BoxGeometry(0.3, 0.3, 2);
+const redMat = new THREE.MeshBasicMaterial({ color: 0xff2200 });
+const greenMat = new THREE.MeshBasicMaterial({ color: 0x22ff00 });
+const leftTip = new THREE.Mesh(tipGeo, redMat);
+leftTip.position.set(-1, -0.5, 8);
+airplane.add(leftTip);
+const rightTip = new THREE.Mesh(tipGeo, greenMat);
+rightTip.position.set(-1, -0.5, -8);
+airplane.add(rightTip);
+
+// Engine nacelles
+const nacelleGeo = new THREE.CylinderGeometry(0.6, 0.5, 3, 8);
+nacelleGeo.rotateZ(Math.PI / 2);
+const nacelleMat = new THREE.MeshStandardMaterial({ color: 0x444444, roughness: 0.6 });
+
+const leftNacelle = new THREE.Mesh(nacelleGeo, nacelleMat);
+leftNacelle.position.set(-1, -1.2, 3);
+airplane.add(leftNacelle);
+
+const rightNacelle = new THREE.Mesh(nacelleGeo, nacelleMat);
+rightNacelle.position.set(-1, -1.2, -3);
+airplane.add(rightNacelle);
+
+// Tail fin (vertical stabilizer)
+const tailShape = new THREE.Shape();
+tailShape.moveTo(0, 0);
+tailShape.lineTo(1.5, 3.5);
+tailShape.lineTo(-2.5, 3.5);
+tailShape.lineTo(-3, 0);
+tailShape.closePath();
+
+const tailGeo = new THREE.ExtrudeGeometry(tailShape, { depth: 0.15, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05 });
+const tailMat = new THREE.MeshStandardMaterial({ color: 0xcc0000, roughness: 0.4 });
+const tailFin = new THREE.Mesh(tailGeo, tailMat);
+tailFin.position.set(-9, 0.5, -0.075);
+airplane.add(tailFin);
+
+// Tail stripe
+const stripeGeo = new THREE.BoxGeometry(2.8, 0.6, 0.3);
+const stripeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const tailStripe = new THREE.Mesh(stripeGeo, stripeMat);
+tailStripe.position.set(-9, 2.5, 0);
+airplane.add(tailStripe);
+
+// Horizontal stabilizer
+const hStabGeo = new THREE.BoxGeometry(3, 0.15, 7);
+const hStab = new THREE.Mesh(hStabGeo, wingMat);
+hStab.position.set(-9.5, 0, 0);
+airplane.add(hStab);
+
+// Propeller (for visual flair)
+const propGroup = new THREE.Group();
+propGroup.position.set(8.2, 0, 0);
+for (let i = 0; i < 4; i++) {
+  const bladeGeo = new THREE.BoxGeometry(0.15, 3.5, 0.6);
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5 });
+  const blade = new THREE.Mesh(bladeGeo, bladeMat);
+  blade.rotation.z = (Math.PI / 2) * i;
+  propGroup.add(blade);
+}
+propGroup.name = 'propeller';
+airplane.add(propGroup);
+
+// Landing gear
+const gearMaterials = [0x333333, 0x555555];
+const wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.3, 8);
+const legGeo = new THREE.CylinderGeometry(0.12, 0.12, 2.5, 6);
+
+function createGear(x, z) {
+  const group = new THREE.Group();
+  const leg = new THREE.Mesh(legGeo, gearMaterials[0]);
+  leg.position.y = -1.2;
+  group.add(leg);
+  const wheel = new THREE.Mesh(wheelGeo, gearMaterials[1]);
+  wheel.rotation.x = Math.PI / 2;
+  wheel.position.y = -2.5;
+  group.add(wheel);
+  group.position.set(x, 0, z);
+  return { group, x, z };
+}
+
+const noseGear = createGear(7, 0);
+const mainGearL = createGear(-3, 3);
+const mainGearR = createGear(-3, -3);
+
+[noseGear, mainGearL, mainGearR].forEach(g => {
+  airplane.add(g.group);
+  g.group.visible = plane.gearDown;
+});
+
+airplane.position.copy(plane.pos);
+scene.add(airplane);
+
+// ─── HUD Canvas ───
+const hudCanvas = document.createElement('canvas');
+hudCanvas.width = window.innerWidth;
+hudCanvas.height = window.innerHeight;
+const hudCtx = hudCanvas.getContext('2d');
+document.body.appendChild(hudCanvas);
+
+function drawHUD() {
+  const W = hudCanvas.width, H = hudCanvas.height;
+  hudCtx.clearRect(0, 0, W, H);
+
+  // Center crosshair
+  const cx = W / 2, cy = H / 2;
+  hudCtx.strokeStyle = 'rgba(0,255,100,0.7)';
+  hudCtx.lineWidth = 2;
+  hudCtx.beginPath();
+  hudCtx.moveTo(cx - 30, cy); hudCtx.lineTo(cx - 10, cy);
+  hudCtx.moveTo(cx + 10, cy); hudCtx.lineTo(cx + 30, cy);
+  hudCtx.moveTo(cx, cy - 30); hudCtx.lineTo(cx, cy - 10);
+  hudCtx.stroke();
+
+  // Horizon line (from attitude)
+  const euler = new THREE.Euler().setFromQuaternion(plane.quat, 'YXZ');
+  const pitchDeg = THREE.MathUtils.radToDeg(euler.x);
+  const rollDeg = THREE.MathUtils.radToDeg(euler.z);
+
+  hudCtx.save();
+  hudCtx.translate(cx, cy);
+  hudCtx.rotate(THREE.MathUtils.degToRad(-rollDeg));
+  hudCtx.strokeStyle = 'rgba(0,255,100,0.5)';
+  hudCtx.lineWidth = 2;
+  const horizonY = pitchDeg * 3;
+  hudCtx.beginPath();
+  hudCtx.moveTo(-200, horizonY);
+  hudCtx.lineTo(200, horizonY);
+  hudCtx.stroke();
+
+  // Pitch lines
+  for (let p = -30; p <= 30; p += 10) {
+    if (p === 0) continue;
+    const y = horizonY + p * 3;
+    const w = Math.abs(p) % 20 === 0 ? 60 : 30;
+    hudCtx.strokeStyle = 'rgba(0,255,100,' + (Math.abs(p) % 20 === 0 ? 0.4 : 0.2) + ')';
+    hudCtx.beginPath();
+    hudCtx.moveTo(-w, y);
+    hudCtx.lineTo(w, y);
+    hudCtx.stroke();
+    // Numbers
+    if (Math.abs(p) % 20 === 0 && p !== 0) {
+      hudCtx.fillStyle = 'rgba(0,255,100,0.4)';
+      hudCtx.font = '12px Courier New';
+      hudCtx.fillText(p > 0 ? p + '' : p + '', w + 5, y + 4);
+    }
+  }
+  hudCtx.restore();
+
+  // Speed tape (left)
+  const speedKts = Math.max(0, Math.round(plane.speed * 1.94384));
+  hudCtx.fillStyle = 'rgba(0,255,100,0.8)';
+  hudCtx.font = 'bold 14px Courier New';
+  hudCtx.textAlign = 'right';
+  hudCtx.fillText('SPD', cx - 60, cy + 30);
+  hudCtx.font = 'bold 28px Courier New';
+  hudCtx.fillText(speedKts.toString().padStart(4, ' '), cx - 15, cy + 35);
+
+  // Altitude tape (right)
+  const altFt = Math.max(0, Math.round(plane.pos.y * 3.281));
+  hudCtx.fillStyle = 'rgba(0,255,100,0.8)';
+  hudCtx.font = 'bold 14px Courier New';
+  hudCtx.textAlign = 'left';
+  hudCtx.fillText('ALT', cx + 60, cy + 30);
+  hudCtx.font = 'bold 28px Courier New';
+  hudCtx.fillText(altFt.toString().padStart(5, ' '), cx + 15, cy + 35);
+
+  // Throttle bar
+  const throttlePct = Math.round(plane.throttle * 100);
+  hudCtx.textAlign = 'left';
+  hudCtx.fillStyle = 'rgba(255,255,100,0.7)';
+  hudCtx.font = '12px Courier New';
+  hudCtx.fillText('THR', 30, H - 70);
+
+  const barW = 100, barH = 8;
+  const barX = 55, barY = H - 95;
+  hudCtx.strokeStyle = 'rgba(255,255,100,0.4)';
+  hudCtx.strokeRect(barX, barY, barW, barH);
+  const grad = hudCtx.createLinearGradient(barX, barY, barX + barW, barY);
+  grad.addColorStop(0, '#22ff22');
+  grad.addColorStop(0.7, '#ffff22');
+  grad.addColorStop(1, '#ff4422');
+  hudCtx.fillStyle = grad;
+  hudCtx.fillRect(barX, barY, barW * plane.throttle, barH);
+
+  // Gear / flaps status (bottom center)
+  hudCtx.textAlign = 'center';
+  hudCtx.font = '13px Courier New';
+  const statusY = H - 45;
+  hudCtx.fillStyle = plane.gearDown ? '#00ff88' : '#ff6644';
+  hudCtx.fillText('GEAR: ' + (plane.gearDown ? 'DOWN' : 'UP'), cx, statusY);
+
+  const flapLabels = ['FLAPS UP', '1°', '5°', '15°'];
+  hudCtx.fillStyle = '#ffff88';
+  hudCtx.fillText(flapLabels[Math.round(plane.flaps)] + '   ', cx + 200, statusY);
+
+  // Heading indicator (bottom)
+  const headingDeg = THREE.MathUtils.radToDeg(euler.y) % 360;
+  const hStr = ((Math.round(headingDeg) + 360) % 360).toString().padStart(3, '0') + '°';
+  hudCtx.fillStyle = '#ffff88';
+  hudCtx.fillText('HDG: ' + hStr, cx, statusY + 20);
+
+  // Vertical speed
+  hudCtx.textAlign = 'right';
+  hudCtx.font = '12px Courier New';
+  hudCtx.fillStyle = 'rgba(0,255,100,0.6)';
+  hudCtx.fillText('V/S: ' + (plane.speed * Math.sin(euler.x) * 196.85).toFixed(0), cx - 60, cy + 55);
+}
+
+// ─── Minimap ───
+const minimapCanvas = document.getElementById('minimap-canvas');
+const minimapCtx = minimapCanvas.getContext('2d');
+
+function drawMinimap() {
+  const W = 160, H = 160;
+  minimapCtx.fillStyle = '#001a00';
+  minimapCtx.fillRect(0, 0, W, H);
+
+  // Draw terrain hint (very simple)
+  const px = plane.pos.x, pz = plane.pos.z;
+  const scale = W / CONFIG.worldSize * 2.5;
+  const cx = W / 2, cy = H / 2;
+
+  // Grid lines for terrain features
+  minimapCtx.strokeStyle = 'rgba(0,100,0,0.2)';
+  minimapCtx.lineWidth = 1;
+  for (let x = -CONFIG.worldSize/2; x < CONFIG.worldSize/2; x += 200) {
+    const sx = cx + (x - px) * scale;
+    if (sx > 0 && sx < W) {
+      minimapCtx.beginPath();
+      minimapCtx.moveTo(sx, 0);
+      minimapCtx.lineTo(sx, H);
+      minimapCtx.stroke();
+    }
+  }
+
+  // Runway on minimap
+  const rMinimapX = cx + (0 - px) * scale;
+  const rMinimapY = cy + (-150 - pz) * scale;
+  if (rMinimapX > -20 && rMinimapX < W + 20 && rMinimapY > -20 && rMinimapY < H + 20) {
+    minimapCtx.save();
+    minimapCtx.translate(rMinimapX, rMinimapY);
+    minimapCtx.fillStyle = '#333';
+    minimapCtx.fillRect(-3 * scale, -100 * scale, 6 * scale, 200 * scale);
+    minimapCtx.restore();
+  }
+
+  // Trees (tiny dots)
+  minimapCtx.fillStyle = 'rgba(40,120,40,0.4)';
+  for (const tp of treePositions) {
+    const sx = cx + (tp.x - px) * scale;
+    const sy = cy + (tp.z - pz) * scale;
+    if (sx > 0 && sx < W && sy > 0 && sy < H) {
+      minimapCtx.fillRect(sx, sy, 1.5, 1.5);
+    }
+  }
+
+  // Water bodies hint
+  minimapCtx.fillStyle = 'rgba(30,80,160,0.2)';
+  for (let x = -CONFIG.worldSize/2; x < CONFIG.worldSize/2; x += 400) {
+    for (let z = -CONFIG.worldSize/2; z < CONFIG.worldSize/2; z += 400) {
+      const h = getTerrainHeight(x, z);
+      if (h <= CONFIG.seaLevel + 1) {
+        const sx = cx + (x - px) * scale;
+        const sy = cy + (z - pz) * scale;
+        minimapCtx.fillRect(sx - 50 * scale, sy - 50 * scale, 100 * scale, 100 * scale);
+      }
+    }
+  }
+
+  // Aircraft indicator (always center)
+  minimapCtx.save();
+  const euler2 = new THREE.Euler().setFromQuaternion(plane.quat, 'YXZ');
+  minimapCtx.translate(cx, cy);
+  minimapCtx.rotate(euler2.y + Math.PI); // rotate so north is up, plane points up
+
+  // Triangle for plane
+  minimapCtx.fillStyle = '#ffff00';
+  minimapCtx.strokeStyle = '#ff8800';
+  minimapCtx.lineWidth = 1;
+  minimapCtx.beginPath();
+  minimapCtx.moveTo(0, -8);
+  minimapCtx.lineTo(-5, 5);
+  minimapCtx.lineTo(0, 2);
+  minimapCtx.lineTo(5, 5);
+  minimapCtx.closePath();
+  minimapCtx.fill();
+  minimapCtx.stroke();
+
+  // Direction indicator (compass rose)
+  const dirs = ['N', 'E', 'S', 'W'];
+  const angles = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+  minimapCtx.rotate(-euler2.y - Math.PI);
+  for (let i = 0; i < 4; i++) {
+    const a = angles[i] + Math.PI / 2; // compensate for rotation
+    const dx = Math.cos(a) * 14;
+    const dy = -Math.sin(a) * 14;
+    minimapCtx.fillStyle = dirs[i] === 'N' ? '#ff4444' : '#ffffff';
+    minimapCtx.font = '9px Courier New';
+    minimapCtx.textAlign = 'center';
+    minimapCtx.fillText(dirs[i], dx, dy + 3);
+  }
+
+  minimapCtx.restore();
+}
+
+// ─── Controls ───
+document.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyR') resetFlight();
+});
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+renderer.domElement.addEventListener('click', () => renderer.domElement.requestPointerLock());
+document.addEventListener('pointerlockchange', () => {
+  isLocked = document.pointerLockElement === renderer.domElement;
+});
+document.addEventListener('mousemove', e => {
+  if (isLocked) {
+    mouseY += e.movementY * 0.002;
+    mouseX -= e.movementX * 0.002;
+  }
+});
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  hudCanvas.width = window.innerWidth;
+  hudCanvas.height = window.innerHeight;
+});
+
+function resetFlight() {
+  plane.pos.set(0, 2.5, -180);
+  plane.quat.identity();
+  plane.speed = 0;
+  plane.throttle = 0.15;
+  plane.flaps = 0;
+  plane.gearDown = true;
+}
+
+// ─── Physics / Flight Model (simplified but fun) ───
+const GRAVITY = -9.81;
+const MAX_THRUST = 25;
+const ROLL_RATE_MAX = 1.5;
+const PITCH_RATE_MAX = 0.8;
+const YAW_RATE = 0.6;
+const DRAG_COEFF = 0.0003;
+
+function update(dt) {
+  time += dt;
+
+  // Input
+  let throttleTarget = plane.throttle;
+  if (keys['KeyW']) throttleTarget = Math.min(1, throttleTarget + dt * 0.4);
+  if (keys['KeyS']) throttleTarget = Math.max(0, throttleTarget - dt * 0.4);
+
+  // Smooth throttle
+  plane.throttle += (throttleTarget - plane.throttle) * dt * 5;
+
+  let flapsTarget = plane.flaps;
+  if (keys['KeyF']) flapsTarget = Math.min(3, plane.flaps + dt * 2);
+  if (keys['ShiftLeft']) flapsTarget = Math.max(0, plane.flaps - dt * 2);
+  plane.flaps += (flapsTarget - plane.flaps) * dt * 8;
+
+  // Mouse pitch/roll input
+  let targetPitch = mouseY * PITCH_RATE_MAX * 3;
+  let targetRoll = mouseX * ROLL_RATE_MAX * 3;
+
+  // Keyboard yaw
+  if (keys['KeyA']) targetRoll -= YAW_RATE * 0.5;
+  if (keys['KeyD']) targetRoll += YAW_RATE * 0.5;
+
+  // Roll trim
+  if (keys['KeyQ']) mouse = mouseY - dt * 0.3;
+  if (keys['KeyE']) mouseY += dt * 0.3;
+
+  // Reset inputs each frame
+  const currentPitch = targetPitch;
+  const currentRoll = targetRoll;
+
+  // Prop spin speed
+  const prop = airplane.getObjectByName('propeller');
+  if (prop) {
+    prop.rotation.x += plane.throttle * dt * 80 + 10;
+  }
+
+  // Acceleration from thrust
+  const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(plane.quat);
+  const thrust = plane.throttle * MAX_THRUST;
+  const drag = plane.speed * plane.speed * DRAG_COEFF;
+  let accel = thrust - drag;
+
+  // Gravity effect on speed (climb/descent)
+  const verticalSpeed = forward.y * plane.speed;
+  accel -= GRAVITY * Math.sin(Math.asin(forward.y)) * 0.5;
+
+  // Lift calculation (simplified)
+  // More flaps = more lift at low speed, less drag penalty
+  const flapLiftBonus = 1 + plane.flaps * 0.15;
+  const minSpeedForLift = 8 / flapLiftBonus;
+  const lift = Math.max(0, (plane.speed - minSpeedForLift)) * 2.0 * flapLiftBonus;
+
+  // Speed update
+  plane.speed += accel * dt;
+  plane.speed = Math.max(0, plane.speed);
+
+  // Apply thrust vector
+  plane.pos.add(forward.clone().multiplyScalar(plane.speed * dt));
+
+  // Gravity
+  plane.pos.y += GRAVITY * dt;
+
+  // Lift (up relative to plane)
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(plane.quat);
+  plane.pos.add(up.clone().multiplyScalar(lift * dt));
+
+  // Terrain collision
+  const terrainH = getTerrainHeight(plane.pos.x, plane.pos.z);
+  const gearBottom = plane.gearDown ? -2.5 : 0;
+  if (plane.pos.y < terrainH + gearBottom) {
+    plane.pos.y = terrainH + gearBottom;
+    // Bounce or crash
+    if (Math.abs(forward.y) > 0.1 || plane.speed > 60) {
+      // Rough landing - slow down
+      plane.speed *= 0.97;
+      plane.pos.y = terrainH + gearBottom + 0.5;
+    } else {
+      // Soft crash on water?
+      if (terrainH <= CONFIG.seaLevel + 1) {
+        plane.speed *= 0.98;
+      }
+    }
+  }
+
+  // Water surface
+  if (plane.pos.y < CONFIG.seaLevel && plane.speed < 20) {
+    plane.pos.y = CONFIG.seaLevel;
+    plane.speed *= 0.97;
+  }
+
+  // Flight dynamics - apply rotation
+  const rollFactor = Math.min(plane.speed / 30, 1);
+
+  // Pitch toward target
+  const pitchAmount = currentPitch * dt * (0.5 + plane.throttle * 0.5) * rollFactor;
+  const pitchQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -pitchAmount);
+
+  // Roll toward target
+  const rollAmount = currentRoll * dt * (0.5 + plane.throttle * 0.5) * rollFactor;
+  const rollQuat = new THREE.Quaternion().setFromAxisAngle(forward.clone(), rollAmount);
+
+  // Yaw from roll (auto-coordination, simplified)
+  const yawFromRoll = Math.sin(THREE.MathUtils.degToRad(currentRoll)) * dt * 0.3;
+  const yawQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawFromRoll);
+
+  plane.quat.multiply(pitchQuat).multiply(rollQuat).multiply(yawQuat);
+  plane.quat.normalize();
+
+  // Stall recovery - auto-level at very low speed and altitude
+  if (plane.speed < minSpeedForLift * 0.8 && plane.pos.y > CONFIG.seaLevel + 20) {
+    const targetQuat = new THREE.Quaternion();
+    const targetEuler = new THREE.Euler(0, Math.atan2(forward.x, forward.z), 0);
+    targetQuat.setFromEuler(targetEuler);
+    plane.quat.slerp(targetQuat, dt * 0.5);
+  }
+
+  // Wind from clouds
+  const windStrength = 3;
+  const windX = Math.sin(time * 0.1) * windStrength;
+  const windZ = Math.cos(time * 0.08) * windStrength;
+
+  // Update airplane mesh
+  airplane.position.copy(plane.pos);
+  airplane.quaternion.copy(plane.quat);
+
+  // Propeller visual
+  if (prop) prop.rotation.x += plane.throttle * dt * 120 + 15;
+
+  // Camera follow (slight lag for realism)
+  const camDist = 35;
+  const camHeight = 8;
+  const idealCamPos = plane.pos.clone()
+    .sub(forward.clone().multiplyScalar(camDist))
+    .add(up.clone().multiplyScalar(camHeight));
+
+  // Add mouse offset for camera steering
+  idealCamPos.y += mouseY * -10;
+
+  camera.position.lerp(idealCamPos, dt * 4);
+  const lookTarget = plane.pos.clone().add(forward.clone().multiplyScalar(50));
+  camera.lookAt(lookTarget);
+
+  // Update sun position relative to camera (far away)
+  sunMesh.position.copy(camera.position).normalize().multiplyScalar(800);
+  glowMesh.position.copy(sunMesh.position);
+
+  // Move clouds slowly with wind
+  cloudMeshes.forEach(cloud => {
+    cloud.position.x += windX * dt;
+    cloud.position.z += windZ * dt;
+    // Wrap around
+    const halfWorld = CONFIG.worldSize / 2;
+    if (cloud.position.x > halfWorld) cloud.position.x -= CONFIG.worldSize;
+    if (cloud.position.x < -halfWorld) cloud.position.x += CONFIG.worldSize;
+    if (cloud.position.z > halfWorld) cloud.position.z -= CONFIG.worldSize;
+    if (cloud.position.z < -halfWorld) cloud.position.z += CONFIG.worldSize;
+  });
+
+  // Gear swing animation
+  const gearTargetY = plane.gearDown ? 1 : 0;
+  [noseGear, mainGearL, mainGearR].forEach(g => {
+    g.group.rotation.x = THREE.MathUtils.lerp(g.group.rotation.x, (g === noseGear ? -gearTargetY : -gearTargetY), dt * 6);
+  });
+
+  // Update fog to match camera
+  scene.fog.near = 300;
+  scene.fog.far = 1500 + plane.speed * 5;
+
+  // Update sky color based on altitude
+  const altFactor = Math.min(plane.pos.y / 400, 1);
+  const r = THREE.MathUtils.lerp(0.39, 0.08, altFactor);
+  const g = THREE.MathUtils.lerp(0.68, 0.12, altFactor);
+  const b = THREE.MathUtils.lerp(0.75, 0.4, altFactor);
+  scene.background.setRGB(r, g, b);
+}
+
+// ─── Game Loop ───
+let lastTime = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  update(dt);
+  drawHUD();
+  drawMinimap();
+  renderer.render(scene, camera);
+}
+
+// Start at runway
+plane.pos.set(0, 2.5, -180);
+animate(performance.now());
+
+// Hide controls hint after a few seconds
+setTimeout(() => {
+  document.getElementById('controls-hint').style.opacity = '0';
+}, 6000);
+
+</script>
+</body>
+</html>

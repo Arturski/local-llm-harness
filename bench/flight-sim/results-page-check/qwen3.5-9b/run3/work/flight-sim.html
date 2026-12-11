@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Sky Pilot - Flight Simulator</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #87CEEB; }
+        #info {
+            position: absolute; top: 10px; left: 10px;
+            color: white; font-family: monospace; font-size: 14px;
+            text-shadow: 1px 1px 2px black; pointer-events: none;
+        }
+        #hud {
+            position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+            color: white; font-family: monospace; font-size: 18px; text-shadow: 1px 1px 2px black;
+        }
+        #instructions {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: white; font-family: monospace; font-size: 24px; text-shadow: 2px 2px 4px black;
+            background: rgba(0,0,0,0.7); padding: 30px; border-radius: 10px;
+            cursor: pointer; text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div id="info">Sky Pilot Flight Simulator - No WiFi Edition! ✈️</div>
+    <div id="hud"></div>
+    <div id="instructions">Click to Start Flying!<br><br>WASD = Forward/Back<br>Arrows = Left/Right/Uplight<br>Q/E = Roll left/right<br>Space = Slow down</div>
+
+    <!-- Load Three.js from CDN -->
+    <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+
+    <script>
+        // Scene setup
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB); // Sky blue
+        scene.fog = new THREE.Fog(0x87CEEB, 200, 1500);
+
+        // Camera
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 3000);
+        
+        // Renderer
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        // Light
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+        directionalLight.position.set(100, 200, 50);
+        directionalLight.castShadow = true;
+        directionalLight.shadow.mapSize.width = 1024;
+        directionalLight.shadow.mapSize.height = 1024;
+        scene.add(directionalLight);
+
+        // Ground terrain (procedural hills)
+        function createTerrain() {
+            const geometry = new THREE.PlaneGeometry(3000, 3000, 50, 50);
+            
+            const posAttribute = geometry.attributes.position;
+            for (let i = 0; i < posAttribute.count; i++) {
+                const x = posAttribute.getX(i);
+                let height = Math.sin(x * 0.01) * 40 + 
+                            Math.cos(y === undefined ? 0 : y * 0.008) * 30 +
+                            Math.sin((x * 0.5 + Math.random() * 100)) * 15;
+
+                posAttribute.setZ(i, height);
+            }
+            geometry.computeVertexNormals();
+
+            const material = new THREE.MeshPhongMaterial({ 
+                color: 0x2d8a3e,
+                flatShading: false,
+                shininess: 5
+            });
+            
+            const terrain = new THREE.Mesh(geometry, material);
+            terrain.rotation.x = Math.PI / 2;
+            terrain.receiveShadow = true;
+            scene.add(terrain);
+
+            // Add some random trees/vegetation
+            for (let i = 0; i < 300; i++) {
+                createTree();
+            }
+
+            return terrain;
+        }
+
+        function createTree() {
+            const treeGroup = new THREE.Group();
+            
+            // Trunk
+            const trunkGeo = new THREE.CylinderGeometry(1, 2, 8, 6);
+            const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5C4033 });
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+            trunk.position.y = 4;
+            treeGroup.add(trunk);
+
+            // Leaves (simple cones)
+            for (let i = 0; i < 2; i++) {
+                const leavesGeo = new THREE.ConeGeometry(5 - i*1.5, 7, 8);
+                const leavesMat = new THREE.MeshLambertMaterial({ color: 0x2d8a3e });
+                const leaves = new THREE.Mesh(leavesGeo, leavesMat);
+                leaves.position.y = 10 - i * 3;
+                treeGroup.add(leaves);
+            }
+
+            // Random position on terrain
+            const x = (Math.random() - 0.5) * 2800;
+            const z = (Math.random() - 0.5) * 2800;
+            treeGroup.position.set(x, 1, z);
+
+            scene.add(treeGroup);
+        }
+
+        // Clouds
+        function createCloud() {
+            const cloudGroup = new THREE.Group();
+            
+            // Make fluffy clouds with multiple spheres
+            for (let i = 0; i < 6; i++) {
+                const sphere = new THREE.Mesh(
+                    new THREE.SphereGeometry(12, 8, 8),
+                    new THREE.MeshLambertMaterial({ color: 0xffffff })
+                );
+                sphere.position.set(
+                    (Math.random() - 0.5) * 18,
+                    (Math.random() - 0.5) * 8 + 2,
+                    (Math.random() - 0.5) * 24
+                );
+                cloudGroup.add(sphere);
+            }
+
+            // Random position in sky
+            const x = (Math.random() - 0.5) * 1800;
+            const z = (Math.random() - 0.5) * 1800;
+            const y = 100 + Math.random() * 300;
+            cloudGroup.position.set(x, y, z);
+
+            return cloudGroup;
+        }
+
+        // Create clouds
+        for (let i = 0; i < 50; i++) {
+            scene.add(createCloud());
+        }
+
+        // Aircraft - simple custom model
+        function createAirplane() {
+            const plane = new THREE.Group();
+
+            // Fuselage (main body)
+            const fuselageGeo = new THREE.BoxGeometry(2, 3, 15);
+            const fuselageMat = new THREE.MeshPhongMaterial({ color: 0xcccccc });
+            const fuselage = new THREE.Mesh(fuselageGeo, fuselageMat);
+            plane.add(fuselage);
+
+            // Cockpit windows
+            const cockpitGeo = new THREE.BoxGeometry(1.8, 2, 5);
+            const cockpitMat = new THREE.MeshPhongMaterial({ color: 0x87CEEB, transparent: true, opacity: 0.7 });
+            const cockpit = new THREE.Mesh(cockpitGeo, cockpitMat);
+            cockpit.position.set(0, 1.5, 6);
+            plane.add(cockpit);
+
+            // Wings (main)
+            const wingGeo = new THREE.BoxGeometry(28, 1.5, 3);
+            const wingMat = new THREE.MeshPhongMaterial({ color: 0xffffff });
+            const wing = new THREE.Mesh(wingGeo, wingMat);
+            wing.position.set(0, 0, 3);
+            plane.add(wing);
+
+            // Tail wings (horizontal)
+            const tailGeo = new THREE.BoxGeometry(10, 1.5, 2);
+            const tail = new THREE.Mesh(tailGeo, wingMat);
+            tail.position.set(0, 0, -8);
+            plane.add(tail);
+
+            // Vertical stabilizer (tail fin)
+            const vTailGeo = new THREE.BoxGeometry(1.5, 6, 3);
+            const vTail = new THREE.Mesh(vTailGeo, wingMat);
+            vTail.position.set(0, 2, -8);
+            plane.add(vTail);
+
+            // Propeller
+            const propellerGroup = new THREE.Group();
+            propellerGroup.position.set(0, 0, 9.5);
+            
+            const bladeGeo = new THREE.BoxGeometry(32, 0.5, 2);
+            const bladeMat = new THREE.MeshPhongMaterial({ color: 0x333333 });
+            const blade1 = new THREE.Mesh(bladeGeo, bladeMat);
+            const blade2 = new THREE.Mesh(bladeGeo, bladeMat);
+            blade2.rotation.y = Math.PI / 2;
+
+            const spinnerGeo = new THREE.CylinderGeometry(0.8, 1.5, 0.8, 16);
+            const spinnerMat = new THREE.MeshPhongMaterial({ color: 0xcccccc });
+            const spinner = new THREE.Mesh(spinnerGeo, spinnerMat);
+
+            propellerGroup.add(blade1);
+            propellerGroup.add(blade2);
+            propellerGroup.add(spinner);
+            plane.add(propellerGroup);
+
+            // Add to scene at starting position
+            return plane;
+        }
+
+        const airplane = createAirplane();
+        airplane.position.set(0, 50, -200);
+        scene.add(airplane);
+
+        // Physics variables
+        let speed = 0.6;
+        
+        const physics = {
+            maxSpeed: 1.2,
+            minSpeed: 0.1,
+            acceleration: 0.015,
+            pitchSpeed: 0.03,
+            rollSpeed: 0.04,
+            yawSpeed: 0.025,
+            gravity: -0.008,
+            lift: 0.006,
+            drag: 0.997
+        };
+
+        // Controls
+        const keys = {};
+
+        document.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === 'w' || key === 'arrowup') keys.w = true;
+            else if (key === 'a' || key === 'arrowleft') keys.a = true;
+            else if (key === 's' || key === 'arrown') keys.s = true;
+            else if (key === 'd' || key === 'arrowright') keys.d = true;
+            else if (key === 'q') keys.q = true;
+            else if (key === 'e') keys.e = true;
+            else if (key === ' ') keys.space = true;
+        });
+
+        document.addEventListener('keyup', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === 'w' || key === 'arrowup') keys.w = false;
+            else if (key === 'a' || key === 'arrowleft') keys.a = false;
+            else if (key === 's' || key === 'arrown') keys.s = false;
+            else if (key === 'd' || key === 'arrowright') keys.d = false;
+            else if (key === 'q') keys.q = false;
+            else if (key === 'e') keys.e = false;
+            else if (key === ' ') keys.space = false;
+        });
+
+        // Hide instructions on click
+        document.getElementById('instructions').addEventListener('click', function() {
+            this.style.display = 'none';
+        });
+
+        // Game loop
+        function update() {
+            // Speed control
+            if (keys.w) speed += physics.acceleration;
+            if (keys.s) speed -= physics.acceleration;
+
+            speed = Math.max(physics.minSpeed, Math.min(speed, physics.maxSpeed));
+
+            // Apply drag to speed
+            speed *= physics.drag;
+
+            // Pitch (up/down) - W/Up and S/Down
+            let pitchInput = 0;
+            if (keys.w || keys.arrowup) pitchInput += 1;
+            if (keys.s || keys.arrown) pitchInput -= 1;
+            
+            // Roll (left/right) - A/Q and D/E
+            let rollInput = 0;
+            if (keys.a || keys.q) rollInput += 1;
+            if (keys.d || keys.e) rollInput -= 1;
+
+            // Yaw - use arrow keys for yaw instead of WASD
+            let yawInput = 0;
+            if (keys.arrowleft) yawInput -= 0.5;
+            if (keys.arrowright) yawInput += 0.5;
+
+            // Apply rotations with damping
+            airplane.rotation.x += pitchInput * physics.pitchSpeed * 0.1;
+            airplane.rotation.y += yawInput * physics.yawSpeed;
+            airplane.rotation.z += rollInput * physics.rollSpeed;
+
+            // Gravity and lift simulation
+            let verticalVelocity = 0;
+            if (airplane.position.y > 30) {
+                verticalVelocity = physics.gravity - (speed * speed * 1.5) * physics.lift;
+            } else {
+                verticalVelocity = 0;
+            }
+            
+            airplane.position.y += verticalVelocity;
+
+            // Terrain collision detection
+            const terrainHeightAtPosition = 30 + Math.sin(airplane.position.x * 0.01) * 40 + Math.cos(airplane.position.z * 0.008) * 30;
+            
+            if (airplane.position.y < terrainHeightAtPosition - 5) {
+                airplane.position.y = terrainHeightAtPosition - 5;
+                verticalVelocity = 0;
+            }
+
+            // Propeller rotation animation
+            const propGroup = airplane.children.find(c => c.type === 'Group' && c.children && c.children.length > 2);
+            if (propGroup) {
+                propGroup.rotation.x -= speed * 0.5;
+            }
+
+            // Update HUD
+            updateHUD();
+        }
+
+        function updateHUD() {
+            const hud = document.getElementById('hud');
+            const altitude = Math.round(airplane.position.y);
+            const pitchDeg = Math.round(-airplane.rotation.x * 180 / Math.PI);
+            const rollDeg = Math.round(-airplane.rotation.z * 180 / Math.PI);
+            
+            hud.innerHTML = `
+                <span style="margin:0 20px;">ALT: ${altitude} ft</span> | 
+                <span style="margin:0 20px;">SPEED: ${(speed * 250).toFixed(0)} mph</span> | 
+                <span style="margin:0 20px;">PITCH: ${pitchDeg}°</span> | 
+                <span style="margin:0 20px;">ROLL: ${rollDeg}°</span>
+            `;
+        }
+
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            update();
+            renderer.render(scene, camera);
+        }
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>

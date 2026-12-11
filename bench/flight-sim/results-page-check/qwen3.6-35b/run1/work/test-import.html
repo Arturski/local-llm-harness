@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html><head><title>Test Import</title></head><body>
+<script type="module">
+import * as THREE from './three.module.js';
+console.log('THREE.Scene:', typeof THREE.Scene);
+console.log('THREE.WebGLRenderer:', typeof THREE.WebGLRenderer);
+console.log('THREE.Mesh:', typeof THREE.Mesh);
+console.log('SUCCESS!');
+const canvas = document.createElement('canvas');
+document.body.appendChild(canvas);
+const renderer = new THREE.WebGLRenderer({ canvas });
+renderer.setSize(200, 200);
+console.log('Renderer created');
+</script>
+</body></html>

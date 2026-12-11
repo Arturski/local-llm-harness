@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""memory-consolidate - look through Pi's long-term memory for duplicates, contradictions and things that were
+only ever temporary, and write down what it would change. It never changes a memory itself.
+
+  memory-consolidate                 ask the model, write <memory>/proposals/<date>.json and a readable .md
+  memory-consolidate show            list the latest proposals, numbered
+  memory-consolidate apply N         carry out proposal N (the originals move to <memory>/archive/, never deleted)
+  memory-consolidate reject N        drop proposal N
+
+  --agent DIR     Pi settings folder holding memory/ (default ~/.pi/sandbox-agent; pi-host uses ~/.pi/agent)
+  --url URL       model API (default http://127.0.0.1:11435/v1)      --model NAME   (default qwen3.6:35b)
+  --if-idle       do nothing while a Pi session is running (for a nightly job)
+
+Kinds of proposal: merge (several memories state the same fact: one replaces them), conflict (two disagree:
+keep one, by default the newer), drop (it only mattered at the time).
+"""
+import datetime, json, os, re, shutil, subprocess, sys, urllib.request
+
+PROMPT = """You are tidying a small store of long-term memories that a coding assistant keeps about a user and their projects.
+Each memory is one file: a date, a scope (global, or a project folder), a title and a short text.
+
+Propose changes, and only these kinds:
+- "merge": two or more memories with the SAME scope state the same fact in different words. Give the files, and one title and text that says it once, keeping every detail.
+- "conflict": two memories with the same scope disagree about the same thing. Give both files and which to keep ("keep"): the newer one unless the older is clearly the considered decision.
+- "drop": a memory that only mattered at the time it was written (a mood, a one-off errand, a task that is finished) and is no use in a later session.
+
+Leave everything else alone. Memories about different things are not duplicates even if they share words. Most stores need few changes; proposing nothing is a fine answer.
+
+Reply with JSON only, in this shape:
+{"proposals": [{"kind": "merge", "files": ["a.md", "b.md"], "title": "...", "text": "...", "why": "..."},
+               {"kind": "conflict", "files": ["old.md", "new.md"], "keep": "new.md", "why": "..."},
+               {"kind": "drop", "files": ["x.md"], "why": "..."}]}
+
+The memories:
+"""
+
+
+def load(mem):
+    out = []
+    for name in sorted(os.listdir(mem)) if os.path.isdir(mem) else []:
+        if not name.endswith(".md"): continue
+        raw = open(os.path.join(mem, name)).read()
+        m = re.match(r"^---\n(.*?)\n---\n?(.*)$", raw, re.S)
+        head = dict((l.split(":", 1)[0].strip(), l.split(":", 1)[1].strip()) for l in (m.group(1) if m else "").split("\n") if ":" in l)
+        out.append({"file": name, "date": head.get("date", name[:10]), "scope": head.get("scope", "global"),
+                    "title": head.get("title", name), "text": (m.group(2) if m else raw).strip()})
+    return out
+
+
+def ask(url, model, memories):
+    listing = "\n".join("### %s\ndate: %s\nscope: %s\ntitle: %s\n%s\n" % (m["file"], m["date"], m["scope"], m["title"], m["text"]) for m in memories)
+    body = {"model": model, "stream": False, "max_tokens": 6000, "temperature": 0.2, "reasoning_effort": "low",
+            "response_format": {"type": "json_object"}, "messages": [{"role": "user", "content": PROMPT + listing}]}
+    req = urllib.request.Request(url.rstrip("/") + "/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
+    text = json.load(urllib.request.urlopen(req, timeout=900))["choices"][0]["message"].get("content") or ""
+    m = re.search(r"\{.*\}", text, re.S)
+    try: return json.loads(m.group(0)).get("proposals", []) if m else []
+    except ValueError: return []
+
+
+def valid(p, by_file):
+    """Keep only proposals that name existing files and make sense; the model's output is a suggestion, not trusted."""
+    files = p.get("files") if isinstance(p, dict) else None
+    if not isinstance(files, list) or not files or any(f not in by_file for f in files) or len(set(files)) != len(files): return None
+    kind, scopes = p.get("kind"), {by_file[f]["scope"] for f in files}
+    why = " ".join(str(p.get("why", "")).split())[:400]
+    if kind == "merge" and len(files) >= 2 and len(scopes) == 1 and str(p.get("text", "")).strip():
+        return {"kind": "merge", "files": files, "title": " ".join(str(p.get("title") or by_file[files[0]]["title"]).split())[:100],
+                "text": str(p["text"]).strip()[:1500], "why": why}
+    if kind == "conflict" and len(files) == 2 and len(scopes) == 1:
+        keep = p.get("keep") if p.get("keep") in files else max(files, key=lambda f: (by_file[f]["date"], f))
+        return {"kind": "conflict", "files": files, "keep": keep, "why": why}
+    if kind == "drop" and len(files) == 1: return {"kind": "drop", "files": files, "why": why}
+    return None
+
+
+def readable(props, by_file):
+    out = ["# Proposed changes to memory", "", "Nothing has been changed. Apply one with `memory-consolidate apply N`, or reject it with `reject N`.", ""]
+    for i, p in enumerate(props, 1):
+        out.append("## %d. %s%s" % (i, p["kind"], "  (done)" if p.get("done") else "  (rejected)" if p.get("rejected") else ""))
+        for f in p["files"]:
+            m = by_file.get(f)
+            out.append("- %s%s: %s" % (f, " (keep)" if p.get("keep") == f else "", (m["title"] + ". " + " ".join(m["text"].split())[:200]) if m else "(no longer there)"))
+        if p["kind"] == "merge": out += ["", "Becomes: **%s**. %s" % (p["title"], p["text"])]
+        out += ["", "Why: " + p["why"], ""]
+    if not props: out.append("No changes proposed.")
+    return "\n".join(out) + "\n"
+
+
+def main():
+    args = sys.argv[1:]
+    def flag(name, default=None):
+        if name in args:
+            i = args.index(name); v = args[i + 1]; del args[i:i + 2]; return v
+        return default
+    agent = os.path.expanduser(flag("--agent", "~/.pi/sandbox-agent"))
+    url, model = flag("--url", "http://127.0.0.1:11435/v1"), flag("--model", "qwen3.6:35b")
+    idle = "--if-idle" in args
+    if idle: args.remove("--if-idle")
+    if args and args[0] in ("-h", "--help"): print(__doc__); return
+    mem = os.path.join(agent, "memory"); pdir = os.path.join(mem, "proposals"); arch = os.path.join(mem, "archive")
+    memories = load(mem); by_file = {m["file"]: m for m in memories}
+    latest = sorted(f for f in os.listdir(pdir) if f.endswith(".json"))[-1:] if os.path.isdir(pdir) else []
+    cmd = args[0] if args else "propose"
+
+    if cmd == "propose":
+        if idle:
+            busy = subprocess.run("pgrep -f pi-coding-agent >/dev/null || docker ps --format '{{.Image}}' 2>/dev/null | grep -q '^pi-sandbox'", shell=True).returncode == 0
+            if busy: print("a Pi session is running: not now"); return
+        if len(memories) < 2: print("fewer than two memories: nothing to tidy"); return
+        props = [p for p in (valid(p, by_file) for p in ask(url, model, memories)) if p]
+        os.makedirs(pdir, exist_ok=True)
+        base = os.path.join(pdir, datetime.date.today().isoformat())
+        json.dump(props, open(base + ".json", "w"), indent=1)
+        open(base + ".md", "w").write(readable(props, by_file))
+        print("%d proposal%s written to %s.md (nothing changed)" % (len(props), "" if len(props) == 1 else "s", base))
+        return
+    if not latest: sys.exit("no proposals yet: run memory-consolidate first")
+    path = os.path.join(pdir, latest[0]); props = json.load(open(path))
+    if cmd == "show": print(readable(props, by_file)); return
+    if cmd in ("apply", "reject") and len(args) == 2 and args[1].isdigit() and 1 <= int(args[1]) <= len(props):
+        p = props[int(args[1]) - 1]
+        if p.get("done") or p.get("rejected"): sys.exit("proposal %s was already dealt with" % args[1])
+        if cmd == "reject": p["rejected"] = True
+        else:
+            if any(f not in by_file for f in p["files"]): sys.exit("a memory this proposal names is no longer there")
+            os.makedirs(arch, exist_ok=True)
+            gone = [f for f in p["files"] if f != p.get("keep")]
+            if p["kind"] == "merge":
+                today = datetime.date.today().isoformat()
+                slug = re.sub(r"[^a-z0-9]+", "-", p["title"].lower()).strip("-")[:50] or "note"
+                name = "%s-%s.md" % (today, slug); n = 2
+                while os.path.exists(os.path.join(mem, name)): name = "%s-%s-%d.md" % (today, slug, n); n += 1
+                open(os.path.join(mem, name), "w").write("---\ndate: %s\nscope: %s\ntitle: %s\n---\n%s\n" % (today, by_file[p["files"][0]]["scope"], p["title"], p["text"]))
+            for f in gone: shutil.move(os.path.join(mem, f), os.path.join(arch, f))
+            p["done"] = True
+            print("applied: %s; moved to archive: %s" % (p["kind"], ", ".join(gone)))
+        json.dump(props, open(path, "w"), indent=1)
+        open(path[:-5] + ".md", "w").write(readable(props, load(mem) and {m["file"]: m for m in load(mem)} or {}))
+        return
+    sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

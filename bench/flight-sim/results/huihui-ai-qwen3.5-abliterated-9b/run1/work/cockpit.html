@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cockpit Flight Sim</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            overflow: hidden; 
+            font-family: 'Courier New', monospace;
+            background: #000;
+        }
+        #canvas { display: block; }
+        #hud {
+            position: fixed;
+            color: #0ff;
+            font-size: 14px;
+            text-shadow: 0 0 4px #0ff;
+            pointer-events: none;
+            padding: 10px;
+            opacity: 0.8;
+        }
+        #hud.top { top: 20px; left: 20px; }
+        #hud.bottom { bottom: 20px; left: 20px; }
+        #hud.right { top: 20px; right: 20px; text-align: right; }
+        #speedometer { bottom: 100px; right: 20px; }
+        #compass { bottom: 60px; right: 20px; }
+        #altitude { top: 20px; right: 20px; }
+        .label { font-size: 10px; color: #888; display: block; }
+        .value { font-size: 18px; font-weight: bold; }
+        .control {
+            position: fixed;
+            bottom: 20px;
+            padding: 8px 16px;
+            background: rgba(0, 255, 255, 0.3);
+            border: 1px solid #0ff;
+            color: #fff;
+            cursor: pointer;
+            font-size: 12px;
+            border-radius: 4px;
+            transition: all 0.3s;
+            pointer-events: auto;
+        }
+        .control:hover { background: rgba(0, 255, 255, 0.5); transform: scale(1.1); }
+        #menu {
+            position: fixed;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.7);
+            padding: 30px;
+            border: 2px solid #0ff;
+            border-radius: 8px;
+            color: #0ff;
+            text-align: center;
+        }
+        #menu h1 { margin-bottom: 20px; font-size: 24px; }
+        #menu button {
+            margin: 10px;
+            padding: 10px 20px;
+            background: transparent;
+            border: 1px solid #0ff;
+            color: #0ff;
+            cursor: pointer;
+            font-size: 14px;
+            min-width: 100px;
+        }
+        #menu button:hover { background: rgba(0, 255, 255, 0.3); }
+    </style>
+</head>
+<body>
+    <div id="menu">
+        <h1>✈️ COCKPIT SIM ✈️</h1>
+        <p>Click and drag to fly! Use arrows to control.</p>
+        <button id="start-btn">START FLIGHT</button>
+    </div>
+
+    <div id="hud" class="top"></div>
+    <div id="hud" class="right">
+        <span class="label">SPEED</span>
+        <div id="speed">0</div>
+        <span class="label">ALTITUDE</span>
+        <div id="altitude">0</div>
+        <span class="label">DISTANCE</span>
+        <div id="distance">0</div>
+    </div>
+    <div id="hud" class="bottom">
+        <span class="label">COMPASS</span>
+        <div id="compass">340°</div>
+        <span class="label">TIME</span>
+        <div id="time"></div>
+        <span class="label">SCORE</span>
+        <div id="score">0</div>
+    </div>
+    <div id="speedometer">
+        <span class="label">KNOTS</span>
+        <div id="knots">250</div>
+    </div>
+    <div id="compass">
+        <span class="label">HEADING</span>
+        <div id="compass-val">340°</div>
+    </div>
+
+    <script src="~/lib/js/three/three.module.js"></script>
+    <script>
+        // Flight Sim Script
+        const THREE = window.THREE;
+
+        // Scene setup
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x001a33, 0.002);
+
+        // Camera - cockpit view
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 5000);
+        camera.position.set(0, 0, 80);
+
+        // Renderer
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        document.body.appendChild(renderer.domElement);
+
+        // Create a custom cockpit mesh (subtle frame)
+        function createCockpit() {
+            const group = new THREE.Group();
+            
+            // Front windshield frame
+            const frameGeo = new THREE.BoxGeometry(60, 40, 2);
+            const frameMat = new THREE.MeshStandardMaterial({
+                color: 0x112233,
+                transparent: true,
+                opacity: 0.8
+            });
+            const frame = new THREE.Mesh(frameGeo, frameMat);
+            frame.position.z = 21;
+            group.add(frame);
+
+            // Rear frame
+            const rearFrameGeo = new THREE.BoxGeometry(40, 28, 2);
+            const rearFrame = new THREE.Mesh(rearFrameGeo, frameMat);
+            rearFrame.position.z = 19;
+            group.add(rearFrame);
+
+            // Windshield glass
+            const glassMat = new THREE.MeshPhysicalMaterial({
+                color: 0xaaddff,
+                transparent: true,
+                opacity: 0.15,
+                roughness: 0.2,
+                metalness: 0.3
+            });
+            const glass = new THREE.Mesh(new THREE.PlaneGeometry(56, 34), glassMat);
+            glass.position.z = 15;
+            group.add(glass);
+
+            return group;
+        }
+
+        const cockpit = createCockpit();
+        scene.add(cockpit);
+
+        // Clouds
+        function createCloud(x, y, z, scale, speed = 1) {
+            const cloudGroup = new THREE.Group();
+            const cloudGeo = new THREE.SphereGeometry(15, 16, 16);
+            const cloudMat = new THREE.MeshBasicMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.3 + Math.random() * 0.2
+            });
+
+            for (let i = 0; i < 3; i++) {
+                const sphere = new THREE.Mesh(cloudGeo, cloudMat);
+                sphere.position.set(
+                    Math.sin(i * 1.5) * 20,
+                    Math.cos(i * 2) * 20,
+                    0
+                );
+                sphere.scale.set(scale, scale * 0.8, scale * 0.6);
+                cloudGroup.add(sphere);
+            }
+            
+            cloudGroup.position.set(x, y, z);
+            cloudGroup.scale.set(scale, scale, scale);
+            cloudGroup.userData = { speed: speed, rotation: Math.random() * 0.02 };
+            scene.add(cloudGroup);
+        }
+
+        const clouds = [];
+        for (let i = 0; i < 25; i++) {
+            createCloud(
+                (Math.random() - 0.5) * 3000,
+                (Math.random() - 0.5) * 800,
+                (Math.random() - 0.5) * 3000,
+                3 + Math.random() * 6,
+                0.5 + Math.random() * 0.5
+            );
+        }
+
+        // Add a subtle grid for depth reference
+        const gridHelper = new THREE.GridHelper(2000, 50, 0x004455, 0x002233);
+        gridHelper.position.y = -200;
+        gridHelper.position.z = 100;
+        scene.add(gridHelper);
+
+        // Particles for atmosphere
+        function createParticles() {
+            const particles = [];
+            for (let i = 0; i < 200; i++) {
+                const geom = new THREE.BufferGeometry();
+                const count = 50;
+                geom.setAttribute('position', new THREE.Float32BufferAttribute(
+                    new Array(count * 3).fill(0).map((_, j) => (Math.random() - 0.5) * 1500),
+                    3
+                ));
+                geom.setAttribute('size', new THREE.Float32BufferAttribute(new Array(count).fill(2), 1));
+                const mat = new THREE.PointsMaterial({
+                    color: 0xaaddff,
+                    size: 3,
+                    transparent: true,
+                    opacity: 0.4,
+                    blending: THREE.AdditiveBlending
+                });
+                const system = new THREE.Points(geom, mat);
+                system.userData = { 
+                    speed: 0.3 + Math.random() * 0.4,
+                    rotation: (Math.random() - 0.5) * 0.1
+                };
+                scene.add(system);
+                particles.push(system);
+            }
+            return particles;
+        }
+
+        const particles = createParticles();
+
+        // Controls
+        let isFlying = false;
+        const velocity = { x: 0.5, y: 0.3, z: 1 };
+        let time = 0;
+
+        // Touch/Click controls
+        function handleControl(x, y, px, py) {
+            if (!isFlying) return;
+            
+            // Simple parallax effect
+            cockpit.position.x += (x - px) * 0.01;
+            cockpit.position.y += (y - py) * 0.01;
+            
+            // Rotate cockpit for turning
+            const angle = Math.atan2(cockpit.position.x, 80);
+            const targetX = Math.cos(angle) * 70;
+            const targetY = Math.sin(angle) * 70;
+            cockpit.position.x += (targetX - cockpit.position.x) * 0.05;
+            cockpit.position.y += (targetY - cockpit.position.y) * 0.05;
+        }
+
+        window.addEventListener('pointermove', e => {
+            handleControl(e.clientX, e.clientY, e.clientX - 10, e.clientY - 10);
+        });
+
+        window.addEventListener('pointerdown', e => {
+            if (isFlying) {
+                cockpit.position.x += (e.clientX - e.clientX) * 0.02;
+                cockpit.position.y += (e.clientY - e.clientY) * 0.02;
+            }
+        });
+
+        // Arrow keys
+        const keys = {};
+        window.addEventListener('keydown', e => { keys[e.key] = true; updateHUD(); });
+        window.addEventListener('keyup', e => { keys[e.key] = false; updateHUD(); });
+
+        // HUD updates
+        const hudSpeed = document.getElementById('knots');
+        const hudAltitude = document.getElementById('altitude');
+        const hudDist = document.getElementById('distance');
+        const hudCompass = document.getElementById('compass-val');
+        const hudScore = document.getElementById('score');
+        const hudTime = document.getElementById('time');
+
+        function updateHUD() {
+            hudSpeed.textContent = Math.round(velocity.z * 120 + 200);
+            hudAltitude.textContent = Math.round(cockpit.position.y + 400);
+            hudDist.textContent = Math.round(cockpit.position.z);
+            hudCompass.textContent = Math.round(Math.atan2(cockpit.position.x, 80) * (180/Math.PI)) + '°';
+            hudScore.textContent = Math.floor((cockpit.position.z / 1000) * 100);
+            
+            const now = new Date();
+            hudTime.textContent = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+        }
+
+        // Animation
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = clock.getDelta();
+            time += delta * (isFlying ? 1 : 0.5);
+
+            // Move forward
+            if (isFlying) {
+                const moveAmount = 2;
+                const currentX = cockpit.position.x;
+                const currentY = cockpit.position.y;
+                const currentZ = cockpit.position.z;
+
+                const newZ = currentZ + moveAmount * (velocity.z || 1);
+                const newX = currentX * Math.min(1, newZ / 100);
+                const newY = currentY * Math.min(1, newZ / 100);
+
+                cockpit.position.z = newZ;
+                cockpit.position.x = newX;
+                cockpit.position.y = newY;
+
+                // Add some wobble
+                cockpit.position.x += Math.sin(time * 2) * 3;
+                cockpit.position.y += Math.cos(time * 1.8) * 3;
+
+                // Update cloud positions
+                const speed = 0.02;
+                clouds.forEach(cloud => {
+                    cloud.position.z += cloud.userData.speed * speed * (isFlying ? 1 : 0.5);
+                    if (cloud.position.z > 120) cloud.position.z = 60;
+                    cloud.rotation.y += cloud.userData.rotation;
+                });
+
+                // Update particle positions
+                particles.forEach(p => {
+                    p.rotation.y += p.userData.rotation;
+                });
+
+                // Update HUD
+                updateHUD();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Start button
+        document.getElementById('start-btn').addEventListener('click', () => {
+            document.getElementById('menu').style.display = 'none';
+            isFlying = true;
+            updateHUD();
+        });
+
+        // Initial HUD update
+        updateHUD();
+        animate();
+    </script>
+</body>
+</html>

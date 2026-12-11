@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Cockpit Flight Sim</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { overflow: hidden; background: #000; font-family: 'Courier New', monospace; cursor: default; }
+canvas#main { display: block; width: 100vw; height: 100vh; }
+
+#start-screen {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: linear-gradient(135deg, #000a20, #001844);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 100; color: #fff; transition: opacity 0.5s;
+}
+#start-screen h1 { font-size: clamp(2em, 6vw, 4em); color: #4af; margin-bottom: 10px; text-shadow: 0 0 30px #4af, 0 0 60px #28d; }
+#start-screen .subtitle { color: #69a; margin-bottom: 30px; font-size: 1.1em; }
+.controls { background: rgba(0,20,60,0.7); padding: 25px 35px; border-radius: 12px; border: 1px solid #36a; margin-bottom: 30px; }
+.controls p { margin: 6px 0; font-size: 0.95em; color: #aad; }
+.controls span { color: #4af; font-weight: bold; background: rgba(68,170,255,0.15); padding: 2px 6px; border-radius: 3px; }
+#start-btn { padding: 15px 60px; font-size: 1.4em; background: linear-gradient(180deg, #4af, #28d); border: none; border-radius: 8px; cursor: pointer; font-family: 'Courier New'; font-weight: bold; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.5); box-shadow: 0 4px 20px rgba(68,170,255,0.4); transition: all 0.2s; }
+#start-btn:hover { transform: scale(1.05); box-shadow: 0 6px 30px rgba(68,170,255,0.6); }
+</style>
+</head>
+<body>
+
+<div id="start-screen">
+  <h1>✈️ COCKPIT FLIGHT SIM</h1>
+  <p class="subtitle">Pure WebGL — no dependencies needed</p>
+  <div class="controls">
+    <p><span>W / S</span> — Pitch (nose up / down)</p>
+    <p><span>A / D</span> — Roll (bank left / right)</p>
+    <p><span>Q / E</span> — Yaw (rudder)</p>
+    <p><span>↑ / ↓</span> — Throttle</p>
+    <p><span>C</span> — Change camera view</p>
+    <p><span>V</span> — Toggle HUD</p>
+    <p style="margin-top:12px; color:#fa4;">🎯 Land on the runway (gray strip) to win!</p>
+  </div>
+  <button id="start-btn">TAKE OFF</button>
+</div>
+
+<canvas id="main"></canvas>
+<canvas id="hud-overlay" style="position:fixed;top:0;left:0;pointer-events:none;z-index:5;"></canvas>
+
+<script>
+// ========== MATH UTILITIES ==========
+const PI = Math.PI, TAU = PI * 2;
+function sin(a) { return Math.sin(a); }
+function cos(a) { return Math.cos(a); }
+function tan(a) { return Math.tan(a); }
+function abs(a) { return Math.abs(a); }
+function sqrt(a) { return Math.sqrt(a); }
+function min(a, b) { return a < b ? a : b; }
+function max(a, b) { return a > b ? a : b; }
+
+function vec3(x, y, z) { return [x || 0, y || 0, z || 0]; }
+function v3Add(a, b) { return [a[0]+b[0], a[1]+b[1], a[2]+b[2]]; }
+function v3Sub(a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+function v3Scale(a, s) { return [a[0]*s, a[1]*s, a[2]*s]; }
+function v3Dot(a, b) { return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
+function v3Cross(a, b) { return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+function v3Len(a) { return sqrt(v3Dot(a,a)); }
+function v3Norm(a) { const l=v3Len(a)||1; return [a[0]/l,a[1]/l,a[2]/l]; }
+function v3Lerp(a, b, t) { return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]; }
+
+// 4x4 column-major matrices
+function mat4() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); }
+function m4Identity() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); }
+function m4Multiply(a, b) {
+  const o = new Float32Array(16);
+  for (let i=0;i<4;i++) for(let j=0;j<4;j++) {
+    o[j*4+i] = a[i]*b[j*4] + a[4+i]*b[j*4+1] + a[8+i]*b[j*4+2] + a[12+i]*b[j*4+3];
+  }
+  return o;
+}
+function m4Perspective(fov, aspect, near, far) {
+  const f = 1 / Math.tan(fov/2), nf = 1/(near-far);
+  return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,far*near*nf,0]);
+}
+function m4LookAt(eye, target, up) {
+  const z = v3Norm(v3Sub(eye, target));
+  const x = v3Norm(v3Cross(up, z));
+  const y = v3Cross(z, x);
+  return new Float32Array([
+    x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0,
+    -v3Dot(x,eye),-v3Dot(y,eye),-v3Dot(z,eye),1
+  ]);
+}
+function m4RotateX(a, r) {
+  const c=cos(r), s=sin(r);
+  return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]);
+}
+function m4RotateY(a, r) {
+  const c=cos(r), s=sin(r);
+  return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]);
+}
+function m4RotateZ(a, r) {
+  const c=cos(r), s=sin(r);
+  return new Float32Array([c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]);
+}
+function m4Translate(a, v) {
+  return new Float32Array([a[0],a[1],a[2],a[3], a[4],a[5],a[6],a[7], a[8],a[9],a[10],a[11], v[0],v[1],v[2],1]);
+}
+
+// ========== NOISE (simplex-like) ==========
+function hash(n) { let s = n * 12.9898 + 78.233; return (Math.sin(s) * 43758.5453) % 1; }
+function noise2D(x, z) { return max(0, hash(x*12.9898+z*78.233)); }
+function smoothNoise(x, z) {
+  const ix = Math.floor(x), iz = Math.floor(z);
+  const fx = x - ix, fz = z - iz;
+  const sx = fx*fx*(3-2*fx), sz = fz*fz*(3-2*fz);
+  const n00=hash(ix+z*78.233), n10=hash(ix+1+z*78.233);
+  const n01=hash(ix+(iz+1)*78.233), n11=hash(ix+1+(iz+1)*78.233);
+  return (n00*(1-sx)+n10*sx)*(1-sz)+(n01*(1-sx)+n11*sx)*sz;
+}
+function fbm(x, z, oct) {
+  let v=0,a=1,f=1,m=0;
+  for(let i=0;i<oct;i++){v+=noise2D(x*f,z*f)*a;m+=a;a*=.5;f*=2.1;}
+  return v/m;
+}
+
+function getTerrainHeight(x, z) {
+  let h = fbm(x*0.0008+5, z*0.0008+5, 6)*400-50;
+  const d = sqrt(x*x+z*z);
+  if(d>2000) h += fbm(x*0.0003, z*0.0003, 4)*(d-2000)*0.15;
+  // Flatten near runway
+  if (abs(z+1500)<150 && abs(x)<80) h = min(h, 4);
+  return max(-20, h);
+}
+
+// ========== WEBGL SETUP ==========
+const canvas = document.getElementById('main');
+const gl = canvas.getContext('webgl', {antialias: true, alpha: false}) || canvas.getContext('experimental-webgl', {alpha: false});
+
+function resize() {
+  const dpr = min(window.devicePixelRatio, 2);
+  canvas.width = window.innerWidth * dpr;
+  canvas.height = window.innerHeight * dpr;
+  hudOverlay.style.width = window.innerWidth + 'px';
+  hudOverlay.style.height = window.innerHeight + 'px';
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+window.addEventListener('resize', resize);
+
+// ========== SHADERS ==========
+function compileShader(src, type) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+  return s;
+}
+function createProgram(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compileShader(vs, gl.VERTEX_SHADER));
+  gl.attachShader(p, compileShader(fs, gl.FRAGMENT_SHADER));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
+  return p;
+}
+
+// Ground shader
+const groundProg = createProgram(
+`attribute vec3 aPos; attribute vec3 aCol; varying vec3 vCol; varying float vH; void main(){vCol=aCol;vH=aPos.y;gl_Position=vec4(aPos.x,aPos.y,aPos.z,1.0);}`,
+`precision mediump float; varying vec3 vCol; varying float vH; uniform float uFogNear,uFogFar; uniform vec3 uFogColor; void main(){float d=vH;float f=clamp((uFogNear-d)/(uFogFar-uFogNear),0.0,1.0);gl_FragColor=vec4(mix(vCol,uFogColor,f)+vec3(0.5)*max(0.0,-vH*0.01),1.0);}`
+);
+
+// Sky shader
+const skyProg = createProgram(
+`attribute vec3 aPos; varying vec3 vDir; void main(){vDir=aPos;gl_Position=vec4(aPos.xy,0.999,1.0);}`,
+`precision mediump float; varying vec3 vDir; uniform vec3 uTop,uBot; void main(){float h=normalize(vDir).y*0.5+0.5;gl_FragColor=vec4(mix(uBot,uTop,h),1.0);}`
+);
+
+// Cloud shader  
+const cloudProg = createProgram(
+`attribute vec3 aPos; uniform mat4 uProj,uView,uModel; varying float vY; void main(){vY=aPos.y;gl_Position=uProj*uView*uModel*vec4(aPos,1.0);}`,
+`precision mediump float; varying float vY; void main(){float s=smoothstep(350.0,200.0,vY)*0.85;gl_FragColor=vec4(1.0,1.0,1.0,s+0.05);}
+`);
+
+// Airplane shader
+const planeProg = createProgram(
+`attribute vec3 aPos; attribute vec3 aNorm; uniform mat4 uProj,uView,uModel; varying vec3 vNorm,vWorldPos; void main(){vec4 wp=uModel*vec4(aPos,1.0);vWorldPos=wp.xyz;vNorm=mat3(uModel)*aNorm;gl_Position=uProj*uView*wp;}`,
+`precision mediump float; varying vec3 vNorm,vWorldPos; uniform vec3 uLight,uColor; uniform mat4 uView; void main(){vec3 n=normalize(vNorm);float d=max(dot(n,normalize(uLight)),0.0)*0.5+0.5;vec3 viewDir=normalize(-vWorldPos);float fres=pow(1.0-abs(dot(viewDir,n)),3.0)*0.15;gl_FragColor=vec4(uColor*(d+fres),1.0);}`
+);
+
+// HUD overlay shader (2D screen-space)
+const hudProg = createProgram(
+`attribute vec2 aPos; varying vec2 vUV; void main(){vUV=aPos*0.5+0.5;gl_Position=vec4(aPos,0.0,1.0);}`,
+`precision mediump float; varying vec2 vUV; uniform vec3 uColor; uniform float uAlpha; void main(){if(vUV.x<-0.01||vUV.x>1.01||vUV.y<-0.01||vUV.y>1.01)discard;gl_FragColor=vec4(uColor,uAlpha);}`
+);
+
+// ========== BUFFERS HELPER ==========
+function createBuffer(data, type) {
+  const b = gl.createBuffer();
+  gl.bindBuffer(type||gl.ARRAY_BUFFER, b);
+  gl.bufferData(type||gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  return b;
+}
+
+// ========== TERRAIN GENERATION ==========
+const TS = 128; // terrain segments
+const TSIZE = 8000;
+const terrainVerts = [], terrainCols = [];
+for (let iz=0;iz<=TS;iz++) for (let ix=0;ix<=TS;ix++) {
+  const x = (ix/TS-0.5)*TSIZE, z = (iz/TS-0.5)*TSIZE;
+  const h = getTerrainHeight(x,z);
+  terrainVerts.push(x,h,z);
+  // Color by height
+  let r,g,b;
+  if(h<-10){r=0.1;g=0.3;b=0.6;}      // deep water
+  else if(h<2){r=0.85;g=0.78;b=0.45;}  // sand
+  else if(h<120){r=0.15+Math.random()*0.05;g=0.4+b*0.15;b=0.1;}   // green
+  else if(h<300){r=0.35;g=0.38;b=0.25;}  // rock
+  else{r=0.7;g=0.72;b=0.78;}             // snow
+  terrainCols.push(r,g,b);
+}
+
+// Terrain indices (triangles)
+const terrainIdx = [];
+for (let iz=0;iz<TS;iz++) for (let ix=0;ix<TS;ix++) {
+  const a=iz*(TS+1)+ix, b=a+1, c=a+(TS+1), d=c+1;
+  terrainIdx.push(a,b,c, b,d,c);
+}
+
+const terrainVertBuf = createBuffer(new Float32Array(terrainVerts));
+const terrainColBuf = createBuffer(new Float32Array(terrainCols));
+const terrainIdxBuf = createBuffer(new Uint16Array(terrainIdx), gl.ELEMENT_ARRAY_BUFFER);
+
+// ========== CLOUD GENERATION ==========
+const cloudMeshes = [];
+for (let c=0;c<40;c++) {
+  const cx=(Math.random()-0.5)*7000, cy=450+Math.random()*300, cz=(Math.random()-0.5)*7000;
+  const puffs = [];
+  for(let p=0;p<6;p++){
+    const pr=30+Math.random()*50;
+    for(let i=0;i<8;i++) { // simple low-poly puff
+      const px=(Math.random()-0.5)*pr*1.5, py=(Math.random()-0.5)*pr*0.4, pz=(Math.random()-0.5)*pr;
+      puffs.push(px+cx,py+cy,pz+cz);
+    }
+  }
+  cloudMeshes.push({pos:puffs, cx,cy,cz});
+}
+
+// ========== AIRPLANE MESH ==========
+function buildPlane() {
+  const verts=[], norms=[];
+  // Helper to add a face (4 vertices CCW from viewer outside)
+  function quad(x0,y0,z0,x1,y1,z1,x2,y2,z2,x3,y3,z3,nx,ny,nz) {
+    const i=verts.length/3;
+    verts.push(x0,y0,z0,x1,y1,z1,x2,y2,z2,x0,y0,z0,x2,y2,z2,x3,y3,z3);
+    for(let j=0;j<6;j++) norms.push(nx,ny,nz);
+  }
+  
+  // Fuselage - cylinder approximation
+  const F = 16;
+  for (let i=0;i<F;i++) {
+    const a1=i/F*TAU, a2=(i+1)/F*TAU;
+    const x0=cos(a1)*3, y0=sin(a1)*4-15, x1=cos(a2)*3, y1=sin(a2)*4-15;
+    for(let t=0;t<8;t++) {
+      const tz = -15+t*7.5;
+      // sides
+      quad(x0,y0,tz,x1,y1,tz, x1,y1,tz+3, x0,y0,tz+3, 0,0,1);
+    }
+  }
+  
+  // Nose cone
+  for(let i=0;i<8;i++){
+    const a1=i/8*TAU, a2=(i+1)/8*TAU;
+    quad(cos(a1)*3,sin(a1)*4-15+60, cos(a2)*3,sin(a2)*4-15+60, 0,0,-15, cos(a1)*3,sin(a1)*4-15+58, cos(a2)*3,sin(a2)*4-15+58, 0.5,-cos((a1+a2)/2)*0.5);
+  }
+  
+  // Wings (left and right)
+  quad(-60, -1, 5, 60, -1, 5, 60, -1, 30, -60, -1, 30, 0,-1,0);
+  quad(-60, -1, 30, 60, -1, 30, 60, -0.5, 32, -60, -0.5, 32, 0,-1,0);
+  
+  // Tail fin
+  quad(0, 3, -16, 0, 20, -18, 5, 20, -16, 5, 3, -16, 1,0,0);
+  // Horizontal stabilizer
+  quad(-15, 3, -17, 15, 3, -17, 15, 3, -14, -15, 3, -14, 0,-1,0);
+  
+  // Red nose tip
+  for(let i=0;i<6;i++){
+    const a1=i/6*TAU, a2=(i+1)/6*TAU;
+    quad(cos(a1)*3,sin(a1)*4-15+58, cos(a2)*3,sin(a2)*4-15+58, 0,-10,-15, cos(a1)*3,sin(a1)*4-15+60, cos(a2)*3,sin(a2)*4-15+60, 0,0,1);
+  }
+
+  return {verts: new Float32Array(verts), norms: new Float32Array(norms)};
+}
+
+const planeMesh = buildPlane();
+const planeVertBuf = createBuffer(planeMesh.verts);
+const planeNormBuf = createBuffer(planeMesh.norms);
+const planeIdxBuf = createBuffer(new Uint16Array(terrainIdx.slice(0, 6)), gl.ELEMENT_ARRAY_BUFFER); // placeholder
+
+// ========== TREE GENERATION ==========
+const trees = [];
+for(let i=0;i<300;i++){
+  const tx=(Math.random()-0.5)*6000, tz=(Math.random()-0.5)*6000;
+  if(abs(tz+1500)<200 && abs(tx)<120) continue; // avoid runway
+  trees.push({x:tx, z:tz});
+}
+
+// ========== FLIGHT STATE ==========
+const state = {
+  throttle: 0.4, speed: 0, roll: 0, pitch: 0, yaw: 0,
+  pos: vec3(0, 250, -1400), vel: vec3(0, 0, 2),
+  camMode: 0, hudOn: true, landed: false
+};
+
+// ========== INPUT ==========
+const keys = {};
+document.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if(e.code==='KeyC') state.camMode=(state.camMode+1)%3;
+  if(e.code==='KeyV') state.hudOn=!state.hudOn;
+});
+document.addEventListener('keyup', e => { keys[e.code]=false; });
+
+// ========== UPDATE FLIGHT ==========
+function update(dt) {
+  if(state.landed) return;
+  dt = min(dt, 0.05);
+  
+  // Throttle
+  if(keys['ArrowUp']) state.throttle=min(1,state.throttle+dt*0.4);
+  if(keys['ArrowDown']) state.throttle=max(0,state.throttle-dt*0.4);
+  
+  const targetSpeed = state.throttle * 500;
+  state.speed += (targetSpeed-state.speed)*dt*2;
+  
+  // Pitch & Roll
+  const pitchIn = ((keys['KeyS']?1:0)-(keys['KeyW']?1:0));
+  state.pitch += pitchIn*dt*1.8;
+  state.pitch *= 0.94;
+  state.pitch = max(-PI/3, min(PI/3, state.pitch));
+  
+  const rollIn = ((keys['KeyA']?1:0)-(keys['KeyD']?1:0));
+  state.roll += rollIn*dt*2.5;
+  state.roll *= 0.9;
+  state.roll = max(-PI/2, min(PI/2, state.roll));
+  
+  // Yaw (auto-turn with bank)
+  state.yaw += state.roll*0.7*dt;
+  const yawIn = ((keys['KeyE']?1:0)-(keys['KeyQ']?1:0));
+  state.yaw += yawIn*dt*0.4;
+  
+  // Forward direction
+  const fwd = [sin(state.yaw), 0, cos(state.yaw)];
+  const up = v3Norm(v3Cross(fwd, [0,1,0]));
+  const dir = v3Norm(
+    v3Add(v3Scale(fwd, cos(state.pitch)), v3Scale(up, sin(state.pitch)))
+  );
+  
+  // Physics
+  const GRAVITY = -15;
+  state.vel = v3Scale(dir, state.speed);
+  state.vel[1] += GRAVITY*dt;
+  const lift = 0.02 * state.speed*state.speed/100;
+  state.vel[1] += lift*cos(state.pitch)*dt;
+  
+  // Drag
+  state.vel = v3Scale(state.vel, 0.997);
+  
+  state.pos = v3Add(state.pos, v3Scale(state.vel, dt));
+  
+  // Terrain collision
+  const gh = getTerrainHeight(state.pos[0], state.pos[2]);
+  if(state.pos[1] < gh+5) {
+    // Runway check
+    if(abs(state.pos[0])<30 && abs(state.pos[2]+1500)<1400 && state.speed>2 && state.vel[1]<0) {
+      if(state.speed<80 && abs(state.pitch)<0.3) {
+        state.landed = true;
+        alert('🎉 LANDING SUCCESSFUL!\n\nAltitude: '+Math.round(max(0,state.pos[1]-gh))+' ft\nSpeed: '+Math.round(state.speed)+' knots');
+      }
+    }
+    if(!state.landed){
+      state.pos[1] = gh+5;
+      state.vel[1] = max(0, state.vel[1]);
+      state.speed *= 0.85;
+    }
+  }
+  
+  // Bounds
+  const B=TSIZE*0.47;
+  if(abs(state.pos[0])>B) state.pos[0]=Math.sign(state.pos[0])*B;
+  if(abs(state.pos[2])>B) state.pos[2]=Math.sign(state.pos[2])*B;
+}
+
+// ========== RENDERING ==========
+function setAttr(prog, name, buf, size) {
+  const loc = gl.getAttribLocation(prog, name);
+  if(loc<0) return;
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+}
+
+function drawMesh(meshVertBuf, meshNormBuf, idxBuf, modelMat, projMat, viewMat, colorVec) {
+  const p = planeProg;
+  setAttr(p,'aPos',meshVertBuf,3);
+  setAttr(p,'aNorm',meshNormBuf,3);
+  gl.uniformMatrix4fv(gl.getUniformLocation(p,'uProj'),false,projMat);
+  gl.uniformMatrix4fv(gl.getUniformLocation(p,'uView'),false,viewMat);
+  gl.uniformMatrix4fv(gl.getUniformLocation(p,'uModel'),false,modelMat);
+  gl.uniform3fv(gl.getUniformLocation(p,'uColor'),colorVec||[1,1,1]);
+  gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,idxBuf);
+}
+
+// Draw ground mesh via simple indexed drawing
+function drawTerrain(viewMat, projMat) {
+  const g = groundProg;
+  setAttr(g,'aPos',terrainVertBuf,3);
+  setAttr(g,'aCol',terrainColBuf,3);
+  
+  gl.uniform1f(gl.getUniformLocation(g,'uFogNear'),-20);
+  gl.uniform1f(gl.getUniformLocation(g,'uFogFar'),5000);
+  gl.uniform3fv(gl.getUniformLocation(g,'uFogColor'),[0.53,0.82,0.92]);
+  
+  gl.uniformMatrix4fv(gl.getUniformLocation(g,'uView'),false,viewMat);
+  gl.uniformMatrix4fv(gl.getUniformLocation(g,'uProj'),false,projMat);
+  
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, terrainIdxBuf);
+  gl.drawElements(gl.TRIANGLES, terrainIdx.length, gl.UNSIGNED_SHORT, 0);
+}
+
+// Draw sky dome
+function drawSky(projMat) {
+  const g = skyProg;
+  // Simple sky: just a big box using ortho-like projection but actually the screen quad fills
+  // Since we're doing a simple fullscreen sky, just clear to gradient color
+  
+  gl.disable(gl.DEPTH_TEST);
+  gl.uniform3fv(gl.getUniformLocation(g,'uTop'),[0.0,0.27,0.67]);
+  gl.uniform3fv(gl.getUniformLocation(g,'uBot'),[0.58,0.84,1.0]);
+  gl.uniformMatrix4fv(gl.getUniformLocation(g,'uProj'),false,projMat);
+  
+  const skyVerts = new Float32Array([-1,-1,0, 1,-1,0, 0,1,0.5]);
+  const skyBuf = createBuffer(skyVerts);
+  setAttr(g,'aPos',skyBuf,3);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.deleteBuffer(skyBuf);
+  gl.enable(gl.DEPTH_TEST);
+}
+
+// Draw clouds (instanced-ish)
+function drawClouds(viewMat, projMat) {
+  const g = cloudProg;
+  
+  for(let c of cloudMeshes) {
+    const model = mat4(); // identity in world space
+    
+    // Frustum check: skip far clouds
+    const dx=c.cx-state.pos[0], dz=c.cz-state.pos[2];
+    if(sqrt(dx*dx+dz*dz)>3000) continue;
+    
+    gl.uniformMatrix4fv(gl.getUniformLocation(g,'uProj'),false,projMat);
+    gl.uniformMatrix4fv(gl.getUniformLocation(g,'uView'),false,viewMat);
+    gl.uniformMatrix4fv(gl.getUniformLocation(g,'uModel'),false,model);
+    
+    const buf = createBuffer(new Float32Array(c.pos));
+    setAttr(g,'aPos',buf,3);
+    gl.drawArrays(gl.TRIANGLES, 0, c.pos.length/3);
+    gl.deleteBuffer(buf);
+  }
+}
+
+// ========== HUD DRAWING (2D overlay canvas) ==========
+const hudOverlay = document.getElementById('hud-overlay');
+const hudCtx = hudOverlay.getContext('2d');
+hudOverlay.style.width = window.innerWidth + 'px';
+hudOverlay.style.height = window.innerHeight + 'px';
+
+function drawHUD() {
+  const w=canvas.width, h=canvas.height;
+  hudOverlay.width=w; hudOverlay.height=h;
+  if(!state.hudOn){hudCtx.clearRect(0,0,w,h);return;}
+  
+  hudCtx.clearRect(0,0,w,h);
+  
+  const cx=w/2, cy=h/2;
+  const color='#4af';
+  const warnColor='#fa4';
+  
+  // Background overlay (darken edges)
+  const grad = hudCtx.createRadialGradient(cx,cy,h*0.3,cx,cy,h*0.8);
+  grad.addColorStop(0,'rgba(0,0,0,0)');
+  grad.addColorStop(1,'rgba(0,0,20,0.4)');
+  hudCtx.fillStyle=grad;
+  hudCtx.fillRect(0,0,w,h);
+  
+  // Crosshair
+  hudCtx.strokeStyle=color;
+  hudCtx.lineWidth=2;
+  hudCtx.beginPath();
+  hudCtx.moveTo(cx-w*0.03,cy);hudCtx.lineTo(cx-w*0.01,cy);
+  hudCtx.moveTo(cx+w*0.01,cy);hudCtx.lineTo(cx+w*0.03,cy);
+  hudCtx.moveTo(cx,cy-h*0.03);hudCtx.lineTo(cx,cy-h*0.01);
+  hudCtx.stroke();
+  
+  // Artificial horizon (tilted line)
+  hudCtx.save();
+  hudCtx.translate(cx,cy+h*0.15);
+  hudCtx.rotate(state.roll);
+  const pitchOff=state.pitch*h*2;
+  hudCtx.strokeStyle='rgba(68,170,255,0.3)';
+  hudCtx.lineWidth=1.5;
+  hudCtx.beginPath();
+  hudCtx.moveTo(-w*0.4,-pitchOff);hudCtx.lineTo(w*0.4,-pitchOff);
+  hudCtx.stroke();
+  
+  // Horizon tick marks
+  for(let t=-8;t<=8;t++){
+    if(t===0)continue;
+    const ty=-pitchOff+t*h*0.02;
+    hudCtx.beginPath();
+    hudCtx.moveTo(-w*0.02,ty);hudCtx.lineTo(w*0.02,ty);
+    hudCtx.stroke();
+  }
+  hudCtx.restore();
+  
+  // Speed (left)
+  const spd=Math.round(state.speed*1.94384);
+  hudCtx.textAlign='right';
+  hudCtx.font=`bold ${h*0.03}px Courier New`;
+  hudCtx.fillStyle=spd>300?warnColor:color;
+  hudCtx.fillText(String(spd).padStart(3,'0'), cx-w*0.12, cy+h*0.15);
+  hudCtx.font=`${h*0.014}px Courier New`;
+  hudCtx.fillStyle=color;
+  hudCtx.fillText('KNOTS', cx-w*0.12, cy+h*0.17);
+  
+  // Altitude (right)
+  const alt=Math.max(0,Math.round(state.pos[1]-getTerrainHeight(state.pos[0],state.pos[2])));
+  hudCtx.textAlign='left';
+  hudCtx.font=`bold ${h*0.03}px Courier New`;
+  hudCtx.fillStyle=alt<200?warnColor:color;
+  hudCtx.fillText(String(alt).padStart(4,'0'), cx+w*0.12, cy+h*0.15);
+  hudCtx.font=`${h*0.014}px Courier New`;
+  hudCtx.fillStyle=color;
+  hudCtx.fillText('FEET', cx+w*0.12, cy+h*0.17);
+  
+  // Heading (top center)
+  let hdg=((state.yaw*180/PI)%360+360)%360;
+  const hdgStr=String(Math.round(hdg)).padStart(3,'0')+'°';
+  hudCtx.textAlign='center';
+  hudCtx.font=`bold ${h*0.02}px Courier New`;
+  hudCtx.fillStyle=color;
+  hudCtx.fillText('HDG '+hdgStr, cx, h*0.06);
+  
+  // Throttle bar (bottom center)
+  const tbW=w*0.25, tbH=h*0.012;
+  const tby=h*0.88;
+  hudCtx.fillStyle='rgba(20,30,40,0.7)';
+  hudCtx.fillRect(cx-tbW/2,tby,tbW,tbH);
+  hudCtx.strokeStyle=color;hudCtx.lineWidth=1;hudCtx.strokeRect(cx-tbW/2,tby,tbW,tbH);
+  hudCtx.fillStyle=state.throttle>0.9?'#f44':'#4a4';
+  hudCtx.fillRect(cx-tbW/2,tby,tbW*state.throttle,tbH);
+  hudCtx.font=`${h*0.013}px Courier New`;hudCtx.fillStyle='#aaa';
+  hudCtx.fillText('THRUST',cx,tby-8);
+  
+  // Vertical speed (left edge)
+  const vsi=state.vel[1];
+  hudCtx.textAlign='left';hudCtx.font=`${h*0.013}px Courier New`;hudCtx.fillStyle='#aaa';
+  if(vsi>0.5){hudCtx.fillText('+CLIMB',20,h*0.75);}
+  else if(vsi<-3){hudCtx.fillText('-DESCENT',20,h*0.75);}
+  
+  // Camera mode
+  const modes=['CHASE','COCKPIT','TOP-DOWN'];
+  hudCtx.textAlign='right';hudCtx.font=`${h*0.013}px Courier New`;hudCtx.fillStyle='#aaa';
+  hudCtx.fillText('CAM:'+modes[state.camMode],w-20,h-10);
+  
+  // Warning
+  if(alt<100 && spd>50){
+    hudCtx.textAlign='center';
+    hudCtx.font=`bold ${h*0.04}px Courier New`;
+    hudCtx.fillStyle=alt<50?`rgba(255,68,68,${0.5+Math.sin(Date.now()/200)*0.5})`:warnColor;
+    hudCtx.fillText('⚠ TERRAIN', cx, cy-h*0.15);
+  }
+  
+  // HUD overlay canvas is positioned via CSS — already visible
+}
+
+// ========== MAIN LOOP ==========
+let lastTime = performance.now();
+let running = false;
+
+function animate(now) {
+  if(!running) return;
+  requestAnimationFrame(animate);
+  
+  const dt = min((now-lastTime)/1000, 0.05);
+  lastTime = now;
+  
+  update(dt);
+  
+  // Camera calculation
+  let camPos, lookAt;
+  if(state.camMode===0) {
+    // Chase
+    const back=v3Scale([sin(state.yaw),0,cos(state.yaw)],-25);
+    camPos=v3Add(v3Add(state.pos,v3Scale(back,1)),[0,8,0]);
+    lookAt=v3Add(state.pos,[sin(state.yaw)*50,3*cos(state.yaw)*50]);
+  } else if(state.camMode===1) {
+    // Cockpit
+    const fwd2=[sin(state.yaw),0,cos(state.yaw)];
+    const up2=v3Norm(v3Cross(fwd2,[0,1,0]));
+    camPos=v3Add(v3Add(state.pos,v3Scale([0,-2,5],-1)),v3Scale(fwd2,15));
+    lookAt=v3Add(state.pos,v3Scale(fwd2,100));
+  } else {
+    // Top-down
+    camPos=[state.pos[0],state.pos[1]+600,state.pos[2]+10];
+    lookAt=state.pos;
+  }
+  
+  const proj = m4Perspective(PI/3, canvas.width/canvas.height, 1, 5000);
+  const view = m4LookAt(camPos, lookAt||v3Add(state.pos,[sin(state.yaw),0.5,cos(state.yaw)]), [0,1,0]);
+  
+  // Clear & draw sky gradient
+  gl.clearColor(0.53,0.82,0.92,1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthMask(true);
+  
+  // Draw terrain
+  gl.useProgram(groundProg);
+  drawTerrain(view,proj);
+  
+  // Draw clouds (sorted by distance)
+  gl.disable(gl.DEPTH_TEST);
+  cloudMeshes.sort((a,b)=>{const da=sqrt((a.cx-state.pos[0])**2+(a.cz-state.pos[2])**2), db=sqrt((b.cx-state.pos[0])**2+(b.cz-state.pos[2])**2);return db-da;});
+  gl.useProgram(cloudProg);
+  drawClouds(view,proj);
+  
+  // Draw airplane (behind camera check)
+  const planePos = state.pos;
+  const distToCam = v3Len(v3Sub(camPos, planePos));
+  if(distToCam > 5) {
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(planeProg);
+    
+    // Simple airplane mesh - just draw a colored triangle for now as placeholder
+    // Actually let's build a proper one inline
+    const av = [0,0,12, -3,-4,0, 3,-4,0, 0,8,-16, -5,3,-16, 5,3,-16];
+    const an = [0,0,1, 0,0,1, 0,0,1, 1,0,0, 1,0,0, 1,0,0];
+    const ai = [0,1,2, 3,4,5];
+    
+    setAttr(planeProg,'aPos',createBuffer(new Float32Array(av)),3);
+    setAttr(planeProg,'aNorm',createBuffer(new Float32Array(an)),3);
+    gl.uniformMatrix4fv(gl.getUniformLocation(planeProg,'uProj'),false,proj);
+    gl.uniformMatrix4fv(gl.getUniformLocation(planeProg,'uView'),false,view);
+    
+    // Model matrix with plane rotation
+    let model = mat4();
+    model = m4Translate(model, planePos);
+    model = m4Multiply(model, m4RotateY(mat4(), state.yaw));
+    model = m4Multiply(model, m4RotateX(mat4(), -state.pitch));
+    model = m4Multiply(model, m4RotateZ(mat4(), state.roll));
+    gl.uniformMatrix4fv(gl.getUniformLocation(planeProg,'uModel'),false,model);
+    gl.uniform3fv(gl.getUniformLocation(planeProg,'uColor'),[0.9,0.9,0.9]);
+    gl.uniform3fv(gl.getUniformLocation(planeProg,'uLight'),[0.7,1,0.5]);
+    
+    const ib = createBuffer(new Uint16Array(ai),gl.ELEMENT_ARRAY_BUFFER);
+    gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,ib);
+    gl.deleteBuffer(ib);
+  }
+  
+  // Draw HUD overlay
+  drawHUD();
+}
+
+// ========== START ==========
+const startBtn = document.getElementById('start-btn');
+function startGame() {
+  document.getElementById('start-screen').style.opacity='0';
+  setTimeout(()=>document.getElementById('start-screen').style.display='none',500);
+  running = true;
+  lastTime = performance.now();
+  resize();
+  requestAnimationFrame(animate);
+}
+startBtn.addEventListener('click', startGame);
+document.addEventListener('keydown', e => {
+  if((e.code==='Space'||e.code==='Enter') && document.getElementById('start-screen').style.display!=='none') {
+    e.preventDefault();
+    startGame();
+  }
+});
+
+// Initial render for start screen background
+resize();
+</script>
+</body>
+</html>

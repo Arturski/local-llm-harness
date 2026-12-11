@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Simple Flight Simulator</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: monospace; }
+        #hud { position: absolute; bottom: 10px; left: 10px; color: #00ff00; font-size: 14px; text-shadow: 1px 1px 2px black; }
+        #compass { position: absolute; top: 10px; right: 10px; color: #00ff00; font-size: 18px; text-shadow: 1px 1px 2px black; transform: rotate(90deg); transform-origin: left center; }
+        #minimap { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); border: 2px solid #00ff00; background: rgba(0, 20, 0, 0.7); padding: 5px; color: #00ff00; font-size: 12px; text-shadow: 1px 1px 2px black; }
+        #instructions { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; font-size: 24px; text-align: center; background: rgba(0,0,0,0.8); padding: 30px; border-radius: 10px; cursor: pointer; user-select: none; }
+    </style>
+</head>
+<body>
+<div id="instructions">
+    <h2 style="margin:0;">✈️ Flight Simulator</h2>
+    <p>Click to start flying!</p>
+    <p>WASD or Arrow Keys - Fly around</p>
+    <p>R - Reset position</p>
+</div>
+<div id="minimap">MINIMAP<br><span id="pos-text">0, 5000, 0</span></div>
+<div id="compass">N</div>
+<div id="hud">ALT: <span id="alt">0</span> ft | SPD: <span id="spd">0</span> kn<br><span id="message"></span></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r132/three.min.js"></script>
+<script>
+    (function() {
+        'use strict';
+
+        // Scene setup
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB);
+        scene.fog = new THREE.FogExp2(0x87CEEB, 0.0015);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // Create clouds function
+        function createClouds() {
+            const cloudGroup = new THREE.Group();
+            
+            for (let i = 0; i < 150; i++) {
+                const cloudGeometry = new THREE.PlaneGeometry(60 + Math.random() * 100, 40 + Math.random() * 30);
+                const cloudMaterial = new THREE.MeshPhongMaterial({
+                    color: new THREE.Color().setHSL(0.7 - Math.random() * 0.2, 0.85, 0.92)
+                });
+                const cloud = new THREE.Mesh(cloudGeometry, cloudMaterial);
+                
+                cloud.position.x = (Math.random() - 0.5) * 4000;
+                cloud.position.y = 50 + Math.random() * 1000;
+                cloud.position.z = (Math.random() - 0.5) * 4000;
+                
+                cloud.rotation.x = (Math.random() - 0.5) * 0.3;
+                cloud.rotation.y = (Math.random() - 0.5) * 0.6;
+                
+                cloudGroup.add(cloud);
+            }
+            
+            scene.add(cloudGroup);
+        }
+
+        // Create mountains/terrain
+        function createMountains() {
+            const mountainGroup = new THREE.Group();
+            
+            for (let i = 0; i < 20; i++) {
+                const height = 180 + Math.random() * 500;
+                const x = (Math.random() - 0.5) * 3000;
+                const z = (Math.random() - 0.5) * 3000;
+                
+                for (let j = 0; j < height / 18; j++) {
+                    const y = j * 18;
+                    const width = Math.max(10, (height - y) / 7);
+                    
+                    const geometry = new THREE.PlaneGeometry(width, width * 0.9);
+                    const material = new THREE.MeshPhongMaterial({
+                        color: new THREE.Color().setHSL(0.2 + Math.random() * 0.15, 0.35, 0.6)
+                    });
+                    
+                    const mountainPart = new THREE.Mesh(geometry, material);
+                    mountainPart.position.set(x + (Math.random() - 0.5) * width/2, y, z + (Math.random() - 0.5) * width*0.4);
+                    mountainPart.rotation.z = (Math.random() - 0.5) * 0.3;
+                    
+                    mountainGroup.add(mountainPart);
+                }
+            }
+            
+            scene.add(mountainGroup);
+        }
+
+        // Create start position marker
+        function createStartMarker() {
+            const markerGeometry = new THREE.CylinderGeometry(100, 100, 18, 16);
+            const markerMaterial = new THREE.MeshBasicMaterial({ color: 0xffa500, transparent: true, opacity: 0.8 });
+            const marker = new THREE.Mesh(markerGeometry, markerMaterial);
+            
+            marker.rotation.x = Math.PI / 2;
+            marker.position.y = 4000;
+            scene.add(marker);
+            
+            return marker;
+        }
+
+        // Create the plane mesh (reference only)
+        function createPlaneMesh() {
+            const planeGroup = new THREE.Group();
+            
+            const fuselageGeo = new THREE.CylinderGeometry(6, 8, 40, 16);
+            const fuselageMat = new THREE.MeshPhongMaterial({ color: 0xcc3333 });
+            const fuselage = new THREE.Mesh(fuselageGeo, fuselageMat);
+            fuselage.rotation.z = Math.PI / 2;
+            planeGroup.add(fuselage);
+            
+            const wingGeo = new THREE.BoxGeometry(30, 1.4, 22);
+            const wingMat = new THREE.MeshPhongMaterial({ color: 0x333333 });
+            const wings = new THREE.Mesh(wingGeo, wingMat);
+            planeGroup.add(wings);
+            
+            const tailGeo = new THREE.BoxGeometry(14, 5.5, 5);
+            const tailMat = new THREE.MeshPhongMaterial({ color: 0xcc3333 });
+            const tail = new THREE.Mesh(tailGeo, tailMat);
+            tail.position.set(0, 4, -12);
+            planeGroup.add(tail);
+            
+            scene.add(planeGroup);
+        }
+
+        createStartMarker();
+        createClouds();
+        createMountains();
+        
+        // Plane mesh (hidden for now)
+        createPlaneMesh();
+        
+        const instructions = document.getElementById('instructions');
+        instructions.style.display = 'block';
+
+        // Starting position
+        let posX = 0, posY = 4000, posZ = 0;
+        
+        function resetPlane() {
+            camera.position.set(posX, posY, posZ);
+            camera.rotation.set(0, 0, 0);
+        }
+
+        // HUD updates
+        const hud = {
+            alt: document.getElementById('alt'),
+            spd: document.getElementById('spd'),
+            message: document.getElementById('message'),
+            posText: document.getElementById('pos-text')
+        };
+
+        function updateHUD() {
+            const camPos = camera.position;
+            hud.alt.textContent = Math.round(camPos.y - 2000);
+            
+            let speed = 0;
+            if (moveForward || moveBackward) speed += 150;
+            if (moveLeft || moveRight) speed += 70;
+            hud.spd.textContent = Math.round(speed / 165.37);
+            
+            hud.posText.textContent = `${Math.round(posX)}, ${Math.round(camPos.y - 2000)}, ${Math.round(posZ)}`;
+        }
+
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (!isLocked) return;
+
+            // FlyControls doesn't have moveForward/moveRight API
+            // We manually handle keyboard input
+            
+            const time = Date.now() * 0.005;
+            
+            if (moveForward) camera.position.y += 40 * 0.1;
+            if (moveBackward) camera.position.y -= 40 * 0.1;
+            if (moveLeft) { 
+                const rot = camera.rotation.y - 0.3;
+                camera.rotation.y = rot;
+            }
+            if (moveRight) { 
+                const rot = camera.rotation.y + 0.3;
+                camera.rotation.y = rot;
+            }
+
+            const camPos = camera.position.clone();
+            posX = camPos.x;
+            posZ = camPos.z;
+
+            updateHUD();
+            
+            renderer.render(scene, camera);
+        }
+
+        // Keyboard input
+        let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+        
+        const keyMap = {};
+        
+        document.addEventListener('keydown', (e) => {
+            if (e.key.toLowerCase() === 'r' && isLocked) resetPlane();
+            
+            switch(e.key.toLowerCase()) {
+                case 'w': 
+                case 'arrowup': moveForward = true; break;
+                case 's': 
+                case 'arrowdown': moveBackward = true; break;
+                case 'a': 
+                case 'arrowleft': moveLeft = true; break;
+                case 'd': 
+                case 'arrowright': moveRight = true; break;
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            switch(e.key.toLowerCase()) {
+                case 'w': 
+                case 'arrowup': moveForward = false; break;
+                case 's': 
+                case 'arrowdown': moveBackward = false; break;
+                case 'a': 
+                case 'arrowleft': moveLeft = false; break;
+                case 'd': 
+                case 'arrowright': moveRight = false; break;
+            }
+        });
+
+        // Pointer lock state
+        let isLocked = !document.pointerLockElement;
+        
+        document.addEventListener('pointerlockchange', () => {
+            isLocked = !document.pointerLockElement;
+            if (!isLocked) {
+                instructions.style.display = 'block';
+                hud.message.textContent = "Paused. Click to resume.";
+            } else {
+                instructions.style.display = 'none';
+            }
+        });
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    })();
+</script>
+</body>
+</html>

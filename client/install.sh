@@ -4,12 +4,16 @@
 #   ./client/install.sh                  later runs: reuses the saved address
 # Installs:  an SSH tunnel kept open by launchd (this Mac's 127.0.0.1:11435 -> the server's context proxy,
 #            127.0.0.1:3300 -> the server's Langfuse), Pi itself (private copy under ~/.local/share/pi-host),
-#            the sandbox image, and two commands in ~/.local/bin:  pi (in Docker)  and  pi-host (direct).
+#            the sandbox image, and three commands in ~/.local/bin:  pi (in Docker),  pi-host (direct)  and
+#            pagecheck (opens a web page headlessly; Pi's check_page tool uses it, and so can you).
 # Safe to re-run. Remove with ./client/uninstall.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CONF="$HOME/.config/local-llm"; BIN="$HOME/.local/bin"; PREFIX="$HOME/.local/share/pi-host"
 LABEL="local.llm.tunnel"; PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+# Which of client/agent/extensions to switch on. Each adds 300 to 400 tokens to every prompt.
+#   PI_EXTENSIONS="check-page notes memory playbook" ./client/install.sh      to choose; re-run to change
+EXTENSIONS="${PI_EXTENSIONS:-check-page}"
 step() { printf '\n==> %s\n' "$*"; }
 
 mkdir -p "$CONF" "$BIN" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
@@ -65,6 +69,11 @@ install_agent() {   # $1 = agent folder, $2 = how that side reaches this Mac's 1
     [ -f "$1/$f" ] && ! cmp -s <(sed "s/@HOST@/$2/" "$HERE/agent/$f") "$1/$f" && cp "$1/$f" "$1/$f.bak"
     sed "s/@HOST@/$2/" "$HERE/agent/$f" > "$1/$f"
   done
+  mkdir -p "$1/extensions"                                      # tools added to Pi; see docs/extensions.md
+  for f in "$HERE"/agent/extensions/*.ts; do
+    n="$(basename "$f" .ts)"
+    case " $EXTENSIONS " in *" $n "*) cp "$f" "$1/extensions/";; *) rm -f "$1/extensions/$n.ts";; esac
+  done
 }
 install_agent "$HOME/.pi/agent" 127.0.0.1
 install_agent "$HOME/.pi/sandbox-agent" host.docker.internal
@@ -74,7 +83,7 @@ p, prefix = sys.argv[1:3]; s = json.load(open(p))
 s["selfUpdateCommand"] = ["npm", "install", "-g", "--prefix", prefix, "--ignore-scripts", "{installSpec}"]
 json.dump(s, open(p, "w"), indent=2); open(p, "a").write("\n")
 PY
-echo "~/.pi/agent (pi-host) and ~/.pi/sandbox-agent (pi)"
+echo "~/.pi/agent (pi-host) and ~/.pi/sandbox-agent (pi); extensions on: $EXTENSIONS"
 
 step "Sandbox image (pi)"
 if docker info >/dev/null 2>&1; then
@@ -83,9 +92,13 @@ else
   echo "Docker is not running: start Docker Desktop and run this script again to build the sandbox"
 fi
 install -m 0755 "$HERE/pi" "$BIN/pi"
+install -m 0755 "$HERE/pagecheck" "$BIN/pagecheck"     # for pi-host; the sandbox image carries its own copy and browser
+install -m 0755 "$HERE/playbook" "$BIN/pi-playbook"                        # review the lessons Pi keeps
+install -m 0755 "$HERE/memory-consolidate" "$BIN/pi-memory-consolidate"    # propose tidy-ups of Pi's memory
 
 step "Done"
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "add $BIN to your PATH";; esac
 command -v fd >/dev/null || echo "optional: pi-host uses fd for file search and warns without it (brew install fd)"
+"$BIN/pagecheck" --browser >/dev/null 2>&1 || echo "optional: pi-host's check_page tool needs Chrome, Chromium, Edge or Brave on this Mac (the sandbox has its own)"
 echo "pi        sandboxed: sees only the folder you start it in"
 echo "pi-host   direct: your whole account"

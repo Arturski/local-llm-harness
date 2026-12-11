@@ -1,0 +1,2107 @@
+{
+  "model": "qwen3.6:35b",
+  "run": 2,
+  "prompt": "i'm on a plane with no wifi and bored. can you build me a simple flight sim?",
+  "thinking": "medium",
+  "context_window": 32768,
+  "max_tokens": 16384,
+  "page_check": true,
+  "screenshots": true,
+  "load_s": 0.2,
+  "mem_gb": 9.3,
+  "gpu_share": 0.98,
+  "context": 32768,
+  "wall_s": 1800.2,
+  "model_s": 960.2,
+  "exit": 137,
+  "timed_out": true,
+  "aborted": null,
+  "stop_reason": "toolUse",
+  "turns": 64,
+  "tools": {
+    "write": 1,
+    "check_page": 17,
+    "bash": 18,
+    "edit": 11,
+    "read": 17
+  },
+  "tool_errors": 4,
+  "tokens_in": 1007645,
+  "tokens_cached": 908612,
+  "tokens_out": 49519,
+  "out_tok_per_s": 51.6,
+  "files": [
+    {
+      "path": "flight-sim.html",
+      "bytes": 31502
+    }
+  ],
+  "three_copies": [
+    {
+      "path": "lib/three/three.module.js",
+      "source": "three.module.js"
+    },
+    {
+      "path": "lib/three/three.core.js",
+      "source": "three.core.js"
+    },
+    {
+      "path": "lib/three/addons/Addons.js",
+      "source": "addons/Addons.js"
+    },
+    {
+      "path": "lib/three/addons/gpgpu/BitonicSort.js",
+      "source": "addons/gpgpu/BitonicSort.js"
+    },
+    {
+      "path": "lib/three/addons/gpgpu/CountingSort.js",
+      "source": "addons/gpgpu/CountingSort.js"
+    },
+    {
+      "path": "lib/three/addons/offscreen/scene.js",
+      "source": "addons/offscreen/scene.js"
+    },
+    {
+      "path": "lib/three/addons/offscreen/offscreen.js",
+      "source": "addons/offscreen/offscreen.js"
+    },
+    {
+      "path": "lib/three/addons/offscreen/jank.js",
+      "source": "addons/offscreen/jank.js"
+    },
+    {
+      "path": "lib/three/addons/misc/SculptorMesh.js",
+      "source": "addons/misc/SculptorMesh.js"
+    },
+    {
+      "path": "lib/three/addons/misc/MD2CharacterComplex.js",
+      "source": "addons/misc/MD2CharacterComplex.js"
+    },
+    {
+      "path": "lib/three/addons/misc/ConvexObjectBreaker.js",
+      "source": "addons/misc/ConvexObjectBreaker.js"
+    },
+    {
+      "path": "lib/three/addons/misc/MorphBlendMesh.js",
+      "source": "addons/misc/MorphBlendMesh.js"
+    },
+    {
+      "path": "lib/three/addons/misc/GPUComputationRenderer.js",
+      "source": "addons/misc/GPUComputationRenderer.js"
+    },
+    {
+      "path": "lib/three/addons/misc/Gyroscope.js",
+      "source": "addons/misc/Gyroscope.js"
+    },
+    {
+      "path": "lib/three/addons/misc/MorphAnimMesh.js",
+      "source": "addons/misc/MorphAnimMesh.js"
+    },
+    {
+      "path": "lib/three/addons/misc/ProgressiveLightMap.js",
+      "source": "addons/misc/ProgressiveLightMap.js"
+    },
+    {
+      "path": "lib/three/addons/misc/SculptorUtils.js",
+      "source": "addons/misc/SculptorUtils.js"
+    },
+    {
+      "path": "lib/three/addons/misc/RollerCoaster.js",
+      "source": "addons/misc/RollerCoaster.js"
+    },
+    {
+      "path": "lib/three/addons/misc/SculptGL.LICENSE.txt",
+      "source": "addons/misc/SculptGL.LICENSE.txt"
+    },
+    {
+      "path": "lib/three/addons/misc/TileCreasedNormalsPlugin.js",
+      "source": "addons/misc/TileCreasedNormalsPlugin.js"
+    },
+    {
+      "path": "lib/three/addons/misc/MD2Character.js",
+      "source": "addons/misc/MD2Character.js"
+    },
+    {
+      "path": "lib/three/addons/misc/VolumeSlice.js",
+      "source": "addons/misc/VolumeSlice.js"
+    },
+    {
+      "path": "lib/three/addons/misc/SculptorTools.js",
+      "source": "addons/misc/SculptorTools.js"
+    },
+    {
+      "path": "lib/three/addons/misc/Sculptor.js",
+      "source": "addons/misc/Sculptor.js"
+    },
+    {
+      "path": "lib/three/addons/misc/TubePainter.js",
+      "source": "addons/misc/TubePainter.js"
+    },
+    {
+      "path": "lib/three/addons/misc/Volume.js",
+      "source": "addons/misc/Volume.js"
+    },
+    {
+      "path": "lib/three/addons/misc/ProgressiveLightMapGPU.js",
+      "source": "addons/misc/ProgressiveLightMapGPU.js"
+    },
+    {
+      "path": "lib/three/addons/renderers/CSS2DRenderer.js",
+      "source": "addons/renderers/CSS2DRenderer.js"
+    },
+    {
+      "path": "lib/three/addons/renderers/CSS3DRenderer.js",
+      "source": "addons/renderers/CSS3DRenderer.js"
+    },
+    {
+      "path": "lib/three/addons/renderers/Projector.js",
+      "source": "addons/renderers/Projector.js"
+    },
+    {
+      "path": "lib/three/addons/renderers/SVGRenderer.js",
+      "source": "addons/renderers/SVGRenderer.js"
+    },
+    {
+      "path": "lib/three/addons/transpiler/TSLEncoder.js",
+      "source": "addons/transpiler/TSLEncoder.js"
+    },
+    {
+      "path": "lib/three/addons/transpiler/WGSLEncoder.js",
+      "source": "addons/transpiler/WGSLEncoder.js"
+    },
+    {
+      "path": "lib/three/addons/transpiler/GLSLDecoder.js",
+      "source": "addons/transpiler/GLSLDecoder.js"
+    },
+    {
+      "path": "lib/three/addons/transpiler/TranspilerUtils.js",
+      "source": "addons/transpiler/TranspilerUtils.js"
+    },
+    {
+      "path": "lib/three/addons/transpiler/Transpiler.js",
+      "source": "addons/transpiler/Transpiler.js"
+    },
+    {
+      "path": "lib/three/addons/transpiler/AST.js",
+      "source": "addons/transpiler/AST.js"
+    },
+    {
+      "path": "lib/three/addons/transpiler/Linker.js",
+      "source": "addons/transpiler/Linker.js"
+    },
+    {
+      "path": "lib/three/addons/transpiler/ShaderToyDecoder.js",
+      "source": "addons/transpiler/ShaderToyDecoder.js"
+    },
+    {
+      "path": "lib/three/addons/textures/FlakesTexture.js",
+      "source": "addons/textures/FlakesTexture.js"
+    },
+    {
+      "path": "lib/three/addons/modifiers/CurveModifier.js",
+      "source": "addons/modifiers/CurveModifier.js"
+    },
+    {
+      "path": "lib/three/addons/modifiers/SimplifyModifier.js",
+      "source": "addons/modifiers/SimplifyModifier.js"
+    },
+    {
+      "path": "lib/three/addons/modifiers/EdgeSplitModifier.js",
+      "source": "addons/modifiers/EdgeSplitModifier.js"
+    },
+    {
+      "path": "lib/three/addons/modifiers/TessellateModifier.js",
+      "source": "addons/modifiers/TessellateModifier.js"
+    },
+    {
+      "path": "lib/three/addons/modifiers/CurveModifierGPU.js",
+      "source": "addons/modifiers/CurveModifierGPU.js"
+    },
+    {
+      "path": "lib/three/addons/materials/LDrawConditionalLineNodeMaterial.js",
+      "source": "addons/materials/LDrawConditionalLineNodeMaterial.js"
+    },
+    {
+      "path": "lib/three/addons/materials/LDrawConditionalLineMaterial.js",
+      "source": "addons/materials/LDrawConditionalLineMaterial.js"
+    },
+    {
+      "path": "lib/three/addons/materials/WoodNodeMaterial.js",
+      "source": "addons/materials/WoodNodeMaterial.js"
+    },
+    {
+      "path": "lib/three/addons/capabilities/WebGL.js",
+      "source": "addons/capabilities/WebGL.js"
+    },
+    {
+      "path": "lib/three/addons/capabilities/WebGPU.js",
+      "source": "addons/capabilities/WebGPU.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/Inspector.js",
+      "source": "addons/inspector/Inspector.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/RendererInspector.js",
+      "source": "addons/inspector/RendererInspector.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/Storage.js",
+      "source": "addons/inspector/Storage.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/Extension.js",
+      "source": "addons/inspector/Extension.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/tabs/Console.js",
+      "source": "addons/inspector/tabs/Console.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/tabs/Memory.js",
+      "source": "addons/inspector/tabs/Memory.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/tabs/Timeline.js",
+      "source": "addons/inspector/tabs/Timeline.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/tabs/Viewer.js",
+      "source": "addons/inspector/tabs/Viewer.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/tabs/Performance.js",
+      "source": "addons/inspector/tabs/Performance.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/tabs/Parameters.js",
+      "source": "addons/inspector/tabs/Parameters.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/tabs/Settings.js",
+      "source": "addons/inspector/tabs/Settings.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/ui/Graph.js",
+      "source": "addons/inspector/ui/Graph.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/ui/Style.js",
+      "source": "addons/inspector/ui/Style.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/ui/List.js",
+      "source": "addons/inspector/ui/List.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/ui/Values.js",
+      "source": "addons/inspector/ui/Values.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/ui/Profiler.js",
+      "source": "addons/inspector/ui/Profiler.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/ui/Tab.js",
+      "source": "addons/inspector/ui/Tab.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/ui/Item.js",
+      "source": "addons/inspector/ui/Item.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/ui/utils.js",
+      "source": "addons/inspector/ui/utils.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/tsl-graph/TSLGraphEditor.js",
+      "source": "addons/inspector/extensions/tsl-graph/TSLGraphEditor.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/tsl-graph/TSLGraphLoader.js",
+      "source": "addons/inspector/extensions/tsl-graph/TSLGraphLoader.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/ColorGrading.js",
+      "source": "addons/inspector/extensions/color-grading/ColorGrading.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/CurveEditor.js",
+      "source": "addons/inspector/extensions/color-grading/CurveEditor.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/ColorWheel.js",
+      "source": "addons/inspector/extensions/color-grading/ColorWheel.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/LUT3DStyle.js",
+      "source": "addons/inspector/extensions/color-grading/LUT3DStyle.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/LUTMath.js",
+      "source": "addons/inspector/extensions/color-grading/LUTMath.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/ExposureHueModule.js",
+      "source": "addons/inspector/extensions/color-grading/modules/ExposureHueModule.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/RendererModule.js",
+      "source": "addons/inspector/extensions/color-grading/modules/RendererModule.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/BrightnessModule.js",
+      "source": "addons/inspector/extensions/color-grading/modules/BrightnessModule.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/OutputModule.js",
+      "source": "addons/inspector/extensions/color-grading/modules/OutputModule.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/ContrastModule.js",
+      "source": "addons/inspector/extensions/color-grading/modules/ContrastModule.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/WhiteBalanceModule.js",
+      "source": "addons/inspector/extensions/color-grading/modules/WhiteBalanceModule.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/ImportedCubeModule.js",
+      "source": "addons/inspector/extensions/color-grading/modules/ImportedCubeModule.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/VibranceModule.js",
+      "source": "addons/inspector/extensions/color-grading/modules/VibranceModule.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/CurvesModule.js",
+      "source": "addons/inspector/extensions/color-grading/modules/CurvesModule.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/ExposureModule.js",
+      "source": "addons/inspector/extensions/color-grading/modules/ExposureModule.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/HueModule.js",
+      "source": "addons/inspector/extensions/color-grading/modules/HueModule.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/ColorWheelModule.js",
+      "source": "addons/inspector/extensions/color-grading/modules/ColorWheelModule.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/Module.js",
+      "source": "addons/inspector/extensions/color-grading/modules/Module.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/SatVibranceModule.js",
+      "source": "addons/inspector/extensions/color-grading/modules/SatVibranceModule.js"
+    },
+    {
+      "path": "lib/three/addons/inspector/extensions/color-grading/modules/SaturationModule.js",
+      "source": "addons/inspector/extensions/color-grading/modules/SaturationModule.js"
+    },
+    {
+      "path": "lib/three/addons/exporters/GLTFExporter.js",
+      "source": "addons/exporters/GLTFExporter.js"
+    },
+    {
+      "path": "lib/three/addons/exporters/USDZExporter.js",
+      "source": "addons/exporters/USDZExporter.js"
+    },
+    {
+      "path": "lib/three/addons/exporters/PLYExporter.js",
+      "source": "addons/exporters/PLYExporter.js"
+    },
+    {
+      "path": "lib/three/addons/exporters/DRACOExporter.js",
+      "source": "addons/exporters/DRACOExporter.js"
+    },
+    {
+      "path": "lib/three/addons/exporters/EXRExporter.js",
+      "source": "addons/exporters/EXRExporter.js"
+    },
+    {
+      "path": "lib/three/addons/exporters/STLExporter.js",
+      "source": "addons/exporters/STLExporter.js"
+    },
+    {
+      "path": "lib/three/addons/exporters/OBJExporter.js",
+      "source": "addons/exporters/OBJExporter.js"
+    },
+    {
+      "path": "lib/three/addons/exporters/KTX2Exporter.js",
+      "source": "addons/exporters/KTX2Exporter.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/WebGLNodesHandler.js",
+      "source": "addons/tsl/WebGLNodesHandler.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/shadows/TileShadowNodeHelper.js",
+      "source": "addons/tsl/shadows/TileShadowNodeHelper.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/shadows/TileShadowNode.js",
+      "source": "addons/tsl/shadows/TileShadowNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/utils/Raymarching.js",
+      "source": "addons/tsl/utils/Raymarching.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/utils/TAAUtils.js",
+      "source": "addons/tsl/utils/TAAUtils.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/utils/GroundedSkybox.js",
+      "source": "addons/tsl/utils/GroundedSkybox.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/utils/SpecularHelpers.js",
+      "source": "addons/tsl/utils/SpecularHelpers.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/utils/SoftParticles.js",
+      "source": "addons/tsl/utils/SoftParticles.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/utils/RNoise.js",
+      "source": "addons/tsl/utils/RNoise.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/math/voronoiNoise.js",
+      "source": "addons/tsl/math/voronoiNoise.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/math/curlNoise.js",
+      "source": "addons/tsl/math/curlNoise.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/math/Bayer.js",
+      "source": "addons/tsl/math/Bayer.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/lighting/ClusteredLightsNode.js",
+      "source": "addons/tsl/lighting/ClusteredLightsNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/lighting/DynamicLightsNode.js",
+      "source": "addons/tsl/lighting/DynamicLightsNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/lighting/LightProbeGridNode.js",
+      "source": "addons/tsl/lighting/LightProbeGridNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/lighting/data/DirectionalLightDataNode.js",
+      "source": "addons/tsl/lighting/data/DirectionalLightDataNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/lighting/data/SpotLightDataNode.js",
+      "source": "addons/tsl/lighting/data/SpotLightDataNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/lighting/data/AmbientLightDataNode.js",
+      "source": "addons/tsl/lighting/data/AmbientLightDataNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/lighting/data/PointLightDataNode.js",
+      "source": "addons/tsl/lighting/data/PointLightDataNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/lighting/data/HemisphereLightDataNode.js",
+      "source": "addons/tsl/lighting/data/HemisphereLightDataNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/ChromaticAberrationNode.js",
+      "source": "addons/tsl/display/ChromaticAberrationNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/TemporalReprojectNode.js",
+      "source": "addons/tsl/display/TemporalReprojectNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/AnaglyphPassNode.js",
+      "source": "addons/tsl/display/AnaglyphPassNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/BloomNode.js",
+      "source": "addons/tsl/display/BloomNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/Sepia.js",
+      "source": "addons/tsl/display/Sepia.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/SSGINode.js",
+      "source": "addons/tsl/display/SSGINode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/BleachBypass.js",
+      "source": "addons/tsl/display/BleachBypass.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/DotScreenNode.js",
+      "source": "addons/tsl/display/DotScreenNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/RetroPassNode.js",
+      "source": "addons/tsl/display/RetroPassNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/CRT.js",
+      "source": "addons/tsl/display/CRT.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/SSRNode.js",
+      "source": "addons/tsl/display/SSRNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/GaussianBlurNode.js",
+      "source": "addons/tsl/display/GaussianBlurNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/AfterImageNode.js",
+      "source": "addons/tsl/display/AfterImageNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/RGBShiftNode.js",
+      "source": "addons/tsl/display/RGBShiftNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/GodraysNode.js",
+      "source": "addons/tsl/display/GodraysNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/Lut3DNode.js",
+      "source": "addons/tsl/display/Lut3DNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/SSAAPassNode.js",
+      "source": "addons/tsl/display/SSAAPassNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/radialBlur.js",
+      "source": "addons/tsl/display/radialBlur.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/DepthOfFieldNode.js",
+      "source": "addons/tsl/display/DepthOfFieldNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/TransitionNode.js",
+      "source": "addons/tsl/display/TransitionNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/hashBlur.js",
+      "source": "addons/tsl/display/hashBlur.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/PixelationPassNode.js",
+      "source": "addons/tsl/display/PixelationPassNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/RecurrentDenoiseNode.js",
+      "source": "addons/tsl/display/RecurrentDenoiseNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/FSR1Node.js",
+      "source": "addons/tsl/display/FSR1Node.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/TRAANode.js",
+      "source": "addons/tsl/display/TRAANode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/depthAwareBlur.js",
+      "source": "addons/tsl/display/depthAwareBlur.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/DenoiseNode.js",
+      "source": "addons/tsl/display/DenoiseNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/OITPassNode.js",
+      "source": "addons/tsl/display/OITPassNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/BilateralBlurNode.js",
+      "source": "addons/tsl/display/BilateralBlurNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/SSSNode.js",
+      "source": "addons/tsl/display/SSSNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/StereoPassNode.js",
+      "source": "addons/tsl/display/StereoPassNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/TAAUNode.js",
+      "source": "addons/tsl/display/TAAUNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/StereoCompositePassNode.js",
+      "source": "addons/tsl/display/StereoCompositePassNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/ParallaxBarrierPassNode.js",
+      "source": "addons/tsl/display/ParallaxBarrierPassNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/lensDirt.js",
+      "source": "addons/tsl/display/lensDirt.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/SSAONode.js",
+      "source": "addons/tsl/display/SSAONode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/OutlineNode.js",
+      "source": "addons/tsl/display/OutlineNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/SobelOperatorNode.js",
+      "source": "addons/tsl/display/SobelOperatorNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/SMAANode.js",
+      "source": "addons/tsl/display/SMAANode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/FilmNode.js",
+      "source": "addons/tsl/display/FilmNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/SharpenNode.js",
+      "source": "addons/tsl/display/SharpenNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/boxBlur.js",
+      "source": "addons/tsl/display/boxBlur.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/LensflareNode.js",
+      "source": "addons/tsl/display/LensflareNode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/depthAwareBlend.js",
+      "source": "addons/tsl/display/depthAwareBlend.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/Shape.js",
+      "source": "addons/tsl/display/Shape.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/ImportanceSampledEnvironment.js",
+      "source": "addons/tsl/display/ImportanceSampledEnvironment.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/MotionBlur.js",
+      "source": "addons/tsl/display/MotionBlur.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/FXAANode.js",
+      "source": "addons/tsl/display/FXAANode.js"
+    },
+    {
+      "path": "lib/three/addons/tsl/display/GTAONode.js",
+      "source": "addons/tsl/display/GTAONode.js"
+    },
+    {
+      "path": "lib/three/addons/environments/DebugEnvironment.js",
+      "source": "addons/environments/DebugEnvironment.js"
+    },
+    {
+      "path": "lib/three/addons/environments/RoomEnvironment.js",
+      "source": "addons/environments/RoomEnvironment.js"
+    },
+    {
+      "path": "lib/three/addons/environments/ColorEnvironment.js",
+      "source": "addons/environments/ColorEnvironment.js"
+    },
+    {
+      "path": "lib/three/addons/animation/AnimationClipCreator.js",
+      "source": "addons/animation/AnimationClipCreator.js"
+    },
+    {
+      "path": "lib/three/addons/animation/CCDIKSolver.js",
+      "source": "addons/animation/CCDIKSolver.js"
+    },
+    {
+      "path": "lib/three/addons/objects/Reflector.js",
+      "source": "addons/objects/Reflector.js"
+    },
+    {
+      "path": "lib/three/addons/objects/WaterMesh.js",
+      "source": "addons/objects/WaterMesh.js"
+    },
+    {
+      "path": "lib/three/addons/objects/Refractor.js",
+      "source": "addons/objects/Refractor.js"
+    },
+    {
+      "path": "lib/three/addons/objects/ShadowMesh.js",
+      "source": "addons/objects/ShadowMesh.js"
+    },
+    {
+      "path": "lib/three/addons/objects/Lensflare.js",
+      "source": "addons/objects/Lensflare.js"
+    },
+    {
+      "path": "lib/three/addons/objects/GaussianSplat.js",
+      "source": "addons/objects/GaussianSplat.js"
+    },
+    {
+      "path": "lib/three/addons/objects/LensflareMesh.js",
+      "source": "addons/objects/LensflareMesh.js"
+    },
+    {
+      "path": "lib/three/addons/objects/Water.js",
+      "source": "addons/objects/Water.js"
+    },
+    {
+      "path": "lib/three/addons/objects/GroundedSkybox.js",
+      "source": "addons/objects/GroundedSkybox.js"
+    },
+    {
+      "path": "lib/three/addons/objects/SkyMesh.js",
+      "source": "addons/objects/SkyMesh.js"
+    },
+    {
+      "path": "lib/three/addons/objects/MarchingCubes.js",
+      "source": "addons/objects/MarchingCubes.js"
+    },
+    {
+      "path": "lib/three/addons/objects/Water2Mesh.js",
+      "source": "addons/objects/Water2Mesh.js"
+    },
+    {
+      "path": "lib/three/addons/objects/ReflectorForSSRPass.js",
+      "source": "addons/objects/ReflectorForSSRPass.js"
+    },
+    {
+      "path": "lib/three/addons/objects/Sky.js",
+      "source": "addons/objects/Sky.js"
+    },
+    {
+      "path": "lib/three/addons/objects/Water2.js",
+      "source": "addons/objects/Water2.js"
+    },
+    {
+      "path": "lib/three/addons/pipelines/VisibilityBufferDrawingPipeline.js",
+      "source": "addons/pipelines/VisibilityBufferDrawingPipeline.js"
+    },
+    {
+      "path": "lib/three/addons/pipelines/MeshletDrawingPipeline.js",
+      "source": "addons/pipelines/MeshletDrawingPipeline.js"
+    },
+    {
+      "path": "lib/three/addons/utils/WebGLTextureUtils.js",
+      "source": "addons/utils/WebGLTextureUtils.js"
+    },
+    {
+      "path": "lib/three/addons/utils/SceneOptimizer.js",
+      "source": "addons/utils/SceneOptimizer.js"
+    },
+    {
+      "path": "lib/three/addons/utils/SceneUtils.js",
+      "source": "addons/utils/SceneUtils.js"
+    },
+    {
+      "path": "lib/three/addons/utils/SortUtils.js",
+      "source": "addons/utils/SortUtils.js"
+    },
+    {
+      "path": "lib/three/addons/utils/UVsDebug.js",
+      "source": "addons/utils/UVsDebug.js"
+    },
+    {
+      "path": "lib/three/addons/utils/WorkerPool.js",
+      "source": "addons/utils/WorkerPool.js"
+    },
+    {
+      "path": "lib/three/addons/utils/GaussianSplatUtils.js",
+      "source": "addons/utils/GaussianSplatUtils.js"
+    },
+    {
+      "path": "lib/three/addons/utils/CameraUtils.js",
+      "source": "addons/utils/CameraUtils.js"
+    },
+    {
+      "path": "lib/three/addons/utils/GeometryUtils.js",
+      "source": "addons/utils/GeometryUtils.js"
+    },
+    {
+      "path": "lib/three/addons/utils/ColorUtils.js",
+      "source": "addons/utils/ColorUtils.js"
+    },
+    {
+      "path": "lib/three/addons/utils/MeshletGeometryUtils.js",
+      "source": "addons/utils/MeshletGeometryUtils.js"
+    },
+    {
+      "path": "lib/three/addons/utils/ShadowMapViewerGPU.js",
+      "source": "addons/utils/ShadowMapViewerGPU.js"
+    },
+    {
+      "path": "lib/three/addons/utils/unwrapUVs.js",
+      "source": "addons/utils/unwrapUVs.js"
+    },
+    {
+      "path": "lib/three/addons/utils/SkeletonUtils.js",
+      "source": "addons/utils/SkeletonUtils.js"
+    },
+    {
+      "path": "lib/three/addons/utils/ShadowMapViewer.js",
+      "source": "addons/utils/ShadowMapViewer.js"
+    },
+    {
+      "path": "lib/three/addons/utils/LDrawUtils.js",
+      "source": "addons/utils/LDrawUtils.js"
+    },
+    {
+      "path": "lib/three/addons/utils/BufferGeometryUtils.js",
+      "source": "addons/utils/BufferGeometryUtils.js"
+    },
+    {
+      "path": "lib/three/addons/utils/GeometryCompressionUtils.js",
+      "source": "addons/utils/GeometryCompressionUtils.js"
+    },
+    {
+      "path": "lib/three/addons/utils/WebGPUTextureUtils.js",
+      "source": "addons/utils/WebGPUTextureUtils.js"
+    },
+    {
+      "path": "lib/three/addons/math/ColorSpaces.js",
+      "source": "addons/math/ColorSpaces.js"
+    },
+    {
+      "path": "lib/three/addons/math/ConvexHull.js",
+      "source": "addons/math/ConvexHull.js"
+    },
+    {
+      "path": "lib/three/addons/math/MeshSurfaceSampler.js",
+      "source": "addons/math/MeshSurfaceSampler.js"
+    },
+    {
+      "path": "lib/three/addons/math/SimplexNoise.js",
+      "source": "addons/math/SimplexNoise.js"
+    },
+    {
+      "path": "lib/three/addons/math/OBB.js",
+      "source": "addons/math/OBB.js"
+    },
+    {
+      "path": "lib/three/addons/math/Capsule.js",
+      "source": "addons/math/Capsule.js"
+    },
+    {
+      "path": "lib/three/addons/math/ColorConverter.js",
+      "source": "addons/math/ColorConverter.js"
+    },
+    {
+      "path": "lib/three/addons/math/ImprovedNoise.js",
+      "source": "addons/math/ImprovedNoise.js"
+    },
+    {
+      "path": "lib/three/addons/math/Octree.js",
+      "source": "addons/math/Octree.js"
+    },
+    {
+      "path": "lib/three/addons/math/Lut.js",
+      "source": "addons/math/Lut.js"
+    },
+    {
+      "path": "lib/three/addons/libs/meshopt_decoder.module.js",
+      "source": "addons/libs/meshopt_decoder.module.js"
+    },
+    {
+      "path": "lib/three/addons/libs/demuxer_mp4.js",
+      "source": "addons/libs/demuxer_mp4.js"
+    },
+    {
+      "path": "lib/three/addons/libs/chevrotain.module.min.js",
+      "source": "addons/libs/chevrotain.module.min.js"
+    },
+    {
+      "path": "lib/three/addons/libs/stats.module.js",
+      "source": "addons/libs/stats.module.js"
+    },
+    {
+      "path": "lib/three/addons/libs/meshopt_simplifier.module.js",
+      "source": "addons/libs/meshopt_simplifier.module.js"
+    },
+    {
+      "path": "lib/three/addons/libs/tween.module.js",
+      "source": "addons/libs/tween.module.js"
+    },
+    {
+      "path": "lib/three/addons/libs/ktx-parse.module.js",
+      "source": "addons/libs/ktx-parse.module.js"
+    },
+    {
+      "path": "lib/three/addons/libs/motion-controllers.module.js",
+      "source": "addons/libs/motion-controllers.module.js"
+    },
+    {
+      "path": "lib/three/addons/libs/zstddec.module.js",
+      "source": "addons/libs/zstddec.module.js"
+    },
+    {
+      "path": "lib/three/addons/libs/utif.module.js",
+      "source": "addons/libs/utif.module.js"
+    },
+    {
+      "path": "lib/three/addons/libs/meshopt_clusterizer.module.js",
+      "source": "addons/libs/meshopt_clusterizer.module.js"
+    },
+    {
+      "path": "lib/three/addons/libs/mikktspace.README.md",
+      "source": "addons/libs/mikktspace.README.md"
+    },
+    {
+      "path": "lib/three/addons/libs/mikktspace.module.js",
+      "source": "addons/libs/mikktspace.module.js"
+    },
+    {
+      "path": "lib/three/addons/libs/lil-gui.module.min.js",
+      "source": "addons/libs/lil-gui.module.min.js"
+    },
+    {
+      "path": "lib/three/addons/libs/fflate.module.js",
+      "source": "addons/libs/fflate.module.js"
+    },
+    {
+      "path": "lib/three/addons/libs/potpack.module.js",
+      "source": "addons/libs/potpack.module.js"
+    },
+    {
+      "path": "lib/three/addons/libs/draco/draco_decoder.js",
+      "source": "addons/libs/draco/draco_decoder.js"
+    },
+    {
+      "path": "lib/three/addons/libs/draco/draco_decoder.wasm",
+      "source": "addons/libs/draco/draco_decoder.wasm"
+    },
+    {
+      "path": "lib/three/addons/libs/draco/README.md",
+      "source": "addons/libs/draco/README.md"
+    },
+    {
+      "path": "lib/three/addons/libs/draco/draco_wasm_wrapper.js",
+      "source": "addons/libs/draco/draco_wasm_wrapper.js"
+    },
+    {
+      "path": "lib/three/addons/libs/draco/gltf/draco_decoder.js",
+      "source": "addons/libs/draco/gltf/draco_decoder.js"
+    },
+    {
+      "path": "lib/three/addons/libs/draco/gltf/draco_decoder.wasm",
+      "source": "addons/libs/draco/gltf/draco_decoder.wasm"
+    },
+    {
+      "path": "lib/three/addons/libs/draco/gltf/draco_wasm_wrapper.js",
+      "source": "addons/libs/draco/gltf/draco_wasm_wrapper.js"
+    },
+    {
+      "path": "lib/three/addons/libs/basis/basis_transcoder.wasm",
+      "source": "addons/libs/basis/basis_transcoder.wasm"
+    },
+    {
+      "path": "lib/three/addons/libs/basis/README.md",
+      "source": "addons/libs/basis/README.md"
+    },
+    {
+      "path": "lib/three/addons/libs/basis/basis_transcoder.js",
+      "source": "addons/libs/basis/basis_transcoder.js"
+    },
+    {
+      "path": "lib/three/addons/controls/FirstPersonControls.js",
+      "source": "addons/controls/FirstPersonControls.js"
+    },
+    {
+      "path": "lib/three/addons/controls/TransformControls.js",
+      "source": "addons/controls/TransformControls.js"
+    },
+    {
+      "path": "lib/three/addons/controls/DragControls.js",
+      "source": "addons/controls/DragControls.js"
+    },
+    {
+      "path": "lib/three/addons/controls/PointerLockControls.js",
+      "source": "addons/controls/PointerLockControls.js"
+    },
+    {
+      "path": "lib/three/addons/controls/MapControls.js",
+      "source": "addons/controls/MapControls.js"
+    },
+    {
+      "path": "lib/three/addons/controls/ArcballControls.js",
+      "source": "addons/controls/ArcballControls.js"
+    },
+    {
+      "path": "lib/three/addons/controls/TrackballControls.js",
+      "source": "addons/controls/TrackballControls.js"
+    },
+    {
+      "path": "lib/three/addons/controls/OrbitControls.js",
+      "source": "addons/controls/OrbitControls.js"
+    },
+    {
+      "path": "lib/three/addons/controls/FlyControls.js",
+      "source": "addons/controls/FlyControls.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/LUTPass.js",
+      "source": "addons/postprocessing/LUTPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/ClearPass.js",
+      "source": "addons/postprocessing/ClearPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/RenderTransitionPass.js",
+      "source": "addons/postprocessing/RenderTransitionPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/GTAOPass.js",
+      "source": "addons/postprocessing/GTAOPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/FXAAPass.js",
+      "source": "addons/postprocessing/FXAAPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/GlitchPass.js",
+      "source": "addons/postprocessing/GlitchPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/HalftonePass.js",
+      "source": "addons/postprocessing/HalftonePass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/SMAAPass.js",
+      "source": "addons/postprocessing/SMAAPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/FilmPass.js",
+      "source": "addons/postprocessing/FilmPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/OutlinePass.js",
+      "source": "addons/postprocessing/OutlinePass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/SSAOPass.js",
+      "source": "addons/postprocessing/SSAOPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/SavePass.js",
+      "source": "addons/postprocessing/SavePass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/BokehPass.js",
+      "source": "addons/postprocessing/BokehPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/Pass.js",
+      "source": "addons/postprocessing/Pass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/TexturePass.js",
+      "source": "addons/postprocessing/TexturePass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/UnrealBloomPass.js",
+      "source": "addons/postprocessing/UnrealBloomPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/CubeTexturePass.js",
+      "source": "addons/postprocessing/CubeTexturePass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/RenderPixelatedPass.js",
+      "source": "addons/postprocessing/RenderPixelatedPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/SAOPass.js",
+      "source": "addons/postprocessing/SAOPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/AfterimagePass.js",
+      "source": "addons/postprocessing/AfterimagePass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/MaskPass.js",
+      "source": "addons/postprocessing/MaskPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/EffectComposer.js",
+      "source": "addons/postprocessing/EffectComposer.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/DotScreenPass.js",
+      "source": "addons/postprocessing/DotScreenPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/SSRPass.js",
+      "source": "addons/postprocessing/SSRPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/TAARenderPass.js",
+      "source": "addons/postprocessing/TAARenderPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/ShaderPass.js",
+      "source": "addons/postprocessing/ShaderPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/OutputPass.js",
+      "source": "addons/postprocessing/OutputPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/SSAARenderPass.js",
+      "source": "addons/postprocessing/SSAARenderPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/RenderPass.js",
+      "source": "addons/postprocessing/RenderPass.js"
+    },
+    {
+      "path": "lib/three/addons/postprocessing/BloomPass.js",
+      "source": "addons/postprocessing/BloomPass.js"
+    },
+    {
+      "path": "lib/three/addons/webxr/XRHandMeshModel.js",
+      "source": "addons/webxr/XRHandMeshModel.js"
+    },
+    {
+      "path": "lib/three/addons/webxr/XRHandModelFactory.js",
+      "source": "addons/webxr/XRHandModelFactory.js"
+    },
+    {
+      "path": "lib/three/addons/webxr/XREstimatedLight.js",
+      "source": "addons/webxr/XREstimatedLight.js"
+    },
+    {
+      "path": "lib/three/addons/webxr/XRControllerModelFactory.js",
+      "source": "addons/webxr/XRControllerModelFactory.js"
+    },
+    {
+      "path": "lib/three/addons/webxr/OculusHandModel.js",
+      "source": "addons/webxr/OculusHandModel.js"
+    },
+    {
+      "path": "lib/three/addons/webxr/XRPlanes.js",
+      "source": "addons/webxr/XRPlanes.js"
+    },
+    {
+      "path": "lib/three/addons/webxr/OculusHandPointerModel.js",
+      "source": "addons/webxr/OculusHandPointerModel.js"
+    },
+    {
+      "path": "lib/three/addons/webxr/VRButton.js",
+      "source": "addons/webxr/VRButton.js"
+    },
+    {
+      "path": "lib/three/addons/webxr/WebGLXRFallback.js",
+      "source": "addons/webxr/WebGLXRFallback.js"
+    },
+    {
+      "path": "lib/three/addons/webxr/Text2D.js",
+      "source": "addons/webxr/Text2D.js"
+    },
+    {
+      "path": "lib/three/addons/webxr/XRButton.js",
+      "source": "addons/webxr/XRButton.js"
+    },
+    {
+      "path": "lib/three/addons/webxr/XRHandPrimitiveModel.js",
+      "source": "addons/webxr/XRHandPrimitiveModel.js"
+    },
+    {
+      "path": "lib/three/addons/webxr/ARButton.js",
+      "source": "addons/webxr/ARButton.js"
+    },
+    {
+      "path": "lib/three/addons/geometries/TextGeometry.js",
+      "source": "addons/geometries/TextGeometry.js"
+    },
+    {
+      "path": "lib/three/addons/geometries/ConvexGeometry.js",
+      "source": "addons/geometries/ConvexGeometry.js"
+    },
+    {
+      "path": "lib/three/addons/geometries/ParametricGeometry.js",
+      "source": "addons/geometries/ParametricGeometry.js"
+    },
+    {
+      "path": "lib/three/addons/geometries/RoundedBoxGeometry.js",
+      "source": "addons/geometries/RoundedBoxGeometry.js"
+    },
+    {
+      "path": "lib/three/addons/geometries/LoftGeometry.js",
+      "source": "addons/geometries/LoftGeometry.js"
+    },
+    {
+      "path": "lib/three/addons/geometries/BoxLineGeometry.js",
+      "source": "addons/geometries/BoxLineGeometry.js"
+    },
+    {
+      "path": "lib/three/addons/geometries/ParametricFunctions.js",
+      "source": "addons/geometries/ParametricFunctions.js"
+    },
+    {
+      "path": "lib/three/addons/geometries/DecalGeometry.js",
+      "source": "addons/geometries/DecalGeometry.js"
+    },
+    {
+      "path": "lib/three/addons/geometries/TeapotGeometry.js",
+      "source": "addons/geometries/TeapotGeometry.js"
+    },
+    {
+      "path": "lib/three/addons/csm/CSM.js",
+      "source": "addons/csm/CSM.js"
+    },
+    {
+      "path": "lib/three/addons/csm/CSMShader.js",
+      "source": "addons/csm/CSMShader.js"
+    },
+    {
+      "path": "lib/three/addons/csm/CSMFrustum.js",
+      "source": "addons/csm/CSMFrustum.js"
+    },
+    {
+      "path": "lib/three/addons/csm/CSMShadowNode.js",
+      "source": "addons/csm/CSMShadowNode.js"
+    },
+    {
+      "path": "lib/three/addons/csm/CSMHelper.js",
+      "source": "addons/csm/CSMHelper.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/VelocityShader.js",
+      "source": "addons/shaders/VelocityShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/SMAAShader.js",
+      "source": "addons/shaders/SMAAShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/HalftoneShader.js",
+      "source": "addons/shaders/HalftoneShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/ConvolutionShader.js",
+      "source": "addons/shaders/ConvolutionShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/SAOShader.js",
+      "source": "addons/shaders/SAOShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/LuminosityShader.js",
+      "source": "addons/shaders/LuminosityShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/MirrorShader.js",
+      "source": "addons/shaders/MirrorShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/BleachBypassShader.js",
+      "source": "addons/shaders/BleachBypassShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/BlendShader.js",
+      "source": "addons/shaders/BlendShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/KaleidoShader.js",
+      "source": "addons/shaders/KaleidoShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/ACESFilmicToneMappingShader.js",
+      "source": "addons/shaders/ACESFilmicToneMappingShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/VerticalBlurShader.js",
+      "source": "addons/shaders/VerticalBlurShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/ColorCorrectionShader.js",
+      "source": "addons/shaders/ColorCorrectionShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/GTAOShader.js",
+      "source": "addons/shaders/GTAOShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/BokehShader2.js",
+      "source": "addons/shaders/BokehShader2.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/ExposureShader.js",
+      "source": "addons/shaders/ExposureShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/FocusShader.js",
+      "source": "addons/shaders/FocusShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/WaterRefractionShader.js",
+      "source": "addons/shaders/WaterRefractionShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/RGBShiftShader.js",
+      "source": "addons/shaders/RGBShiftShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/TriangleBlurShader.js",
+      "source": "addons/shaders/TriangleBlurShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/FilmShader.js",
+      "source": "addons/shaders/FilmShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/SepiaShader.js",
+      "source": "addons/shaders/SepiaShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/BokehShader.js",
+      "source": "addons/shaders/BokehShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/FXAAShader.js",
+      "source": "addons/shaders/FXAAShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/AfterimageShader.js",
+      "source": "addons/shaders/AfterimageShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/DotScreenShader.js",
+      "source": "addons/shaders/DotScreenShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/SubsurfaceScatteringShader.js",
+      "source": "addons/shaders/SubsurfaceScatteringShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/ToonShader.js",
+      "source": "addons/shaders/ToonShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/DepthLimitedBlurShader.js",
+      "source": "addons/shaders/DepthLimitedBlurShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/NormalMapShader.js",
+      "source": "addons/shaders/NormalMapShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/PoissonDenoiseShader.js",
+      "source": "addons/shaders/PoissonDenoiseShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/FreiChenShader.js",
+      "source": "addons/shaders/FreiChenShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/VolumeShader.js",
+      "source": "addons/shaders/VolumeShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/HorizontalTiltShiftShader.js",
+      "source": "addons/shaders/HorizontalTiltShiftShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/VerticalTiltShiftShader.js",
+      "source": "addons/shaders/VerticalTiltShiftShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/BrightnessContrastShader.js",
+      "source": "addons/shaders/BrightnessContrastShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/SobelOperatorShader.js",
+      "source": "addons/shaders/SobelOperatorShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/SSAOShader.js",
+      "source": "addons/shaders/SSAOShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/GammaCorrectionShader.js",
+      "source": "addons/shaders/GammaCorrectionShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/VignetteShader.js",
+      "source": "addons/shaders/VignetteShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/HorizontalBlurShader.js",
+      "source": "addons/shaders/HorizontalBlurShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/UnpackDepthRGBAShader.js",
+      "source": "addons/shaders/UnpackDepthRGBAShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/HueSaturationShader.js",
+      "source": "addons/shaders/HueSaturationShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/OutputShader.js",
+      "source": "addons/shaders/OutputShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/DigitalGlitch.js",
+      "source": "addons/shaders/DigitalGlitch.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/BasicShader.js",
+      "source": "addons/shaders/BasicShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/CopyShader.js",
+      "source": "addons/shaders/CopyShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/LuminosityHighPassShader.js",
+      "source": "addons/shaders/LuminosityHighPassShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/DOFMipMapShader.js",
+      "source": "addons/shaders/DOFMipMapShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/SSRShader.js",
+      "source": "addons/shaders/SSRShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/TechnicolorShader.js",
+      "source": "addons/shaders/TechnicolorShader.js"
+    },
+    {
+      "path": "lib/three/addons/shaders/ColorifyShader.js",
+      "source": "addons/shaders/ColorifyShader.js"
+    },
+    {
+      "path": "lib/three/addons/interactive/SelectionHelper.js",
+      "source": "addons/interactive/SelectionHelper.js"
+    },
+    {
+      "path": "lib/three/addons/interactive/InteractiveGroup.js",
+      "source": "addons/interactive/InteractiveGroup.js"
+    },
+    {
+      "path": "lib/three/addons/interactive/HTMLMesh.js",
+      "source": "addons/interactive/HTMLMesh.js"
+    },
+    {
+      "path": "lib/three/addons/interactive/SelectionBox.js",
+      "source": "addons/interactive/SelectionBox.js"
+    },
+    {
+      "path": "lib/three/addons/lighting/LightProbeGridWebGL.js",
+      "source": "addons/lighting/LightProbeGridWebGL.js"
+    },
+    {
+      "path": "lib/three/addons/lighting/LightMapper.js",
+      "source": "addons/lighting/LightMapper.js"
+    },
+    {
+      "path": "lib/three/addons/lighting/DynamicLighting.js",
+      "source": "addons/lighting/DynamicLighting.js"
+    },
+    {
+      "path": "lib/three/addons/lighting/LightProbeGrid.js",
+      "source": "addons/lighting/LightProbeGrid.js"
+    },
+    {
+      "path": "lib/three/addons/lighting/LightProbeGridUtils.js",
+      "source": "addons/lighting/LightProbeGridUtils.js"
+    },
+    {
+      "path": "lib/three/addons/lighting/ClusteredLighting.js",
+      "source": "addons/lighting/ClusteredLighting.js"
+    },
+    {
+      "path": "lib/three/addons/lighting/vxgi/VXGIConeTracer.js",
+      "source": "addons/lighting/vxgi/VXGIConeTracer.js"
+    },
+    {
+      "path": "lib/three/addons/lighting/vxgi/VXGIIrradiance.js",
+      "source": "addons/lighting/vxgi/VXGIIrradiance.js"
+    },
+    {
+      "path": "lib/three/addons/lighting/vxgi/VXGISceneCollector.js",
+      "source": "addons/lighting/vxgi/VXGISceneCollector.js"
+    },
+    {
+      "path": "lib/three/addons/lighting/vxgi/VXGINode.js",
+      "source": "addons/lighting/vxgi/VXGINode.js"
+    },
+    {
+      "path": "lib/three/addons/lighting/vxgi/VXGIVolume.js",
+      "source": "addons/lighting/vxgi/VXGIVolume.js"
+    },
+    {
+      "path": "lib/three/addons/generators/CityGenerator.js",
+      "source": "addons/generators/CityGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/generators/TreeGenerator.js",
+      "source": "addons/generators/TreeGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/generators/ForestGenerator.js",
+      "source": "addons/generators/ForestGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/generators/TerrainGenerator.js",
+      "source": "addons/generators/TerrainGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/generators/city/SkyscraperGenerator.js",
+      "source": "addons/generators/city/SkyscraperGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/generators/city/PersonGenerator.js",
+      "source": "addons/generators/city/PersonGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/generators/city/CityGeneratorUtils.js",
+      "source": "addons/generators/city/CityGeneratorUtils.js"
+    },
+    {
+      "path": "lib/three/addons/generators/city/TrafficlightGenerator.js",
+      "source": "addons/generators/city/TrafficlightGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/generators/city/InstancedMeshGenerator.js",
+      "source": "addons/generators/city/InstancedMeshGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/generators/city/StreetTreeGenerator.js",
+      "source": "addons/generators/city/StreetTreeGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/generators/city/StreetlightGenerator.js",
+      "source": "addons/generators/city/StreetlightGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/generators/city/SidewalkGenerator.js",
+      "source": "addons/generators/city/SidewalkGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/generators/city/TrashcanGenerator.js",
+      "source": "addons/generators/city/TrashcanGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/generators/city/HydrantGenerator.js",
+      "source": "addons/generators/city/HydrantGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/generators/city/CarGenerator.js",
+      "source": "addons/generators/city/CarGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/generators/city/BenchGenerator.js",
+      "source": "addons/generators/city/BenchGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/physics/JoltPhysics.js",
+      "source": "addons/physics/JoltPhysics.js"
+    },
+    {
+      "path": "lib/three/addons/physics/RapierPhysics.js",
+      "source": "addons/physics/RapierPhysics.js"
+    },
+    {
+      "path": "lib/three/addons/physics/AmmoPhysics.js",
+      "source": "addons/physics/AmmoPhysics.js"
+    },
+    {
+      "path": "lib/three/addons/effects/ParallaxBarrierEffect.js",
+      "source": "addons/effects/ParallaxBarrierEffect.js"
+    },
+    {
+      "path": "lib/three/addons/effects/OutlineEffect.js",
+      "source": "addons/effects/OutlineEffect.js"
+    },
+    {
+      "path": "lib/three/addons/effects/AnaglyphEffect.js",
+      "source": "addons/effects/AnaglyphEffect.js"
+    },
+    {
+      "path": "lib/three/addons/effects/AsciiEffect.js",
+      "source": "addons/effects/AsciiEffect.js"
+    },
+    {
+      "path": "lib/three/addons/effects/StereoEffect.js",
+      "source": "addons/effects/StereoEffect.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/JXLLoader.js",
+      "source": "addons/loaders/JXLLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/FBXLoader.js",
+      "source": "addons/loaders/FBXLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/TGALoader.js",
+      "source": "addons/loaders/TGALoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/LUTCubeLoader.js",
+      "source": "addons/loaders/LUTCubeLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/NRRDLoader.js",
+      "source": "addons/loaders/NRRDLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/SPZLoader.js",
+      "source": "addons/loaders/SPZLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/FontLoader.js",
+      "source": "addons/loaders/FontLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/LUTImageLoader.js",
+      "source": "addons/loaders/LUTImageLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/STLLoader.js",
+      "source": "addons/loaders/STLLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/MTLLoader.js",
+      "source": "addons/loaders/MTLLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/IESLoader.js",
+      "source": "addons/loaders/IESLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/UltraHDRLoader.js",
+      "source": "addons/loaders/UltraHDRLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/BVHLoader.js",
+      "source": "addons/loaders/BVHLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/KMZLoader.js",
+      "source": "addons/loaders/KMZLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/USDLoader.js",
+      "source": "addons/loaders/USDLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/VRMLLoader.js",
+      "source": "addons/loaders/VRMLLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/KTX2Loader.js",
+      "source": "addons/loaders/KTX2Loader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/TTFLoader.js",
+      "source": "addons/loaders/TTFLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/RGBELoader.js",
+      "source": "addons/loaders/RGBELoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/ColladaLoader.js",
+      "source": "addons/loaders/ColladaLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/MDDLoader.js",
+      "source": "addons/loaders/MDDLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/MaterialXLoader.js",
+      "source": "addons/loaders/MaterialXLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/EXRLoader.js",
+      "source": "addons/loaders/EXRLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/3MFLoader.js",
+      "source": "addons/loaders/3MFLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/XYZLoader.js",
+      "source": "addons/loaders/XYZLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/VTKLoader.js",
+      "source": "addons/loaders/VTKLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/LUT3dlLoader.js",
+      "source": "addons/loaders/LUT3dlLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/DDSLoader.js",
+      "source": "addons/loaders/DDSLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/PVRLoader.js",
+      "source": "addons/loaders/PVRLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/GCodeLoader.js",
+      "source": "addons/loaders/GCodeLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/TDSLoader.js",
+      "source": "addons/loaders/TDSLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/LDrawLoader.js",
+      "source": "addons/loaders/LDrawLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/GLTFLoader.js",
+      "source": "addons/loaders/GLTFLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/SVGLoader.js",
+      "source": "addons/loaders/SVGLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/3DMLoader.js",
+      "source": "addons/loaders/3DMLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/OBJLoader.js",
+      "source": "addons/loaders/OBJLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/USDZLoader.js",
+      "source": "addons/loaders/USDZLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/GLTFGaussianSplatLoaderExtension.js",
+      "source": "addons/loaders/GLTFGaussianSplatLoaderExtension.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/HDRLoader.js",
+      "source": "addons/loaders/HDRLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/AMFLoader.js",
+      "source": "addons/loaders/AMFLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/MD2Loader.js",
+      "source": "addons/loaders/MD2Loader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/KTXLoader.js",
+      "source": "addons/loaders/KTXLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/DRACOLoader.js",
+      "source": "addons/loaders/DRACOLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/HDRCubeTextureLoader.js",
+      "source": "addons/loaders/HDRCubeTextureLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/PDBLoader.js",
+      "source": "addons/loaders/PDBLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/SPLATLoader.js",
+      "source": "addons/loaders/SPLATLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/GaussianSplatPLYLoader.js",
+      "source": "addons/loaders/GaussianSplatPLYLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/VOXLoader.js",
+      "source": "addons/loaders/VOXLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/TIFFLoader.js",
+      "source": "addons/loaders/TIFFLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/PCDLoader.js",
+      "source": "addons/loaders/PCDLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/LWOLoader.js",
+      "source": "addons/loaders/LWOLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/KSPLATLoader.js",
+      "source": "addons/loaders/KSPLATLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/PLYLoader.js",
+      "source": "addons/loaders/PLYLoader.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/collada/ColladaParser.js",
+      "source": "addons/loaders/collada/ColladaParser.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/collada/ColladaComposer.js",
+      "source": "addons/loaders/collada/ColladaComposer.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/materialx/MaterialXArchive.js",
+      "source": "addons/loaders/materialx/MaterialXArchive.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/materialx/MaterialXInterfaceValidation.js",
+      "source": "addons/loaders/materialx/MaterialXInterfaceValidation.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/materialx/MaterialXNodeInterfaceRegistry.js",
+      "source": "addons/loaders/materialx/MaterialXNodeInterfaceRegistry.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/materialx/MaterialXLog.js",
+      "source": "addons/loaders/materialx/MaterialXLog.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/materialx/MaterialXSurfaceMappings.js",
+      "source": "addons/loaders/materialx/MaterialXSurfaceMappings.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/materialx/MaterialXUtils.js",
+      "source": "addons/loaders/materialx/MaterialXUtils.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/materialx/MaterialXNodeLibrary.js",
+      "source": "addons/loaders/materialx/MaterialXNodeLibrary.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/materialx/MaterialXDocument.js",
+      "source": "addons/loaders/materialx/MaterialXDocument.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/materialx/MaterialXNodeDefs.js",
+      "source": "addons/loaders/materialx/MaterialXNodeDefs.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/materialx/MaterialXHextile.js",
+      "source": "addons/loaders/materialx/MaterialXHextile.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/materialx/parse/MaterialXParser.js",
+      "source": "addons/loaders/materialx/parse/MaterialXParser.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/materialx/compile/MaterialXCompileRegistry.js",
+      "source": "addons/loaders/materialx/compile/MaterialXCompileRegistry.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/lwo/LWO3Parser.js",
+      "source": "addons/loaders/lwo/LWO3Parser.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/lwo/LWO2Parser.js",
+      "source": "addons/loaders/lwo/LWO2Parser.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/lwo/IFFParser.js",
+      "source": "addons/loaders/lwo/IFFParser.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/usd/USDAParser.js",
+      "source": "addons/loaders/usd/USDAParser.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/usd/USDComposer.js",
+      "source": "addons/loaders/usd/USDComposer.js"
+    },
+    {
+      "path": "lib/three/addons/loaders/usd/USDCParser.js",
+      "source": "addons/loaders/usd/USDCParser.js"
+    },
+    {
+      "path": "lib/three/addons/lines/LineSegmentsGeometry.js",
+      "source": "addons/lines/LineSegmentsGeometry.js"
+    },
+    {
+      "path": "lib/three/addons/lines/LineGeometry.js",
+      "source": "addons/lines/LineGeometry.js"
+    },
+    {
+      "path": "lib/three/addons/lines/Wireframe.js",
+      "source": "addons/lines/Wireframe.js"
+    },
+    {
+      "path": "lib/three/addons/lines/WireframeGeometry2.js",
+      "source": "addons/lines/WireframeGeometry2.js"
+    },
+    {
+      "path": "lib/three/addons/lines/Line2.js",
+      "source": "addons/lines/Line2.js"
+    },
+    {
+      "path": "lib/three/addons/lines/LineMaterial.js",
+      "source": "addons/lines/LineMaterial.js"
+    },
+    {
+      "path": "lib/three/addons/lines/LineSegments2.js",
+      "source": "addons/lines/LineSegments2.js"
+    },
+    {
+      "path": "lib/three/addons/lines/webgpu/Wireframe.js",
+      "source": "addons/lines/webgpu/Wireframe.js"
+    },
+    {
+      "path": "lib/three/addons/lines/webgpu/Line2.js",
+      "source": "addons/lines/webgpu/Line2.js"
+    },
+    {
+      "path": "lib/three/addons/lines/webgpu/LineSegments2.js",
+      "source": "addons/lines/webgpu/LineSegments2.js"
+    },
+    {
+      "path": "lib/three/addons/interaction/InteractionManager.js",
+      "source": "addons/interaction/InteractionManager.js"
+    },
+    {
+      "path": "lib/three/addons/helpers/LightProbeHelper.js",
+      "source": "addons/helpers/LightProbeHelper.js"
+    },
+    {
+      "path": "lib/three/addons/helpers/LightProbeHelperGPU.js",
+      "source": "addons/helpers/LightProbeHelperGPU.js"
+    },
+    {
+      "path": "lib/three/addons/helpers/ViewHelper.js",
+      "source": "addons/helpers/ViewHelper.js"
+    },
+    {
+      "path": "lib/three/addons/helpers/TextureHelperGPU.js",
+      "source": "addons/helpers/TextureHelperGPU.js"
+    },
+    {
+      "path": "lib/three/addons/helpers/VertexTangentsHelper.js",
+      "source": "addons/helpers/VertexTangentsHelper.js"
+    },
+    {
+      "path": "lib/three/addons/helpers/LightProbeGridHelperWebGL.js",
+      "source": "addons/helpers/LightProbeGridHelperWebGL.js"
+    },
+    {
+      "path": "lib/three/addons/helpers/TextureHelper.js",
+      "source": "addons/helpers/TextureHelper.js"
+    },
+    {
+      "path": "lib/three/addons/helpers/PositionalAudioHelper.js",
+      "source": "addons/helpers/PositionalAudioHelper.js"
+    },
+    {
+      "path": "lib/three/addons/helpers/VertexNormalsHelper.js",
+      "source": "addons/helpers/VertexNormalsHelper.js"
+    },
+    {
+      "path": "lib/three/addons/helpers/OctreeHelper.js",
+      "source": "addons/helpers/OctreeHelper.js"
+    },
+    {
+      "path": "lib/three/addons/helpers/LightProbeGridHelper.js",
+      "source": "addons/helpers/LightProbeGridHelper.js"
+    },
+    {
+      "path": "lib/three/addons/helpers/RapierHelper.js",
+      "source": "addons/helpers/RapierHelper.js"
+    },
+    {
+      "path": "lib/three/addons/helpers/AnimationPathHelper.js",
+      "source": "addons/helpers/AnimationPathHelper.js"
+    },
+    {
+      "path": "lib/three/addons/helpers/RectAreaLightHelper.js",
+      "source": "addons/helpers/RectAreaLightHelper.js"
+    },
+    {
+      "path": "lib/three/addons/lights/SunLight.js",
+      "source": "addons/lights/SunLight.js"
+    },
+    {
+      "path": "lib/three/addons/lights/RectAreaLightUniformsLib.js",
+      "source": "addons/lights/RectAreaLightUniformsLib.js"
+    },
+    {
+      "path": "lib/three/addons/lights/SunLightNode.js",
+      "source": "addons/lights/SunLightNode.js"
+    },
+    {
+      "path": "lib/three/addons/lights/RectAreaLightTexturesLib.js",
+      "source": "addons/lights/RectAreaLightTexturesLib.js"
+    },
+    {
+      "path": "lib/three/addons/lights/SunShadowNode.js",
+      "source": "addons/lights/SunShadowNode.js"
+    },
+    {
+      "path": "lib/three/addons/lights/SunLightShadow.js",
+      "source": "addons/lights/SunLightShadow.js"
+    },
+    {
+      "path": "lib/three/addons/lights/LightProbeGenerator.js",
+      "source": "addons/lights/LightProbeGenerator.js"
+    },
+    {
+      "path": "lib/three/addons/curves/NURBSUtils.js",
+      "source": "addons/curves/NURBSUtils.js"
+    },
+    {
+      "path": "lib/three/addons/curves/NURBSCurve.js",
+      "source": "addons/curves/NURBSCurve.js"
+    },
+    {
+      "path": "lib/three/addons/curves/NURBSSurface.js",
+      "source": "addons/curves/NURBSSurface.js"
+    },
+    {
+      "path": "lib/three/addons/curves/CurveExtras.js",
+      "source": "addons/curves/CurveExtras.js"
+    },
+    {
+      "path": "lib/three/addons/curves/NURBSVolume.js",
+      "source": "addons/curves/NURBSVolume.js"
+    }
+  ],
+  "code_lines": 935,
+  "uses_three": true,
+  "external_urls": [],
+  "final_message": "Let me check how pitchAngle is applied to the aircraft rotation to understand the convention:",
+  "auto": {
+    "page": "flight-sim.html",
+    "errors": [],
+    "logged_errors": [],
+    "failed_requests": [],
+    "problems": [],
+    "responds_because": [
+      "1 of 3 numbers on the page ended up different",
+      "14% of the picture ended up different"
+    ],
+    "level": 4,
+    "verdict": "responds",
+    "pages": 1
+  }
+}

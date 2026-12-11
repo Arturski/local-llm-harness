@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>SkySim Flight Simulator</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            width: 100vw; height: 100vh; overflow: hidden;
+            background: #87CEEB; font-family: 'Courier New', monospace;
+        }
+        #gameCanvas { display: block; width: 100%; height: 100%; }
+        #hud {
+            position: absolute; top: 10px; left: 10px; color: white;
+            font-weight: bold; text-shadow: 2px 2px 0 #000; pointer-events: none;
+        }
+        #controls-hint {
+            position: absolute; bottom: 10px; right: 10px;
+            background: rgba(0,0,0,0.7); color: white; padding: 15px;
+            border-radius: 10px; font-size: 14px;
+        }
+        .blink { animation: blinker 2s linear infinite; }
+        @keyframes blinker { 50% { opacity: 0; } }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    <div id="hud">
+        <div>SPEED: <span id="speedDisplay">0</span> mph</div>
+        <div>ALTITUDE: <span id="altDisplay">35000</span> ft</div>
+        <div>FUEL: <span id="fuelDisplay">100%</span></div>
+        <div id="gameState" style="margin-top: 5px; color: #FFFF00;">READY TO FLIGHT</div>
+    </div>
+    <div id="controls-hint">
+        <strong>Controls:</strong><br>
+        A/D or Left/Right Arrow - Bank (roll) left/right<br>
+        S/W or Down/Up Arrow - Pitch down/up<br>
+        Q/E or QWERTY Home/KL - Yaw left/right<br>
+        W or Up Arrow - Throttle up<br>
+        SPACE or S - Brake<br>
+        R - Restart<br>
+        <span class="blink">PRESS ANY KEY TO START!</span>
+    </div>
+
+<script>
+// ============= FLIGHT SIMULATOR =============
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let width, height;
+
+// Resize handling
+function resize() {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Input state
+const keys = {};
+document.addEventListener('keydown', e => {
+    keys[e.key.toLowerCase()] = true;
+    if (e.code === 'Space' || e.code === 'KeyS') brake = true;
+    
+    // Game start/resume
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'q', 'w', 'e', 'r', 'a', 's', 'd'].includes(e.code)) {
+        gameState = Math.max(0, gameState - 1);
+        updateGame();
+    }
+});
+document.addEventListener('keyup', e => {
+    keys[e.key.toLowerCase()] = false;
+    if (e.code === 'Space' || e.code === 'KeyS') brake = false;
+});
+
+// Game state
+const STATE = { MENU: 0, FLYING: 1, CRASHED: 2 };
+let gameState = STATE.MENU;
+let frameCount = 0;
+
+// Flight physics constants
+const GROUND_ALTITUDE = 35000; // feet (plane flies above ground)
+const MAX_SPEED = 800; // mph
+const MIN_SPEED = 150; // stall speed
+const ROTATION_RATE = 0.02;
+const LIFT_COEFFICIENT = 0.000002;
+const THRUST_POWER = 0.3;
+const WEIGHT = 75000; // lbs
+
+// Plane state
+let { 
+    x, y, z,      // position (y is altitude)
+    vx, vy, vz,   // velocity
+    pitch, roll, yaw,        // orientation in radians
+    throttle,          // 0-1
+    fuel,
+    angle              // heading in radians
+} = {
+    x: 0, y: GROUND_ALTITUDE + 2000, z: 0,
+    vx: 0, vy: 0, vz: 0,
+    pitch: 0.1, roll: 0, yaw: 0,
+    throttle: 1, fuel: 100, angle: Math.PI / 2
+};
+
+// Controls
+let brake = false;
+
+// Generate terrain
+function generateTerrain() {
+    return Array.from({length: 300}, () => ({
+        noise: (Math.random() - 0.5) * 8000, // height variation
+        feature: Math.random() > 0.7 ? 
+            { type: Math.random() > 0.5 ? 'mountain' : 'island', 
+              x: Math.random() * 6000 - 3000, 
+              width: 200 + Math.random() * 800 } : null
+    }));
+}
+
+const terrain = generateTerrain();
+let camDist = 400; // camera distance from plane
+
+// Render sky and clouds
+function drawSky() {
+    const time = Date.now() / 10000;
+    
+    // Gradient sky (changes color slightly with time)
+    const r = 135 + Math.sin(time * 0.1) * 20;
+    const g = 206 + Math.cos(time * 0.12) * 30;
+    const b = 235 + Math.sin(time * 0.15) * 20;
+    
+    const gradient = ctx.createLinearGradient(0, 0, 0, height);
+    gradient.addColorStop(0, `rgb(${r}, ${g}, ${b})`);
+    gradient.addColorStop(0.6, '#87CEEB');
+    gradient.addColorStop(1, '#4682B4');
+    
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+    
+    // Sun
+    const sunX = width * 0.7 + Math.sin(time) * 50;
+    const sunY = 100 - Math.cos(time) * 30;
+    const sunGradient = ctx.createLinearGradient(sunX - 20, sunY - 20, sunX + 20, sunY + 20);
+    sunGradient.addColorStop(0, 'yellow');
+    sunGradient.addColorStop(0.5, '#FFD700');
+    sunGradient.addColorStop(1, 'orange');
+    
+    ctx.fillStyle = sunGradient;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 60, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Sun rays (simple glow)
+    for (let i = 0; i < 8; i++) {
+        const angle = time + i * (Math.PI / 4);
+        const rayLen = 150 + Math.random() * 300;
+        ctx.strokeStyle = `rgba(255, 215, 0, ${0.3 + Math.sin(time) * 0.2})`;
+        ctx.lineWidth = 20 + Math.sin(time * 0.5) * 10;
+        ctx.beginPath();
+        ctx.moveTo(sunX, sunY);
+        ctx.lineTo(
+            sunX + Math.cos(angle) * rayLen,
+            sunY + Math.sin(angle) * rayLen
+        );
+        ctx.stroke();
+    }
+    
+    // Clouds (procedurally generated)
+    const cloudColors = ['rgba(255, 255, 255, ', 'rgba(240, 240, 250, ');
+    const maxClouds = 10 + Math.floor(Math.sin(time * 0.3) * 3);
+    
+    for (let i = 0; i < maxClouds; i++) {
+        const cx = ((i * 73 + Math.floor(time / 5)) % width) + (Math.random() - 0.5) * 400;
+        const cy = 80 + (Math.sin(time * 0.1 + i) * 100);
+        const radius = 60 + Math.sin(i * 1.3) * 40;
+        const alpha = cloudColors[0] + (0.2 + Math.random() * 0.3).toFixed(2) + ')';
+        
+        ctx.fillStyle = alpha;
+        for (let j = -2; j <= 2; j++) {
+            for (let k = -2; k <= 2; k++) {
+                const offsetX = j * radius * 0.4, offsetY = k * radius * 0.25;
+                ctx.beginPath();
+                ctx.arc(cx + offsetX, cy + offsetY, radius * (0.7 + Math.random() * 0.3), 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
+}
+
+// Draw terrain below plane
+function drawTerrain() {
+    // Create perspective view
+    const fov = 400;
+    const horizonY = height / 2;
+    
+    // Clear for terrain
+    ctx.fillStyle = '#654321';
+    ctx.fillRect(0, horizonY, width, height - horizonY);
+    
+    // Draw ground plane with perspective projection
+    // We'll use a simple 2D representation of the 3D world
+    const camX = x - Math.sin(yaw) * camDist;
+    const camZ = z - Math.cos(yaw) * camDist;
+    
+    ctx.fillStyle = '#1E90FF';
+    for (let i = 0; i < 40000; i += 800) {
+        const yGround = GROUND_ALTITUDE + terrain[i % 300].noise;
+        const screenY = horizonY - ((yGround - y + 5000) / (GROUND_ALTITUDE + 1000)) * height;
+        
+        if (screenY > horizonY && screenY < height) {
+            ctx.fillStyle = `rgb(${136 + Math.sin(i/1000)*50}, ${206 - Math.cos(i/800)*40}, ${235 - Math.sin(i/1200)*30})`;
+            ctx.fillRect(0, screenY, width, 5);
+        }
+    }
+    
+    // Draw islands/mountains
+    terrain.forEach((chunk, i) => {
+        if (chunk.feature) {
+            const yGround = GROUND_ALTITUDE + chunk.noise;
+            const screenY = horizonY - ((yGround - y + 5000) / (GROUND_ALTITUDE + 1000)) * height;
+            
+            if (screenY > horizonY && screenY < height - 200) {
+                const screenX = width / 2 + Math.sin(yaw + chunk.feature.x/1000) * camDist * 1.5;
+                const mountainSize = chunk.width * (GROUND_ALTITUDE + 2000 - screenY) / height;
+                
+                ctx.fillStyle = chunk.type === 'mountain' ? 
+                    `rgb(${Math.min(100, 80 + Math.random()*20)}, ${Math.max(50, 60 + Math.random()*40)}, ${Math.max(30, 40 + Math.random()*50)})` :
+                    '#2E8B57';
+                
+                ctx.beginPath();
+                ctx.moveTo(screenX - mountainSize/2, screenY);
+                ctx.lineTo(screenX, screenY - mountainSize);
+                ctx.lineTo(screenX + mountainSize/2, screenY);
+                ctx.fill();
+            }
+        }
+    });
+}
+
+// Draw ocean below horizon
+function drawOcean() {
+    const horizonY = height / 2;
+    
+    // Ocean gradient
+    const gradient = ctx.createLinearGradient(0, horizonY, 0, height);
+    gradient.addColorStop(0, '#4682B4');
+    gradient.addColorStop(1, '#1E90FF');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, horizonY, width, height - horizonY);
+    
+    // Ocean waves (simple rolling animation)
+    const time = Date.now() / 800;
+    const waveHeight = 5 + Math.sin(time) * 2;
+    
+    for (let i = 0; i < width; i += 10) {
+        const waveX = ((i + time * 30) % width);
+        ctx.beginPath();
+        ctx.moveTo(i, horizonY);
+        ctx.lineTo(waveX, height - 100 - Math.sin((i + time * 40) / 50) * waveHeight * 20);
+        ctx.stroke();
+    }
+}
+
+// Draw plane
+function drawPlane() {
+    const camDist = 350;
+    const cosPitch = Math.cos(pitch), sinPitch = Math.sin(pitch);
+    const cosRoll = Math.cos(roll), sinRoll = Math.sin(roll);
+    const cosYaw = Math.cos(yaw), sinYaw = Math.sin(yaw);
+    
+    // Transform plane position relative to camera
+    let px, py, pz;
+    
+    // Rotate around Y axis (yaw)
+    px = x + camDist * cosYaw - 300;
+    py = y - 5000;
+    pz = z - camDist * sinYaw;
+    
+    // Apply pitch and roll to plane local coordinates
+    const worldX = px + 200 * sinPitch * cosRoll;
+    const worldY = py + 200 * cosPitch * cosRoll;
+    const worldZ = pz - 200 * sinPitch * sinRoll;
+    
+    // Project to 2D screen
+    const fov = 350;
+    const scale = fov / (camDist);
+    
+    const centerX = width / 2 + worldX * scale;
+    const centerY = height / 2 - worldZ * scale + worldY * 20;
+    
+    // Rotate for screen (opposite of yaw)
+    const sx = centerX - Math.sin(yaw) * camDist;
+    const sy = centerY + Math.cos(yaw) * camDist;
+    
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(-yaw);
+    
+    // Plane body (simple fuselage)
+    ctx.fillStyle = '#8B7355';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 60, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Tail fin
+    ctx.fillStyle = '#4A3728';
+    ctx.beginPath();
+    ctx.moveTo(-40, -25);
+    ctx.lineTo(-60, -45);
+    ctx.lineTo(-60, 45);
+    ctx.closePath();
+    ctx.fill();
+    
+    // Wing left (rolled)
+    const wingLeftY = -8 * cosRoll + 30 * sinRoll;
+    const wingLeftX = 12 * sinRoll + 30 * cosRoll;
+    ctx.fillStyle = '#6B4E3D';
+    ctx.beginPath();
+    ctx.ellipse(wingLeftX, wingLeftY - 15, 70, 18, 0, 0, Math.PI);
+    ctx.fill();
+    
+    // Wing right
+    const wingRightY = -8 * cosRoll - 30 * sinRoll;
+    const wingRightX = 12 * sinRoll - 30 * cosRoll;
+    ctx.beginPath();
+    ctx.ellipse(wingRightX, wingRightY + 15, 70, 18, 0, 0, Math.PI);
+    ctx.fill();
+    
+    // Tail wing
+    const tailY = -25 * cosRoll - 30 * sinRoll;
+    const tailX = 25 * sinRoll - 30 * cosRoll;
+    ctx.beginPath();
+    ctx.moveTo(tailX, tailY);
+    ctx.lineTo(tailX - 25, tailY + 20);
+    ctx.lineTo(tailX - 40, tailY);
+    ctx.closePath();
+    ctx.fill();
+    
+    // Cockpit window
+    ctx.fillStyle = 'rgba(100, 200, 255, 0.6)';
+    ctx.beginPath();
+    ctx.ellipse(-10, -5, 18, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Engine glow (when fast)
+    const speed = Math.sqrt(vx*vx + vy*vy + vz*vz);
+    if (speed > 400 && roll % 3.14 < 0.5) {
+        ctx.fillStyle = `rgba(255, ${Math.min(200, 50 + speed/2)}, 0, 0.8)`;
+        ctx.beginPath();
+        ctx.arc(-65, -5, 12, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    
+    ctx.restore();
+}
+
+// Update game logic
+function updateGame() {
+    if (gameState !== STATE.FLYING) return;
+    
+    // Rotation rates based on keys
+    const rollInput = (keys['a'] || keys['arrowleft']) ? ROTATION_RATE : 
+                      (keys['d'] || keys['arrowright']) ? -ROTATION_RATE : 0;
+    const pitchInput = (keys['s'] || keys['w'] || keys['down'] || keys['arrowdown']) ? 
+                        -(ROTATION_RATE / 1.5) : 
+                        (keys['w'] || keys['up'] || keys['arrowup']) ? ROTATION_RATE / 1.5 : 0;
+    const yawInput = (keys['e'] || keys['right'] || keys['home'] || keys['k']) ? ROTATION_RATE :
+                     (keys['q'] || keys['left']) ? -ROTATION_RATE : 0;
+    
+    // Apply rotation rates
+    roll += rollInput * Math.cos(yaw);
+    pitch -= pitchInput * Math.sin(roll) + yawInput * Math.sin(pitch) * Math.cos(roll);
+    yaw += rollInput * Math.sin(yaw) - pitchInput * Math.sin(roll) * Math.cos(yaw);
+    
+    // Thrust
+    if (throttle < 1) throttle += 0.01;
+    else if (keys['w'] || keys['up']) throttle = Math.min(throttle + 0.02, 1);
+    
+    fuel -= throttle * 0.005;
+    if (fuel < 0) fuel = 0;
+    
+    // Calculate forces (simplified flight physics)
+    const airSpeed = Math.sqrt(vx*vx + vy*vy + vz*vz);
+    
+    // Lift = weight component perpendicular to gravity
+    const lift = WEIGHT * cosPitch;
+    
+    // Drag opposes motion
+    const dragCoeff = 0.05 + rollInput/100;
+    const drag = airSpeed * airSpeed * dragCoeff;
+    
+    // Thrust
+    const thrust = throttle * (450 - Math.abs(roll) * 2); // Reduce thrust at high bank angles
+    
+    // Apply acceleration
+    vx -= thrust + drag * cos(yaw);
+    vy += lift * Math.cos(pitch) * Math.sin(roll);
+    vz -= lift * Math.sin(pitch) - drag * sin(yaw);
+    
+    // Apply velocity to position
+    x += vx * 0.05;
+    y += vy * 0.05;
+    z += vz * 0.05;
+    
+    // Stall check and auto-recovery
+    if (airSpeed < MIN_SPEED + (throttle < 0.5 ? 30 : 0)) {
+        throttle = Math.min(throttle + 0.01, 0.9);
+        pitch -= 0.002; // Pitch up to recover
+    }
+    
+    // Spin protection
+    if (roll > rollInput * 0.8 && pitch < -0.3) {
+        roll -= ROTATION_RATE / 2; // Stop banking
+    }
+    
+    // Fuel limit
+    if (fuel < 5 && gameState === STATE.FLYING) {
+        gameState = STATE.CRASHED;
+        document.getElementById('gameState').innerText = 'OUT OF FUEL - DOWNGRADED';
+        document.getElementById('gameState').style.color = '#FF6347';
+    }
+}
+
+// Main render loop
+function render() {
+    // Update state
+    updateGame();
+    
+    // Clear canvas
+    ctx.clearRect(0, 0, width, height);
+    
+    // Draw background elements
+    drawSky();
+    drawTerrain();
+    drawOcean();
+    
+    // Draw plane
+    drawPlane();
+    
+    // Update HUD
+    const airSpeed = Math.sqrt(vx*vx + vy*vy + vz*vz) * 10;
+    document.getElementById('speedDisplay').innerText = Math.max(0, airSpeed).toFixed(0);
+    document.getElementById('altDisplay').innerText = Math.floor(y - GROUND_ALTITUDE + 35000);
+    document.getElementById('fuelDisplay').innerText = fuel.toFixed(1) + '%';
+    
+    // Update game state display
+    const stateDisplay = document.getElementById('gameState');
+    if (gameState === STATE.MENU) {
+        stateDisplay.style.color = '#FFFF00';
+        stateDisplay.innerText = 'PRESS ANY KEY TO START FLIGHT!';
+    } else if (gameState === STATE.CRASHED && fuel > 5) {
+        stateDisplay.style.color = '#FF4444';
+        stateDisplay.innerText = 'AUTO-LEVELING IN PROGRESS...';
+    } else if (gameState === STATE.FLYING) {
+        stateDisplay.style.color = '#00FF00';
+        stateDisplay.innerText = 'FLYING';
+    }
+    
+    requestAnimationFrame(render);
+}
+
+// Start game when key pressed
+function startGame() {
+    gameState = STATE.MENU;
+    roll = 0;
+    pitch = 0.1;
+    yaw = 0;
+    vx = 800; vy = 0; vz = 0; // Initial forward velocity
+    throttle = 1;
+    fuel = 100;
+    document.getElementById('gameState').style.color = '#FFFF00';
+}
+
+// Initialize
+startGame();
+requestAnimationFrame(render);
+
+</script>
+</body>
+</html>

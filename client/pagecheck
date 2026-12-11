@@ -1,0 +1,400 @@
+#!/usr/bin/env node
+// pagecheck - open a web page in a headless browser and report what a person would see.
+//
+//   pagecheck index.html                     script errors, failed requests, what is on screen, a screenshot
+//   pagecheck index.html --keys "w:2"        the same, then hold W for two seconds and say what changed
+//   pagecheck http://localhost:8000/         a page that is already being served
+//
+//   --keys "ArrowUp:2 a+Shift:1.5"  hold keys (joined with +) for that many seconds, one group after another
+//                      ("none:5" holds nothing for five seconds)
+//   --click            click the middle of the page before the keys (many games start on a click)
+//   --click-text TEXT  click the button or link showing that text instead (e.g. "Start")
+//   --start            click what looks like a start button (Start, Play, Take off, ...), or else the middle
+//   --wait SECONDS     settle time after the page loads (default 2)
+//   --shot FILE        where to save the screenshot (default: a file in the temp folder)
+//   --size WxH         window size (default 1280x720)
+//   --root DIR         folder to serve when given a file (default: the current folder if the file is in it)
+//   --alias /URL=DIR   also serve DIR under /URL (repeatable; a missing file is looked for there too)
+//   --offline          refuse anything the page fetches from the internet, as if there were no connection
+//   --json             machine-readable report
+//
+// A file is served over http from a throwaway local server, because browsers refuse module scripts on file://.
+// Needs Node 22 or later and Chromium, Chrome, Edge or Brave. No other dependencies.
+// Exit status: 0 the page loaded cleanly, 1 it has script errors or missing files, 2 the check itself failed.
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), zlib = require('zlib');
+const { spawn } = require('child_process');
+
+function usage(msg) {
+  if (msg) console.error('pagecheck: ' + msg);
+  console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 22).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
+  process.exit(2);
+}
+
+const opt = { wait: 2, size: [1280, 720], keys: '', click: false, json: false, aliases: [] };
+const argv = process.argv.slice(2);
+for (let i = 0; i < argv.length; i++) {
+  const a = argv[i], next = () => (i + 1 < argv.length ? argv[++i] : usage(a + ' needs a value'));
+  if (a === '--keys') opt.keys = next();
+  else if (a === '--click') opt.click = true;
+  else if (a === '--click-text') opt.clickText = next();
+  else if (a === '--start') opt.start = true;
+  else if (a === '--wait') opt.wait = Math.max(0, Math.min(30, parseFloat(next()) || 0));
+  else if (a === '--shot') opt.shot = next();
+  else if (a === '--root') opt.root = next();
+  else if (a === '--json') opt.json = true;
+  else if (a === '--offline') opt.offline = true;
+  else if (a === '--alias') { const [u, d] = next().split('='); if (!u || !d) usage('--alias wants /url=dir'); opt.aliases.push([u.replace(/\/+$/, '') + '/', path.resolve(d)]); }
+  else if (a === '--size') { const m = /^(\d+)x(\d+)$/.exec(next()); if (!m) usage('--size wants WxH'); opt.size = [+m[1], +m[2]]; }
+  else if (a === '--browser') { const b = findBrowser(); console.log(b || 'none'); process.exit(b ? 0 : 1); }   // which browser it would use
+  else if (a === '-h' || a === '--help') usage();
+  else if (a.startsWith('--')) usage('unknown option ' + a);
+  else if (!opt.target) opt.target = a;
+  else usage('one page at a time');
+}
+if (!opt.target) usage();
+
+// ------------------------------------------------------------------ the browser
+function findBrowser() {
+  const c = [process.env.PAGECHECK_BROWSER, '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser'];
+  return c.find(p => p && fs.existsSync(p));
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function launch(size) {
+  const exe = findBrowser();
+  if (!exe) throw new Error('no Chromium or Chrome found (set PAGECHECK_BROWSER to its path)');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pagecheck-'));
+  const proc = spawn(exe, ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars', '--mute-audio',
+    '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking',
+    '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+    '--autoplay-policy=no-user-gesture-required', `--window-size=${size[0]},${size[1]}`, '--remote-debugging-port=0',
+    `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore' });
+  const close = () => { try { proc.kill('SIGKILL'); } catch {} try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} };
+  let port;
+  for (let i = 0; i < 150 && !port; i++) {
+    await sleep(100);
+    try { port = +fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch {}
+    if (proc.exitCode !== null) { close(); throw new Error('the browser exited at once'); }
+  }
+  if (!port) { close(); throw new Error('the browser did not start'); }
+  let ws;
+  for (let i = 0; i < 50 && !ws; i++) {
+    try { ws = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page')?.webSocketDebuggerUrl; } catch {}
+    if (!ws) await sleep(100);
+  }
+  if (!ws) { close(); throw new Error('no page to attach to'); }
+  const sock = new WebSocket(ws);
+  await new Promise((ok, no) => { sock.onopen = ok; sock.onerror = () => no(new Error('cannot attach to the browser')); });
+  let id = 0; const waiting = new Map(), handlers = [];
+  sock.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.id && waiting.has(m.id)) { const [ok, no] = waiting.get(m.id); waiting.delete(m.id); m.error ? no(new Error(m.error.message)) : ok(m.result); }
+    else if (m.method) for (const h of handlers) h(m.method, m.params || {});
+  };
+  const send = (method, params = {}) => new Promise((ok, no) => { waiting.set(++id, [ok, no]); sock.send(JSON.stringify({ id, method, params })); });
+  return { send, on: h => handlers.push(h), close: () => { try { sock.close(); } catch {} close(); } };
+}
+
+// ------------------------------------------------------------------ a throwaway file server
+const TYPES = { '.html': 'text/html', '.htm': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
+  '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml',
+  '.webp': 'image/webp', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.txt': 'text/plain', '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.woff2': 'font/woff2', '.woff': 'font/woff' };
+
+function serve(root, aliases) {
+  const inside = (base, rel) => { const p = path.resolve(base, '.' + path.posix.normalize('/' + rel)); return p === base || p.startsWith(base + path.sep) ? p : null; };
+  const pick = url => {
+    let rel; try { rel = decodeURIComponent(url.split('?')[0].split('#')[0]); } catch { return null; }
+    const tries = [inside(root, rel)];
+    for (const [prefix, dir] of aliases) if (rel.startsWith(prefix)) tries.push(inside(dir, rel.slice(prefix.length)));
+    for (let p of tries) {
+      if (!p) continue;
+      try { if (fs.statSync(p).isDirectory()) p = path.join(p, 'index.html'); if (fs.statSync(p).isFile()) return p; } catch {}
+    }
+    return null;
+  };
+  const srv = http.createServer((req, res) => {
+    const p = pick(req.url);
+    if (!p) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('not found'); }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(p).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    fs.createReadStream(p).pipe(res);
+  });
+  return new Promise(ok => srv.listen(0, '127.0.0.1', () => ok(srv)));
+}
+
+// ------------------------------------------------------------------ looking at a screenshot (PNG, 8-bit RGB or RGBA)
+function decodePng(buf) {
+  let pos = 8, w = 0, h = 0, type = 6; const idat = [];
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos), kind = buf.toString('latin1', pos + 4, pos + 8), data = buf.subarray(pos + 8, pos + 8 + len);
+    if (kind === 'IHDR') { w = data.readUInt32BE(0); h = data.readUInt32BE(4); type = data[9]; }
+    else if (kind === 'IDAT') idat.push(data);
+    pos += 12 + len;
+  }
+  const bpp = type === 6 ? 4 : 3, raw = zlib.inflateSync(Buffer.concat(idat)), stride = w * bpp, px = Buffer.alloc(h * stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)], line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)), out = px.subarray(y * stride, (y + 1) * stride);
+    const up = y ? px.subarray((y - 1) * stride, y * stride) : null;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? out[x - bpp] : 0, b = up ? up[x] : 0, c = up && x >= bpp ? up[x - bpp] : 0;
+      let v = line[x];
+      if (f === 1) v += a; else if (f === 2) v += b; else if (f === 3) v += (a + b) >> 1;
+      else if (f === 4) { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+      out[x] = v & 255;
+    }
+  }
+  return { w, h, bpp, px };
+}
+
+function look(img) {            // how many distinct colours, and how much of the picture is the commonest one
+  const seen = new Map(), n = img.w * img.h;
+  for (let i = 0; i < n; i++) { const o = i * img.bpp, k = (img.px[o] >> 4) << 8 | (img.px[o + 1] >> 4) << 4 | img.px[o + 2] >> 4; seen.set(k, (seen.get(k) || 0) + 1); }
+  let top = 0, key = 0; for (const [k, c] of seen) if (c > top) { top = c; key = k; }
+  const hex = '#' + [key >> 8, key >> 4 & 15, key & 15].map(v => (v * 17).toString(16).padStart(2, '0')).join('');
+  return { colours: seen.size, commonest: hex, commonest_share: +(top / n).toFixed(3) };
+}
+
+function grid(img, cols = 16, rows = 9) {   // the picture as a 16x9 grid of average colours, to compare two separate runs
+  const out = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x0 = Math.floor(c * img.w / cols), x1 = Math.floor((c + 1) * img.w / cols), y0 = Math.floor(r * img.h / rows), y1 = Math.floor((r + 1) * img.h / rows);
+    let s = [0, 0, 0], n = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const o = (y * img.w + x) * img.bpp; s[0] += img.px[o]; s[1] += img.px[o + 1]; s[2] += img.px[o + 2]; n++; }
+    out.push(s.map(v => Math.round(v / Math.max(n, 1))));
+  }
+  return out;
+}
+
+function changed(a, b) {        // share of pixels that differ visibly between two screenshots
+  if (!a || !b || a.w !== b.w || a.h !== b.h) return 1;
+  let d = 0; const n = a.w * a.h;
+  for (let i = 0; i < n; i++) { const o = i * a.bpp, p = i * b.bpp; if (Math.abs(a.px[o] - b.px[p]) + Math.abs(a.px[o + 1] - b.px[p + 1]) + Math.abs(a.px[o + 2] - b.px[p + 2]) > 40) d++; }
+  return +(d / n).toFixed(4);
+}
+
+// ------------------------------------------------------------------ keys
+function keyInfo(name) {
+  const special = { ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Enter: 13, Escape: 27, Tab: 9, Backspace: 8, Delete: 46,
+    PageUp: 33, PageDown: 34, Home: 36, End: 35, Shift: 16, Control: 17, Alt: 18 };
+  const alias = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', space: ' ', spacebar: ' ', esc: 'Escape', ctrl: 'Control',
+    return: 'Enter', plus: '+', minus: '-' };
+  let k = alias[name.toLowerCase()] || name;
+  const cased = Object.keys(special).find(s => s.toLowerCase() === k.toLowerCase());
+  if (cased) { const code = { Shift: 'ShiftLeft', Control: 'ControlLeft', Alt: 'AltLeft' }[cased] || cased; return { key: cased, code, vk: special[cased], text: cased === 'Enter' ? '\r' : undefined }; }
+  if (k.length !== 1) throw new Error(`unknown key "${name}" (use names like w, ArrowUp, Space, Shift, Enter)`);
+  if (k === ' ') return { key: ' ', code: 'Space', vk: 32, text: ' ' };
+  if (/[a-z]/i.test(k)) return { key: k, code: 'Key' + k.toUpperCase(), vk: k.toUpperCase().charCodeAt(0), text: k };
+  if (/[0-9]/.test(k)) return { key: k, code: 'Digit' + k, vk: k.charCodeAt(0), text: k };
+  const punct = { '+': ['Equal', 187], '=': ['Equal', 187], '-': ['Minus', 189], ',': ['Comma', 188], '.': ['Period', 190], '/': ['Slash', 191],
+    ';': ['Semicolon', 186], '[': ['BracketLeft', 219], ']': ['BracketRight', 221], "'": ['Quote', 222], '`': ['Backquote', 192], '\\': ['Backslash', 220] };
+  if (punct[k]) return { key: k, code: punct[k][0], vk: punct[k][1], text: k };
+  throw new Error(`unknown key "${name}"`);
+}
+
+function parseKeys(spec) {
+  return spec.split(/[\s,]+/).filter(Boolean).map(group => {
+    const i = group.lastIndexOf(':'), names = (i > 0 ? group.slice(0, i) : group).split('+').filter(Boolean);
+    const seconds = Math.max(0.05, Math.min(20, i > 0 ? parseFloat(group.slice(i + 1)) || 1 : 1));
+    return { label: names.join('+'), seconds, keys: names.filter(n => n.toLowerCase() !== 'none').map(keyInfo) };
+  });
+}
+
+// ------------------------------------------------------------------ the check
+const PROBE = `(() => {
+  const vw = innerWidth, vh = innerHeight, de = document.documentElement;
+  const canvases = [...document.querySelectorAll('canvas')].map(c => {
+    const r = c.getBoundingClientRect(), st = getComputedStyle(c);
+    const ix = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0)), iy = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
+    const area = r.width * r.height;
+    return { id: c.id || '', kind: c.__pagecheckKind || 'unused', x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
+      on_screen: area ? +(ix * iy / area).toFixed(2) : 0, covers_screen: +(ix * iy / (vw * vh)).toFixed(2),
+      hidden: st.display === 'none' || st.visibility === 'hidden' || +st.opacity === 0 };
+  });
+  const text = (document.body ? document.body.innerText : '').replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n').trim();
+  return { title: document.title, viewport: [vw, vh], page_height: Math.max(de.scrollHeight, document.body ? document.body.scrollHeight : 0),
+    page_width: Math.max(de.scrollWidth, document.body ? document.body.scrollWidth : 0), canvases, text,
+    module_scripts: document.querySelectorAll('script[type=module]').length, images: document.images.length };
+})()`;
+
+const HOOK = `(() => {
+  const real = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+    const ctx = real.call(this, kind, ...rest);
+    if (ctx && !this.__pagecheckKind) this.__pagecheckKind = /webgl|gpu/i.test(String(kind)) ? '3d' : String(kind);
+    return ctx;
+  };
+})()`;
+
+// find something to click by its visible text; returns the middle of it, or null
+const FIND = (pattern, among) => `(() => {
+  const re = new RegExp(${JSON.stringify(pattern)}, 'i'), vw = innerWidth, vh = innerHeight;
+  const els = [...document.querySelectorAll(${JSON.stringify(among || 'button, [role=button], a, input[type=button], input[type=submit], [onclick], div, span')})];
+  let best = null;
+  for (const el of els) {
+    const label = (el.innerText || el.value || '').trim();
+    if (!label || label.length > 40 || !re.test(label)) continue;
+    const r = el.getBoundingClientRect(), st = getComputedStyle(el);
+    if (r.width < 8 || r.height < 8 || r.right < 0 || r.bottom < 0 || r.left > vw || r.top > vh || st.display === 'none' || st.visibility === 'hidden') continue;
+    const score = ${among ? "Math.hypot(r.left + r.width / 2 - vw / 2, r.top + r.height / 2 - vh / 2)" : "(/^(button|a|input)$/i.test(el.tagName) || el.getAttribute('role') === 'button' ? 0 : 1000) + label.length"};
+    if (!best || score < best.score) best = { score, label, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  }
+  return best;
+})()`;
+
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|.*\.localhost)$/;
+
+async function check() {
+  const report = { target: opt.target, errors: [], failed_requests: [], warnings: [], notes: [], internet: [] };
+  let url = opt.target, srv;
+  if (/^file:\/\//i.test(url)) url = decodeURIComponent(new URL(url).pathname);
+  if (!/^https?:\/\//i.test(url)) {
+    const file = path.resolve(url);
+    if (!fs.existsSync(file)) throw new Error(`no such file: ${opt.target}`);
+    const isDir = fs.statSync(file).isDirectory(), cwd = process.cwd();
+    const root = path.resolve(opt.root || (isDir ? file : (file.startsWith(cwd + path.sep) ? cwd : path.dirname(file))));
+    if (file !== root && !file.startsWith(root + path.sep)) throw new Error(`${opt.target} is not inside ${root}`);
+    srv = await serve(root, opt.aliases);
+    url = `http://127.0.0.1:${srv.address().port}/` + path.relative(root, file).split(path.sep).map(encodeURIComponent).join('/');
+    report.served_from = root;
+  }
+  report.url = url;
+  const b = await launch(opt.size);
+  try {
+    const urls = new Map(); let loaded = false;
+    const short = u => { try { const p = new URL(u); return p.origin === new URL(url).origin ? p.pathname + p.search : u; } catch { return u; } };
+    const push = (list, item) => { if (list.length < 30 && !list.includes(item)) list.push(item); };
+    b.on((method, p) => {
+      if (method === 'Page.loadEventFired') loaded = true;
+      else if (method === 'Runtime.exceptionThrown') {
+        const d = p.exceptionDetails || {}, ex = d.exception || {};
+        const msg = (ex.description || d.text || 'error').split('\n')[0];
+        push(report.errors, msg + (d.url ? ` (${short(d.url)}:${(d.lineNumber || 0) + 1})` : ''));
+      } else if (method === 'Runtime.consoleAPICalled' && (p.type === 'error' || p.type === 'warning' || p.type === 'assert')) {
+        const msg = (p.args || []).map(a => a.value !== undefined ? String(a.value) : (a.description || a.type)).join(' ').split('\n')[0].slice(0, 300);
+        push(p.type === 'warning' ? report.warnings : report.errors, 'console: ' + msg);
+      } else if (method === 'Network.requestWillBeSent') {
+        urls.set(p.requestId, p.request.url);
+        try { const h = new URL(p.request.url); if (/^https?:$/.test(h.protocol) && !LOCAL.test(h.hostname)) push(report.internet, h.hostname); } catch {}
+      } else if (method === 'Fetch.requestPaused') {          // only with --offline: the internet is not there
+        let away = false; try { const h = new URL(p.request.url); away = /^(https?|wss?):$/.test(h.protocol) && !LOCAL.test(h.hostname); } catch {}
+        b.send(away ? 'Fetch.failRequest' : 'Fetch.continueRequest', away ? { requestId: p.requestId, errorReason: 'InternetDisconnected' } : { requestId: p.requestId }).catch(() => {});
+      }
+      else if (method === 'Network.responseReceived' && p.response.status >= 400) {
+        if (!/favicon\.ico$/.test(p.response.url)) push(report.failed_requests, `${p.response.status} ${short(p.response.url)}`);
+      } else if (method === 'Network.loadingFailed' && !p.canceled) {
+        const u = urls.get(p.requestId) || '';
+        if (u && !/favicon\.ico$/.test(u)) push(report.failed_requests, `${p.blockedReason || p.errorText || 'failed'} ${short(u)}`);
+      } else if (method === 'Log.entryAdded' && p.entry && p.entry.level === 'error' && p.entry.source !== 'network') {
+        push(report.errors, (p.entry.text || '').split('\n')[0].slice(0, 300));
+      } else if (method === 'Page.javascriptDialogOpening') {
+        push(report.notes, `the page opened a ${p.type} box: "${(p.message || '').slice(0, 120)}"`);
+        b.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
+      }
+    });
+    for (const d of ['Page', 'Runtime', 'Network', 'Log']) await b.send(d + '.enable');
+    if (opt.offline) await b.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+    await b.send('Page.addScriptToEvaluateOnNewDocument', { source: HOOK });
+    await b.send('Emulation.setDeviceMetricsOverride', { width: opt.size[0], height: opt.size[1], deviceScaleFactor: 1, mobile: false });
+    const nav = await b.send('Page.navigate', { url });
+    if (nav.errorText) throw new Error(`cannot open ${url}: ${nav.errorText}`);
+    for (let i = 0; i < 150 && !loaded; i++) await sleep(100);
+    if (!loaded) report.notes.push('the page was still loading after 15 seconds');
+    await sleep(opt.wait * 1000);
+
+    const small = async () => decodePng(Buffer.from((await b.send('Page.captureScreenshot', { format: 'png',
+      clip: { x: 0, y: 0, width: opt.size[0], height: opt.size[1], scale: 0.25 } })).data, 'base64'));
+    const probe = async () => (await b.send('Runtime.evaluate', { expression: PROBE, returnByValue: true })).result.value || {};
+    const one = await small(); await sleep(1000); let last = await small();
+    report.page = await probe();
+    report.picture = { ...look(last), moving: changed(one, last) };
+
+    if (opt.click || opt.clickText || opt.start || opt.keys) report.input = [];
+    if (opt.click || opt.clickText || opt.start) {
+      let at = null;
+      const pattern = opt.clickText ? opt.clickText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : opt.start ? '^\\W*(start|play|begin|take ?(off|flight)|fly|launch|go|ok|continue|resume|click to (start|play|begin|fly))\\b' : null;
+      if (pattern) at = (await b.send('Runtime.evaluate', { expression: FIND(pattern), returnByValue: true })).result.value;
+      // no button with a familiar name: a start screen usually has one real button, whatever it says
+      if (!at && opt.start) at = (await b.send('Runtime.evaluate', { expression: FIND('.', 'button, [role=button], input[type=button], input[type=submit]'), returnByValue: true })).result.value;
+      if (opt.clickText && !at) report.notes.push(`found nothing to click showing "${opt.clickText}"`);
+      const [x, y] = at ? [at.x, at.y] : [opt.size[0] / 2, opt.size[1] / 2];
+      if (at || opt.click || opt.start) {
+        for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+        report.clicked = at ? `"${at.label}"` : 'the middle of the page';
+        await sleep(800);
+        last = await small();
+        report.page = await probe(); report.picture = { ...look(last), moving: report.picture.moving };
+      }
+    }
+    for (const g of opt.keys ? parseKeys(opt.keys) : []) {
+      const before = last, textBefore = report.input.length ? report.input[report.input.length - 1].text_after : report.page.text;
+      const ev = (type, k, repeat) => b.send('Input.dispatchKeyEvent', { type, key: k.key, code: k.code, windowsVirtualKeyCode: k.vk,
+        nativeVirtualKeyCode: k.vk, ...(type === 'keyDown' && k.text ? { text: k.text } : {}), autoRepeat: !!repeat });
+      for (const k of g.keys) await ev('keyDown', k);
+      const end = Date.now() + g.seconds * 1000;
+      while (Date.now() < end) { await sleep(60); for (const k of g.keys) await ev('keyDown', k, true); }
+      for (const k of g.keys) await ev('keyUp', k);
+      await sleep(150);
+      last = await small();
+      const after = await probe();
+      report.input.push({ keys: g.label, seconds: g.seconds, picture_changed: changed(before, last), text_changed: after.text !== textBefore, text_after: after.text });
+      report.page = after; report.picture = { ...look(last), moving: report.picture.moving };
+    }
+    if (opt.json) report.picture.grid = grid(last);
+    const shot = opt.shot || path.join(os.tmpdir(), `pagecheck-${Date.now()}.jpg`);
+    const png = /\.png$/i.test(shot);
+    fs.writeFileSync(shot, Buffer.from((await b.send('Page.captureScreenshot', png ? { format: 'png' } : { format: 'jpeg', quality: 70 })).data, 'base64'));
+    report.screenshot = shot;
+  } finally { b.close(); if (srv) srv.close(); }
+
+  // what it adds up to
+  const p = report.page || {}, pic = report.picture || {}, visible = (p.canvases || []).filter(c => !c.hidden);
+  const blank = pic.colours !== undefined && (pic.colours <= 2 || pic.commonest_share >= 0.995);
+  const offscreen = visible.filter(c => c.w * c.h >= 10000 && c.on_screen < 0.25);
+  const views = visible.filter(c => c.kind === '3d' && c.w * c.h >= 10000);
+  report.main_view_off_screen = views.length > 0 && views.every(c => c.on_screen < 0.5);
+  report.problems = [];
+  if (report.errors.length) report.problems.push(`${report.errors.length} script error${report.errors.length > 1 ? 's' : ''}`);
+  if (report.failed_requests.length) report.problems.push(`${report.failed_requests.length} file${report.failed_requests.length > 1 ? 's' : ''} failed to load`);
+  if (blank) report.problems.push('the screen is blank (one flat colour)');
+  for (const c of offscreen) report.problems.push(`a ${c.w}x${c.h} ${c.kind === '3d' ? '3D ' : ''}canvas${c.id ? ' #' + c.id : ''} is ${c.on_screen === 0 ? 'entirely' : 'mostly'} off screen (at ${c.x},${c.y})`);
+  if (report.main_view_off_screen) report.problems.push('the 3D view cannot be seen without scrolling');
+  if (p.page_height > (p.viewport || [0, 0])[1] * 1.15 && visible.length) report.problems.push(`the page is ${p.page_height}px tall in a ${p.viewport[1]}px window, so part of it is below the screen`);
+  if (report.input && report.input.length && report.input.every(i => i.picture_changed < 0.002 && !i.text_changed) && pic.moving < 0.002)
+    report.problems.push('nothing on screen changed while the keys were held');
+  if (report.internet.length) report.notes.push(opt.offline
+    ? `this page asks the internet for files (${report.internet.join(', ')}); this check ran without a connection, so they were refused`
+    : `this page loads files from the internet (${report.internet.join(', ')}): it will not work without a connection`);
+  if (report.served_from && p.module_scripts) report.notes.push('this page uses module scripts: it works from a web server, not when opened directly as a file');
+  report.ok = !report.errors.length && !report.failed_requests.length;
+  return report;
+}
+
+function text(r) {
+  const out = [], p = r.page || {}, pic = r.picture || {};
+  out.push(r.problems.length ? `PROBLEMS: ${r.problems.join('; ')}.` : 'No script errors and every file loaded.');
+  const list = (title, items) => { if (items.length) { out.push(title); for (const i of items.slice(0, 12)) out.push('  - ' + i); if (items.length > 12) out.push(`  - and ${items.length - 12} more`); } };
+  list('Script errors:', r.errors); list('Failed to load:', r.failed_requests); list('Console warnings:', r.warnings.slice(0, 5));
+  out.push(`Page: "${p.title || '(no title)'}", window ${(p.viewport || []).join('x')}, page height ${p.page_height}px.`);
+  const cs = (p.canvases || []).map((c, i) => `#${i + 1}${c.id ? ' ' + c.id : ''} (${c.kind}) ${c.w}x${c.h} at (${c.x},${c.y})${c.hidden ? ' hidden' : `, ${Math.round(c.on_screen * 100)}% of it on screen, covering ${Math.round(c.covers_screen * 100)}% of the window`}`);
+  out.push(cs.length ? 'Canvases: ' + cs.join('; ') + '.' : 'Canvases: none.');
+  out.push(`Picture: ${pic.colours} distinct colours, ${Math.round(pic.commonest_share * 100)}% of it ${pic.commonest}; ` +
+    (pic.moving >= 0.002 ? `it is animating (${(pic.moving * 100).toFixed(1)}% of pixels changed in a second).` : 'nothing moved in a second.'));
+  if (r.clicked) out.push(`Clicked ${r.clicked}.`);
+  for (const i of r.input || []) out.push(`Held ${i.keys} for ${i.seconds}s: ${(i.picture_changed * 100).toFixed(1)}% of the picture changed, text on the page ${i.text_changed ? 'changed' : 'did not change'}.`);
+  const t = (p.text || '').split('\n').map(s => s.trim()).filter(Boolean).join(' | ');
+  out.push('Text on the page: ' + (t ? t.slice(0, 500) + (t.length > 500 ? '…' : '') : '(none)'));
+  for (const n of r.notes) out.push('Note: ' + n + '.');
+  out.push(`Screenshot: ${r.screenshot}` + (r.served_from ? `   (served ${r.served_from} at ${r.url})` : ''));
+  return out.join('\n');
+}
+
+const timer = setTimeout(() => { console.error('pagecheck: gave up after 90 seconds'); process.exit(2); }, 90000);
+check().then(r => {
+  clearTimeout(timer);
+  console.log(opt.json ? JSON.stringify(r) : text(r));
+  process.exit(r.ok ? 0 : 1);
+}).catch(e => { clearTimeout(timer); console.error('pagecheck: ' + e.message); process.exit(2); });

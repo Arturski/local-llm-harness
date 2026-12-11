@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""playbook - review the lessons Pi keeps, one at a time. Nothing joins or leaves the playbook without you.
+
+  playbook                      show the playbook and what is waiting
+  playbook approve N [TEXT]     add waiting lesson N (optionally reworded as TEXT)
+  playbook reject N             discard waiting lesson N
+  playbook add TEXT             add a lesson of your own
+  playbook retire ID            remove a lesson (e.g. L3); it is kept in playbook-retired.md with its counts
+
+  --agent DIR    which Pi settings folder (default ~/.pi/sandbox-agent; pi-host uses ~/.pi/agent)
+
+Pi shows the playbook to the model at the start of every session (client/agent/extensions/playbook.ts). The
+model can report that a lesson was used and whether it helped, which moves the counters, and can suggest new
+lessons, which wait here.
+"""
+import os, re, sys, time
+
+ITEM = re.compile(r"^- \[(L\d+)\] \(used (\d+), helped (\d+)\) (.+)$")
+
+
+def lines(path):
+    try: return [l.rstrip("\n") for l in open(path) if l.strip()]
+    except OSError: return []
+
+
+def main():
+    args = sys.argv[1:]
+    agent = os.path.expanduser("~/.pi/sandbox-agent")
+    if "--agent" in args:
+        i = args.index("--agent"); agent = os.path.expanduser(args[i + 1]); del args[i:i + 2]
+    book, waiting, retired = (os.path.join(agent, n) for n in ("playbook.md", "playbook-proposals.md", "playbook-retired.md"))
+    items, props = lines(book), lines(waiting)
+    cmd = args[0] if args else "show"
+
+    def add(text):
+        text = " ".join(text.split())
+        n = max([int(m.group(1)[1:]) for m in map(ITEM.match, items + lines(retired)) if m] or [0]) + 1
+        os.makedirs(agent, exist_ok=True)
+        open(book, "a").write("- [L%d] (used 0, helped 0) %s\n" % (n, text))
+        print("added L%d: %s" % (n, text))
+
+    def take(n):
+        if not 1 <= n <= len(props): sys.exit("there is no waiting lesson %d" % n)
+        p = props.pop(n - 1)
+        open(waiting, "w").write("".join(l + "\n" for l in props))
+        return p
+
+    if cmd in ("-h", "--help"): print(__doc__)
+    elif cmd == "show":
+        print("Playbook (%s):" % book)
+        for l in items or ["  (empty)"]: print(" ", l)
+        print("\nWaiting for you:")
+        for i, p in enumerate(props, 1): print("  %d. %s" % (i, p[2:] if p.startswith("- ") else p))
+        if not props: print("  (nothing)")
+    elif cmd == "approve" and len(args) >= 2:
+        p = take(int(args[1]))
+        add(" ".join(args[2:]) or p.split(" | ")[1])
+    elif cmd == "reject" and len(args) == 2:
+        print("rejected:", take(int(args[1])))
+    elif cmd == "add" and len(args) >= 2: add(" ".join(args[1:]))
+    elif cmd == "retire" and len(args) == 2:
+        keep = [l for l in items if not (ITEM.match(l) and ITEM.match(l).group(1) == args[1].upper())]
+        gone = [l for l in items if l not in keep]
+        if not gone: sys.exit("no lesson %s" % args[1])
+        open(book, "w").write("".join(l + "\n" for l in keep))
+        open(retired, "a").write("".join("%s  (retired %s)\n" % (l, time.strftime("%Y-%m-%d")) for l in gone))
+        print("retired:", gone[0])
+    else: sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

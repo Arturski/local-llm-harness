@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Little Flight Sim</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0b1626; font-family: 'Segoe UI', system-ui, sans-serif; }
+  #app, #app canvas { position: absolute; inset: 0; }
+  .hud { position: absolute; color: #eaf2fb; text-shadow: 0 1px 3px rgba(0,0,0,.7); user-select: none; pointer-events: none; }
+  #panel { top: 18px; left: 18px; display: grid; grid-template-columns: auto auto; gap: 6px 22px; background: rgba(10,20,35,.55); padding: 14px 18px; border-radius: 12px; backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.08); }
+  .stat .label { font-size: 10px; letter-spacing: 2px; opacity: .65; text-transform: uppercase; }
+  .stat .value { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #hud-mode { grid-column: 1 / -1; font-size: 11px; letter-spacing: 3px; opacity: .8; text-align: center; border-top: 1px solid rgba(255,255,255,.12); padding-top: 8px; }
+  #throttle-wrap { bottom: 20px; left: 20px; width: 200px; background: rgba(10,20,35,.55); border-radius: 12px; padding: 12px 14px; border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(6px); }
+  #throttle-wrap .label { font-size: 10px; letter-spacing: 2px; opacity: .7; text-transform: uppercase; margin-bottom: 6px; }
+  #throttle-track { height: 12px; background: rgba(255,255,255,.12); border-radius: 6px; overflow: hidden; }
+  #throttle-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #43d17c, #ffd166, #ef476f); transition: width .12s; }
+  #att-wrap { bottom: 20px; right: 20px; width: 150px; height: 150px; }
+  #att { position: relative; width: 150px; height: 150px; border-radius: 50%; overflow: hidden; border: 3px solid rgba(255,255,255,.85); box-shadow: 0 4px 18px rgba(0,0,0,.5); }
+  #att-horizon { position: absolute; top: -75px; left: -50%; width: 200%; height: 300px; background: linear-gradient(to bottom, #3d6ea8 0%, #3d6ea8 50%, #7a5a38 50%, #5c422c 100%); }
+  #att::after { content: ''; position: absolute; left: 50%; top: 50%; width: 60px; height: 3px; background: #fff; transform: translate(-50%, -50%); box-shadow: 0 0 4px rgba(0,0,0,.6); }
+  #att .tick { position: absolute; top: 50%; width: 16px; height: 3px; background: #fff; }
+  #att .tick.l { right: calc(50% + 32px); transform: translateY(-50%); }
+  #att .tick.r { left: calc(50% + 32px); transform: translateY(-50%); }
+  #msg { top: 14%; left: 50%; transform: translateX(-50%); text-align: center; font-size: 34px; font-weight: 800; letter-spacing: 1px; }
+  #msg span { display: block; font-size: 14px; font-weight: 400; letter-spacing: 2px; opacity: .8; margin-top: 10px; }
+  #stall-warn { top: 32%; left: 50%; transform: translateX(-50%); font-size: 26px; font-weight: 800; color: #ff5340; letter-spacing: 6px; animation: blink .5s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .15; } }
+  .hidden { display: none !important; }
+  #help { top: 18px; right: 18px; background: rgba(10,20,35,.55); border-radius: 12px; padding: 12px 16px; border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(6px); font-size: 12px; line-height: 1.9; }
+  #help b { color: #ffd166; font-family: monospace; background: rgba(255,255,255,.08); padding: 1px 6px; border-radius: 4px; font-size: 11px; }
+  #help .title { font-size: 10px; letter-spacing: 2px; opacity: .7; text-transform: uppercase; margin-bottom: 4px; }
+  #title { top: 18px; left: 50%; transform: translateX(-50%); font-size: 13px; letter-spacing: 5px; font-weight: 700; opacity: .85; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="title" class="hud">LITTLE FLIGHT SIM</div>
+
+<div id="panel" class="hud">
+  <div class="stat"><div class="label">Speed</div><div class="value" id="hud-speed">0 kts</div></div>
+  <div class="stat"><div class="label">Altitude</div><div class="value" id="hud-alt">0 ft</div></div>
+  <div class="stat"><div class="label">V/S</div><div class="value" id="hud-vs">+0 fpm</div></div>
+  <div class="stat"><div class="label">Heading</div><div class="value" id="hud-hdg">000°</div></div>
+  <div id="hud-mode" class="hud" style="text-shadow:none">GROUND</div>
+</div>
+
+<div id="throttle-wrap" class="hud">
+  <div class="label">Throttle</div>
+  <div id="throttle-track"><div id="throttle-bar"></div></div>
+</div>
+
+<div id="att-wrap" class="hud">
+  <div id="att">
+    <div id="att-horizon"></div>
+    <div class="tick l"></div><div class="tick r"></div>
+  </div>
+</div>
+
+<div id="help" class="hud">
+  <div class="title">Controls</div>
+  <div><b>W</b>/<b>S</b> throttle up / down</div>
+  <div><b>↑</b>/<b>↓</b> pitch up / down</div>
+  <div><b>←</b>/<b>→</b> bank left / right</div>
+  <div><b>R</b> restart &nbsp;<b>M</b> sound &nbsp;<b>H</b> hide</div>
+</div>
+
+<div id="msg" class="hud"></div>
+<div id="stall-warn" class="hud hidden">STALL</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+<script type="module" src="./sim.js"></script>
+</body>
+</html>
