@@ -64,7 +64,9 @@ def main():
     trouble = []
     for m, rows in models:
         for r in rows:
-            if r.get("error") or r.get("tripped"):
+            if r.get("stop") == "error" and not r.get("tokens_out"):     # the model never answered (it failed to load, the server refused): not a result
+                trouble.append("- %s, %s %s %s: NO ANSWER FROM THE MODEL - this row is a setup failure, not a score" % (m, r["suite"], r["task"], r["arm"]))
+            elif r.get("error") or r.get("tripped"):
                 trouble.append("- %s, %s %s %s: %s" % (m, r["suite"], r["task"], r["arm"], (r.get("tripped") or r.get("error") or "")[:160].replace("\n", " ")))
     if trouble: out += ["", "## Runs that stopped early or errored", ""] + trouble
     text = "\n".join(out)
