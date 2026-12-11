@@ -7,7 +7,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; P="$HOME/ctx-proxy"
 mkdir -p "$P/logs" "$HOME/.config/systemd/user"
 install -m 0555 "$HERE/ctx-proxy" "$P/ctx-proxy"
-[ -f "$P/config.json" ] || echo '{"enabled": true, "high_chars": 36000, "low_chars": 12000, "keep": 4, "min_chars": 800, "cap_chars": 12000, "trace": true}' > "$P/config.json"
+[ -f "$P/config.json" ] || echo '{"enabled": true, "high_tokens": 10000, "low_tokens": 3500, "keep": 4, "min_tokens": 230, "cap_tokens": 3400, "trace": true}' > "$P/config.json"
 if [ -f "$HOME/langfuse/.env" ]; then
   ( . "$HOME/langfuse/.env"; umask 077; cat > "$P/langfuse.env" <<ENV
 LANGFUSE_BASE_URL=http://127.0.0.1:3000

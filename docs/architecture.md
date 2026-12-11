@@ -39,13 +39,20 @@ Agents resend the whole conversation on every step. Two measured facts on this s
 
 So the proxy:
 
-- leaves tool output alone until the total still in the prompt passes `high_chars` (36,000), then replaces the
-  oldest results with one-line stubs until it is under `low_chars` (12,000). The latest `keep` (4) results and
-  anything under `min_chars` (800) are never touched. A stub names the tool call, so the model knows what it ran;
+- leaves tool output alone until the total still in the prompt passes `high_tokens` (10,000), then replaces the
+  oldest results with one-line stubs until it is under `low_tokens` (3,500). The latest `keep` (4) results and
+  anything under `min_tokens` (230) are never touched. A stub names the tool call, so the model knows what it ran;
 - decides this from the history alone, replaying it result by result, so the same conversation always gets the same
   stubs and the prompt changes only at those rare steps;
-- cuts any single result over `cap_chars` (12,000) when it first appears, with a note to read the rest in slices.
+- cuts any single result over `cap_tokens` (3,400) when it first appears, with a note to read the rest in slices.
   A result cut on arrival never invalidates the cache later.
+
+The sizes are estimated tokens, not characters. Characters mislead badly on tool output: measured on the 35B,
+prose and code run 3.6 characters per token, but logs and file listings 1.7, JSON 1.9, key material and hex 1.2 to
+1.4, and plain numbers 1.0 (every digit is a token). Under the earlier character limits one step that printed
+16,000 characters of SSH host keys took 12,000 tokens, over a third of the window, and nothing was cut. The estimate
+(`tokens_of` in the proxy) was fitted to the model's own counts on nine kinds of output and is within 14% on seven
+kinds it was not fitted on. Limits given the old way (`high_chars` and so on) still work and are read as prose.
 
 This is observation masking, which matched LLM summarization on solve rate at lower cost in the study the design
 follows (Lindenbauer et al. 2025; see the [review](research/context-and-memory.md)). Pi's own compaction

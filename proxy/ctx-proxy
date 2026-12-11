@@ -5,21 +5,28 @@ It does two things to every /v1/chat/completions request on the way through:
 
 1. Keeps old tool output out of the model's context. Agents resend the whole conversation on every step, including
    every file read and command output, until the window fills and the agent compacts (summarises) the session.
-     - tool output is left alone until the total still in the context passes `high_chars`; then the oldest results
-       (never the latest `keep`, never ones under `min_chars`) become one-line stubs until it is under `low_chars`.
+     - tool output is left alone until the total still in the context passes `high_tokens`; then the oldest results
+       (never the latest `keep`, never ones under `min_tokens`) become one-line stubs until it is under `low_tokens`.
        A stub names the tool call, so the model knows it ran it and can run it again if it needs the output
      - clearing therefore happens rarely and in one big step. That matters: changing anything earlier in the
        conversation makes the server re-read the whole prompt instead of only the new part (measured: 13 s instead
        of 3 s on an 11,000-token prompt), so the prompt must stay identical between those steps
-     - any single tool result over `cap_chars` is cut when it first appears, with a note to read in slices
+     - any single tool result over `cap_tokens` is cut when it first appears, with a note to read in slices
+     - sizes are estimated tokens, not characters. Measured on the 35B: prose and code run 3.6 characters per token,
+       but logs and file listings 1.7, JSON 1.9, key material and hex 1.2 to 1.4, and numbers 1.0 (every digit is a
+       token). A character budget let two 8,000-character results of SSH host keys through at 12,000 tokens.
 2. Traces the call to Langfuse (if configured): the messages the model actually received, its reply, token counts,
    seconds to the first token and what was cleared. Sent in the background; a tracing failure never affects a request.
 
 Everything else passes through untouched.
 
 Files, next to this script (or in $CTX_PROXY_HOME):
-  config.json          {"enabled": true, "high_chars": 36000, "low_chars": 12000, "keep": 4, "min_chars": 800,
-                        "cap_chars": 12000, "trace": true}     (3 to 4 characters per token; code is nearer 3)
+  config.json          {"enabled": true, "high_tokens": 10000, "low_tokens": 3500, "keep": 4, "min_tokens": 230,
+                        "cap_tokens": 3400, "trace": true}
+                       (the older keys high_chars, low_chars, min_chars and cap_chars still work: they are read as
+                       characters of prose, 3.5 to a token)
+                       "context_tokens": 32768 (the model server's window) also lets the proxy raise a reply limit
+                       the agent set too low because it counted output this proxy has since cleared ("reply_cap")
                        read on every request, no restart. "dump": true keeps the last request in logs/last-request.json;
                        "mode": "count" with "batch": 4 is the older policy (clear every 4 results)
   langfuse.env         LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_PROJECT_ID (optional file)
@@ -29,20 +36,42 @@ Files, next to this script (or in $CTX_PROXY_HOME):
   ctx-proxy --stats [N]     summarise the last N requests from the log (default 200)
   ctx-proxy --test FILE     rewrite a saved request body and print what would change
 """
-import base64, hashlib, http.client, http.server, json, os, secrets, socketserver, sys, threading, time, urllib.parse
+import base64, hashlib, http.client, http.server, json, os, re, secrets, socketserver, sys, threading, time, urllib.parse
 
 HOME = os.environ.get("CTX_PROXY_HOME") or os.path.dirname(os.path.abspath(__file__))
 UPSTREAM = os.environ.get("CTX_PROXY_UPSTREAM", "127.0.0.1:11434")
 LISTEN = int(os.environ.get("CTX_PROXY_PORT", "11435"))
 CONF = os.path.join(HOME, "config.json")
 LOG = os.path.join(HOME, "logs", "ctx-proxy.log")
-DEFAULTS = {"enabled": True, "mode": "budget", "high_chars": 36000, "low_chars": 12000, "keep": 4, "min_chars": 800,
-            "cap_chars": 12000, "batch": 4, "trace": True}
+DEFAULTS = {"enabled": True, "mode": "budget", "high_tokens": 10000, "low_tokens": 3500, "keep": 4, "min_tokens": 230,
+            "cap_tokens": 3400, "batch": 4, "trace": True, "context_tokens": 0, "reply_cap": 16384}
 
 
 def settings():
-    try: return {**DEFAULTS, **json.load(open(CONF))}
-    except (OSError, ValueError): return dict(DEFAULTS)
+    try: own = json.load(open(CONF))
+    except (OSError, ValueError): own = {}
+    for k in ("high", "low", "min", "cap"):                      # a limit given the old way, in characters of prose
+        if k + "_chars" in own and k + "_tokens" not in own: own[k + "_tokens"] = int(own[k + "_chars"] / 3.5)
+    return {**DEFAULTS, **own}
+
+
+_RUNS = re.compile(r"[A-Za-z0-9]+")
+_GAPS = re.compile(r"\s+")
+
+
+def tokens_of(text):
+    """Estimated tokens in a piece of text. Fitted to the 35B's own counts on nine kinds of output and within 14% on
+    seven kinds it was not fitted on (characters divided by 3.5 was up to 2.6 times too low on those).
+    Digits and symbols cost about a token each; a run that is not an ordinary word (mixed case, letters with digits:
+    keys, hashes, identifiers) costs two tokens per three letters; ordinary words cost little beyond their gap."""
+    if not text: return 0
+    digits = sum(map(str.isdigit, text)); spaces = sum(map(str.isspace, text)); plain = odd = letters_all = 0
+    for run in _RUNS.findall(text):
+        letters = sum(map(str.isalpha, run)); letters_all += letters
+        if letters == len(run) and (run.islower() or run.isupper() or run[1:].islower()): plain += letters
+        else: odd += letters
+    symbols = len(text) - digits - spaces - letters_all
+    return int(1.13 * digits + 0.66 * symbols + 0.09 * plain + 0.67 * odd + 0.78 * len(_GAPS.findall(text))) + 1
 
 
 def text_of(content):
@@ -54,9 +83,21 @@ def text_of(content):
 
 
 def size_of(content):
+    """Estimated tokens of a message's content."""
     if isinstance(content, list):   # count an image part as a large result: it costs hundreds of tokens
-        return sum(len(p.get("text", "")) if isinstance(p, dict) and p.get("type") == "text" else 4000 for p in content)
-    return len(text_of(content))
+        return sum(tokens_of(p.get("text", "")) if isinstance(p, dict) and p.get("type") == "text" else 1100 for p in content)
+    return tokens_of(text_of(content))
+
+
+def head_within(text, limit):
+    """The longest start of the text, ending at a line break where there is one, that is within `limit` tokens."""
+    lo, hi = 0, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if tokens_of(text[:mid]) <= limit: lo = mid
+        else: hi = mid - 1
+    cut = text[:lo]
+    return cut[:cut.rfind("\n")] if "\n" in cut[len(cut) // 2:] else cut
 
 
 def describe_call(call):
@@ -80,7 +121,7 @@ def rewrite(body, cfg):
     """Return (new body, stats). Deterministic: the same history always gives the same result."""
     msgs = body.get("messages")
     stats = {"msgs": len(msgs) if isinstance(msgs, list) else 0, "tool_results": 0, "cleared": 0, "capped": 0,
-             "chars_before": 0, "chars_after": 0}
+             "chars_before": 0, "chars_after": 0, "tokens_before": 0, "tokens_after": 0}
     if not cfg.get("enabled") or not isinstance(msgs, list): return body, stats
     calls = {}
     for m in msgs:
@@ -88,7 +129,7 @@ def rewrite(body, cfg):
             if isinstance(c, dict) and c.get("id"): calls[c["id"]] = c
     tool_idx = [i for i, m in enumerate(msgs) if isinstance(m, dict) and m.get("role") == "tool"]
     stats["tool_results"] = len(tool_idx)
-    keep, cap, floor = max(0, int(cfg["keep"])), int(cfg["cap_chars"]), int(cfg["min_chars"])
+    keep, cap, floor = max(0, int(cfg["keep"])), int(cfg["cap_tokens"]), int(cfg["min_tokens"])
     sizes = [size_of(msgs[i].get("content")) for i in tool_idx]
     cleared = set()
     if cfg.get("mode") == "count":                               # the older policy: clear whole batches of `batch`
@@ -96,39 +137,55 @@ def rewrite(body, cfg):
         cleared = {n for n in range(max(0, len(sizes) - keep) // batch * batch) if sizes[n] > floor}
     else:
         # Budget with two marks. Replay the history result by result: when the tool output still in the context passes
-        # `high_chars`, clear the oldest results until it is under `low_chars`. A decision depends only on the history
+        # `high_tokens`, clear the oldest results until it is under `low_tokens`. A decision depends only on the history
         # before it, so every later request repeats it exactly and the prompt prefix changes only at those rare steps.
         # (Measured on the 35B: any change to earlier history makes the server re-read the whole prompt.)
-        high, low, live = int(cfg["high_chars"]), int(cfg["low_chars"]), 0
+        high, low, live = int(cfg["high_tokens"]), int(cfg["low_tokens"]), 0
         for n, size in enumerate(sizes):
             live += min(size, cap)
             if live > high:
                 for j in range(0, n - keep + 1):
                     if live <= low: break
                     if j not in cleared and sizes[j] > floor:
-                        cleared.add(j); live -= min(sizes[j], cap) - 250          # a stub is about 250 characters
+                        cleared.add(j); live -= min(sizes[j], cap) - 70           # a stub is about 70 tokens
     out = list(msgs)
     for n, i in enumerate(tool_idx):
-        m = msgs[i]; content = m.get("content"); size = sizes[n]
-        stats["chars_before"] += size
+        m = msgs[i]; content = m.get("content"); size = sizes[n]; chars = len(text_of(content))
+        stats["chars_before"] += chars; stats["tokens_before"] += size
         if n in cleared:
             text = text_of(content)
             stub = (f"[Output cleared by the harness to save context: {describe_call(calls.get(m.get('tool_call_id')))} "
-                    f"returned {size} characters earlier in this task"
+                    f"returned {chars} characters earlier in this task"
                     + (f", starting: {first_line(text)}" if first_line(text) else "")
                     + ". Use what you noted from it; run the tool again only if you need the exact text.]")
             out[i] = {**m, "content": stub}
-            stats["cleared"] += 1; stats["chars_after"] += len(stub)
+            stats["cleared"] += 1; stats["chars_after"] += len(stub); stats["tokens_after"] += tokens_of(stub)
         elif size > cap and isinstance(content, str):
-            cut = content[:cap]
-            cut = cut[:cut.rfind("\n")] if "\n" in cut else cut
-            note = (f"\n[Cut by the harness: this output was {size} characters; you see the first {len(cut)}. "
+            cut = head_within(content, cap)
+            note = (f"\n[Cut by the harness: this output was {chars} characters; you see the first {len(cut)}. "
                     "Read the rest in slices (offset/limit) or grep for the part you need.]")
             out[i] = {**m, "content": cut + note}
-            stats["capped"] += 1; stats["chars_after"] += len(cut) + len(note)
+            stats["capped"] += 1; stats["chars_after"] += len(cut) + len(note); stats["tokens_after"] += tokens_of(cut + note)
         else:
-            stats["chars_after"] += size
+            stats["chars_after"] += chars; stats["tokens_after"] += size
     return {**body, "messages": out}, stats
+
+
+def reply_room(body, new, cfg):
+    """The agent sizes its reply limit from the conversation as it holds it, before anything was cleared here. After
+    one very large step (Pi: 24 files read at once) it asks for a reply of a single token, and the run ends. When this
+    proxy has made the prompt smaller, give the reply the room the smaller prompt leaves. Never lowers the limit.
+    Needs "context_tokens" (the model server's window) in the config; 0 turns it off."""
+    window = int(cfg.get("context_tokens") or 0)
+    key = "max_completion_tokens" if "max_completion_tokens" in body else "max_tokens"
+    asked = body.get(key)
+    if window <= 0 or not isinstance(asked, int): return new, None
+    used = sum(size_of(m.get("content")) + tokens_of(json.dumps(m.get("tool_calls") or "")) + 4 for m in new.get("messages") or [] if isinstance(m, dict))
+    used += tokens_of(json.dumps(new.get("tools") or ""))
+    room = window - int(used * 1.15) - 2048                     # the estimate can be 15% low
+    want = min(int(cfg.get("reply_cap") or 16384), room)
+    if want <= asked or want < 256: return new, None
+    return {**new, key: want}, [asked, want]
 
 
 def log(entry):
@@ -292,6 +349,10 @@ class Proxy(http.server.BaseHTTPRequestHandler):
                     with open(os.path.join(os.path.dirname(LOG), "last-request.json"), "w") as f:
                         json.dump({"headers": {k: v for k, v in self.headers.items() if k.lower() != "authorization"}, "body": body}, f)
                 new, stats = rewrite(body, cfg)
+                raised = None
+                if stats["cleared"] or stats["capped"]:
+                    new, raised = reply_room(body, new, cfg)
+                    if raised: stats["reply_limit"] = raised
                 lf = langfuse_settings() if cfg.get("trace") else None
                 if lf and body.get("stream") and not (body.get("stream_options") or {}).get("include_usage"):
                     new = {**new, "stream_options": {**(body.get("stream_options") or {}), "include_usage": True}}   # token counts in the stream
