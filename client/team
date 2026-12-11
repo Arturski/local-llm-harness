@@ -252,7 +252,7 @@ def embed(texts, timeout=60):
     out = []
     try:
         for i in range(0, len(texts), 32):
-            body = json.dumps({"model": EMBED_MODEL, "input": texts[i:i + 32], "options": {"num_gpu": 0}, "keep_alive": "30m"}).encode()
+            body = json.dumps({"model": EMBED_MODEL, "input": texts[i:i + 32], "options": {"num_gpu": 0, "num_ctx": 2048}, "keep_alive": "30m"}).encode()
             with urllib.request.urlopen(urllib.request.Request(EMBED_URL, body, {"Content-Type": "application/json"}), timeout=timeout) as f:
                 out += json.load(f)["embeddings"]
     except Exception: return None

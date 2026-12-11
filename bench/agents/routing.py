@@ -152,7 +152,7 @@ def team():
 def embed(texts):
     out = []
     for i in range(0, len(texts), 32):
-        body = json.dumps({"model": EMBED_MODEL, "input": texts[i:i + 32], "options": {"num_gpu": 0}, "keep_alive": "10m"}).encode()
+        body = json.dumps({"model": EMBED_MODEL, "input": texts[i:i + 32], "options": {"num_gpu": 0, "num_ctx": 2048}, "keep_alive": "10m"}).encode()
         with urllib.request.urlopen(urllib.request.Request(EMBED_URL, body, {"Content-Type": "application/json"}), timeout=300) as f:
             out += json.load(f)["embeddings"]
     return [[x / (math.sqrt(sum(y * y for y in v)) or 1.0) for x in v] for v in out]
