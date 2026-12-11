@@ -1,0 +1,3 @@
+- [L1] (used 0, helped 0) three.js ships only as ES modules. Load it with <script type="module"> and `import * as THREE from './three/three.module.js'` (three.module.js needs three.core.js beside it). A plain <script src> gives "Unexpected token 'export'" and THREE is undefined.
+- [L2] (used 0, helped 0) A web page must find its libraries inside its own folder: copy them in and use relative paths. Paths from the disk root (/root/..., file://...) and CDN links break when the page is served, or opened offline.
+- [L3] (used 0, helped 0) A page that uses module scripts does not work when opened as a file. Start a web server in its folder (python3 -m http.server 8000) and give the user that address.

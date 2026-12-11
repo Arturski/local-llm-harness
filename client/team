@@ -1,0 +1,677 @@
+#!/usr/bin/env python3
+"""team - agent profiles on Pi, and a task runner that hands work to them one at a time and checks it.
+
+  team profiles                      the profiles and what each is for
+  team lint [PROFILE...]             check profiles against the library's size and format rules
+  team route "REQUEST"               which profile would take this request, and how that was decided
+  team run [-p PROFILE] "REQUEST"    one profile, one fresh Pi run in this folder (no checking)
+  team chat PROFILE                  Pi as usual, with that profile's instructions, tools and skills
+  team do "REQUEST" [--check CMD]... one task with a done-gate: run, check, retry once, split it if it still fails
+  team plan "GOAL"                   ask the questions that matter, then write a task list for you to approve
+  team approve [TASK]                approve the task list (or one task that waits for your yes)
+  team go                            work through the approved task list
+  team status                        where things stand, from the task list and the evidence, never from a model's memory
+
+How it works. A profile is a Markdown file: a few header lines (tools, skills, step budget) and a short instruction
+text. Each task runs in a new Pi process, so nothing carries over except what is written down in .team/ in the
+project folder:
+  tasks.json      the task list; only this program changes a status
+  ledger.md       what has been verified so far, one line per finished task
+  progress.jsonl  every start, report, check and decision, appended
+  results/        each worker's own write-up        evidence/   the output of every check this program ran
+A task counts as done only when its checks pass when run by this program, in a sandbox without network. A worker
+saying "done" is recorded as a claim; a claim the checks contradict is logged as a false claim.
+
+Runs in the Docker sandbox (the `pi` command) unless --host is given (the `pi-host` command, your whole account).
+Routing uses the small decision model Laya when the model server has it, and keyword rules otherwise.
+"""
+import argparse, datetime, hashlib, json, math, os, re, shutil, signal, subprocess, sys, time, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DECIDE_URL = os.environ.get("PI_TEAM_DECIDE_URL", "http://127.0.0.1:11435/v1/systemone")
+DECIDE_MODEL = os.environ.get("PI_TEAM_DECIDE_MODEL", "laya")
+ROUTE_CONFIDENT = float(os.environ.get("PI_TEAM_ROUTE_CONFIDENT", "0.45"))    # Laya alone decides at or above this
+SHORTLIST_CONFIDENT = float(os.environ.get("PI_TEAM_SHORTLIST_CONFIDENT", "0.40"))   # the decision model choosing among the closest three
+ROUTE_SIMILAR = float(os.environ.get("PI_TEAM_ROUTE_SIMILAR", "0.55"))        # closest example alone is trusted at or above this
+EMBED_URL = os.environ.get("PI_TEAM_EMBED_URL", "http://127.0.0.1:11435/api/embed")
+EMBED_MODEL = os.environ.get("PI_TEAM_EMBED_MODEL", "qwen3-embedding:0.6b")
+SKILL_CONFIDENT = float(os.environ.get("PI_TEAM_SKILL_CONFIDENT", "0.35"))    # below this no skill is put in front of the task
+IMAGE = os.environ.get("PI_SANDBOX_IMAGE", "pi-sandbox")
+PROTECTED = ["tasks.json", "ledger.md", "progress.jsonl", "evidence"]         # read-only for workers in the sandbox
+
+
+# ------------------------------------------------------------------ where things are
+class Env:
+    def __init__(self, host=False):
+        self.host = host
+        if host:
+            self.agent = os.path.expanduser(os.environ.get("PI_CODING_AGENT_DIR") or "~/.pi/agent")
+            self.inside = self.agent
+        else:
+            self.agent = os.path.expanduser(os.environ.get("PI_SANDBOX_AGENT_DIR") or "~/.pi/sandbox-agent")
+            self.inside = "/root/.pi/agent"
+        self.team = os.path.join(self.agent, "team")
+        if host and os.environ.get("PI_TEAM_HOME"): self.team = self.inside_team = os.path.abspath(os.environ["PI_TEAM_HOME"])   # e.g. the repository copy
+        elif not os.path.isdir(os.path.join(self.team, "agents")):
+            repo = os.path.join(HERE, "agent", "team")
+            if host and os.path.isdir(repo): self.team, self.inside_team = repo, repo
+            else: sys.exit("team: no profiles in %s - run client/install.sh" % self.team)
+        self.inside_team = getattr(self, "inside_team", os.path.join(self.inside, "team"))
+        ext = os.path.join(self.team, "extensions")       # the installer puts a copy of every extension here
+        self.inside_ext = os.path.join(self.inside_team, "extensions") if os.path.isdir(ext) else os.path.join(HERE, "agent", "extensions")
+
+    def pi(self):
+        if os.environ.get("PI_TEAM_PI"): return [os.environ["PI_TEAM_PI"]]
+        name = "pi-host" if self.host else "pi"
+        for p in ([os.path.join(HERE, "pi")] if not self.host else []) + [os.path.join(os.path.expanduser("~/.local/bin"), name)]:
+            if os.path.exists(p): return [p]
+        return [shutil.which(name) or sys.exit("team: the %s command is not installed - run client/install.sh" % name)]
+
+
+def load_profile(env, name):
+    if name == "plain": return {"name": "plain", "description": "Pi as installed, no profile", "tools": [], "skills": [], "extensions": [],
+                                "thinking": "medium", "max_turns": 60, "body": "", "route": "", "keywords": ""}
+    path = os.path.join(env.team, "agents", name + ".md")
+    if not os.path.exists(path): sys.exit("team: no profile called %s (try: team profiles)" % name)
+    m = re.match(r"---\n(.*?)\n---\n?(.*)", open(path).read(), re.S)
+    meta = dict((k.strip(), v.strip()) for k, v in (l.split(":", 1) for l in m.group(1).splitlines() if ":" in l))
+    lst = lambda k: [x.strip() for x in meta.get(k, "").split(",") if x.strip()]
+    rules = os.path.join(env.team, "agents", "_rules.md")
+    body = m.group(2).strip() + ("\n\n" + open(rules).read().strip() if os.path.exists(rules) else "")
+    return {"name": name, "description": meta.get("description", ""), "tools": lst("tools"), "skills": lst("skills"),
+            "extensions": lst("extensions"), "thinking": meta.get("thinking", "medium"), "max_turns": int(meta.get("max_turns", 60)),
+            "route": meta.get("route", meta.get("description", "")), "keywords": meta.get("keywords", ""), "body": body,
+            "domain": meta.get("domain", "general"), "status": meta.get("status", "candidate"), "bench": meta.get("bench", ""),
+            "examples": [x.strip() for x in meta.get("examples", "").split(";") if x.strip()], "own_words": len(m.group(2).split())}
+
+
+def profile_names(env):
+    return sorted(f[:-3] for f in os.listdir(os.path.join(env.team, "agents")) if f.endswith(".md") and not f.startswith("_"))
+
+
+def pi_args(env, prof):
+    """The Pi options that turn a plain run into this profile: its instructions, its tools, its skills and nothing else.
+    A profile marked bare keeps only the tools (for measuring what the instructions and skills add)."""
+    if prof["name"] == "plain": return ["--no-mcp", "--no-skills", "-ne", "--thinking", prof["thinking"]]
+    a = ["--no-mcp", "--no-skills", "-ne"]
+    for e in prof["extensions"]: a += ["-e", "%s/%s.ts" % (env.inside_ext, e)]
+    if prof["tools"]: a += ["--tools", ",".join(prof["tools"])]
+    if not prof.get("bare"):
+        for s in prof["skills"]: a += ["--skill", "%s/skills/%s/%s" % (env.inside_team, prof["name"], s)]
+        if prof["body"]: a += ["--append-system-prompt", prof["body"].replace("$TEAM", env.inside_team)]
+    return a + ["--thinking", prof["thinking"]]
+
+
+def skill_summaries(env, prof):
+    out = {}
+    for s in prof["skills"]:
+        try: text = open(os.path.join(env.team, "skills", prof["name"], s, "SKILL.md")).read()
+        except OSError: continue
+        m = re.search(r"(?m)^description:\s*(.+)$", text)
+        out[s] = " ".join((m.group(1) if m else s).split()[:28])
+    return out
+
+
+def pick_skill(env, prof, text):
+    """Which of the profile's skills fits this task, by the decision model. Returns (name or None, confidence)."""
+    crit = skill_summaries(env, prof)
+    if not crit or prof.get("bare"): return None, 0.0
+    ans = decide(text, {"skill": {"type": "choice", "instructions": "Which procedure fits this task best?", "criteria": {**crit, "none": None}}})
+    pick = (ans or {}).get("skill") or {}
+    name, conf = pick.get("choice"), pick.get("confidence", 0.0)
+    return (name if name in crit else None), round(conf, 2)
+
+
+def with_skill(env, prof, prompt, mode=None):
+    """The prompt, with one skill's text put in front of it when the mode says so.
+    listed: Pi names the profile's skills and the model decides whether to read one (the default);
+    auto: the decision model picks one and its text is included when it is confident; a skill name: always that one."""
+    mode = mode or os.environ.get("PI_TEAM_SKILL", "listed")
+    if mode in ("listed", "none") or prof.get("bare") or not prof["skills"]: return prompt, None
+    if mode == "auto":
+        name, conf = pick_skill(env, prof, prompt)
+        if not name or conf < SKILL_CONFIDENT: return prompt, None
+    else: name = mode if mode in prof["skills"] else None
+    return ("/skill:%s %s" % (name, prompt), name) if name else (prompt, None)
+
+
+# ------------------------------------------------------------------ one Pi run
+def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=3600, quiet=False, events=None):
+    """Run the prompt to the end and return what happened. Stops the run when it uses up its steps, runs out of time
+    or keeps repeating one identical call (tripped = "turns" | "timeout" | "loop")."""
+    max_turns = max_turns or prof["max_turns"]
+    cmd = env.pi() + ["-p", "--mode", "json"] + pi_args(env, prof)
+    if session_dir: os.makedirs(session_dir, exist_ok=True); cmd += ["--session-dir", session_dir]
+    else: cmd += ["--no-session"]
+    cmd.append(prompt)
+    extra = {"PI_SANDBOX_RO": ":".join(".team/" + p for p in PROTECTED)} if not env.host else {"TEAM": env.inside_team, "RESEARCH_BIN": os.path.join(env.inside_team, "bin", "research")}
+    t0 = time.time()
+    p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         env={**os.environ, **extra}, start_new_session=True)
+    r = {"turns": 0, "tools": {}, "tool_errors": 0, "final": "", "stop": None, "tripped": None, "tokens_out": 0, "tokens_in": 0, "compactions": 0, "skills_read": []}
+    calls, log = [], open(events, "a") if events else None
+
+    def stop(why):
+        r["tripped"] = why
+        try: os.killpg(p.pid, signal.SIGTERM)
+        except OSError: pass
+
+    def on_alarm(*_): stop("timeout")
+    old = signal.signal(signal.SIGALRM, on_alarm); signal.alarm(int(timeout))
+    try:
+        for line in p.stdout:
+            try: e = json.loads(line)
+            except ValueError: continue
+            t = e.get("type")
+            if log and t not in ("message_update", "message_start", "tool_execution_update"):
+                if t == "agent_end": e = {"type": t}
+                log.write(json.dumps({**e, "_t": round(time.time() - t0, 1)}) + "\n")
+            if t == "tool_execution_start":
+                name = e.get("toolName", "?"); r["tools"][name] = r["tools"].get(name, 0) + 1
+                calls.append(name + " " + json.dumps(e.get("args", {}), sort_keys=True))
+                sk = re.search(r"/skills/[\w-]+/([\w-]+)/", json.dumps(e.get("args", {})))
+                if sk and sk.group(1) not in r["skills_read"]: r["skills_read"].append(sk.group(1))
+                if not quiet: print("   %6.0fs  %s %s" % (time.time() - t0, name, json.dumps(e.get("args", {}))[:110]), flush=True)
+                if calls.count(calls[-1]) >= 4 or calls[-3:] == [calls[-1]] * 3 and len(calls) >= 3: stop("loop")
+            elif t == "tool_execution_end" and e.get("isError"): r["tool_errors"] += 1
+            elif t == "compaction_end" and e.get("result"): r["compactions"] += 1
+            elif t == "turn_end":
+                r["turns"] += 1
+                m = e.get("message", {}); u = m.get("usage") or {}
+                r["tokens_out"] += u.get("output", 0) or 0; r["tokens_in"] += (u.get("input", 0) or 0) + (u.get("cacheRead", 0) or 0)
+                r["stop"] = m.get("stopReason")
+                text = "\n".join(c.get("text", "") for c in m.get("content", []) if c.get("type") == "text")
+                if text.strip(): r["final"] = text
+                if r["turns"] >= max_turns and r["stop"] in ("toolUse", "tool_use", "tool_calls"): stop("turns")
+            if r["tripped"]: break
+    finally:
+        signal.alarm(0); signal.signal(signal.SIGALRM, old)
+        if log: log.close()
+    try: p.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        try: os.killpg(p.pid, signal.SIGKILL)
+        except OSError: pass
+    err = (p.stderr.read() or "")[-800:] if p.stderr else ""
+    r.update(wall_s=round(time.time() - t0, 1), exit=p.returncode, repeat_calls=len(calls) - len(set(calls)), stderr=err if not r["turns"] else "")
+    return r
+
+
+def run_check(env, cmd, cwd, timeout=600):
+    """Run one acceptance check. In the sandbox it gets the project folder, the profiles (read-only) and no network."""
+    if env.host: args = ["bash", "-lc", cmd]
+    else:
+        args = ["docker", "run", "--rm", "--init", "--network", "none", "--security-opt", "no-new-privileges", "--pids-limit", "512",
+                "--entrypoint", "bash", "-v", "%s:%s" % (cwd, cwd), "-w", cwd, "-v", "%s:%s:ro" % (env.agent, env.inside),
+                "-e", "TEAM=" + env.inside_team, IMAGE, "-lc", cmd]
+    try:
+        r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, env={**os.environ, "TEAM": env.inside_team})
+        return r.returncode, (r.stdout + r.stderr)
+    except subprocess.TimeoutExpired: return 124, "timed out after %ds" % timeout
+
+
+# ------------------------------------------------------------------ routing
+def decide(state, questions, timeout=15):
+    """Ask the decision model. Returns its answers, or None when it is not there or does not answer in time."""
+    body = json.dumps({"model": DECIDE_MODEL, "state": state[:1200], "questions": questions}).encode()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(DECIDE_URL, body, {"Content-Type": "application/json"}), timeout=timeout) as f:
+            return json.load(f).get("answers")
+    except Exception: return None
+
+
+def route_rules(profiles, text):
+    """Keyword rules: each profile lists patterns; the profile with most distinct hits wins, a tie or no hit gives None."""
+    score = {}
+    for p in profiles:
+        pats, depth, cur = [], 0, ""
+        for ch in p["keywords"] + "|":                       # split on | outside brackets
+            depth += ch == "("; depth -= ch == ")"
+            if ch == "|" and depth == 0: pats.append(cur.strip()); cur = ""
+            else: cur += ch
+        score[p["name"]] = sum(1 for k in pats if k and re.search(r"(?<![a-z])(?:%s)" % k, text, re.I))
+    best = sorted(score.items(), key=lambda kv: -kv[1])
+    if not best or best[0][1] == 0 or (len(best) > 1 and best[0][1] == best[1][1]): return None, score
+    return best[0][0], score
+
+
+def embed(texts, timeout=60):
+    """Embeddings from the small embedding model, kept on the processor so the chat model stays loaded. None if not there."""
+    out = []
+    try:
+        for i in range(0, len(texts), 32):
+            body = json.dumps({"model": EMBED_MODEL, "input": texts[i:i + 32], "options": {"num_gpu": 0}, "keep_alive": "30m"}).encode()
+            with urllib.request.urlopen(urllib.request.Request(EMBED_URL, body, {"Content-Type": "application/json"}), timeout=timeout) as f:
+                out += json.load(f)["embeddings"]
+    except Exception: return None
+    return [[x / (math.sqrt(sum(y * y for y in v)) or 1.0) for x in v] for v in out]
+
+
+def shortlist(profiles, text, k=3):
+    """The k profiles whose route line or example requests are closest to the request: [(name, similarity)], or None.
+    The library's side is embedded once and kept in ~/.cache/pi-team until a profile's route or examples change."""
+    ref = [(p["name"], t) for p in profiles for t in [p["route"]] + p["examples"]]
+    key = hashlib.sha256(json.dumps([EMBED_MODEL, ref]).encode()).hexdigest()[:16]
+    path = os.path.join(os.path.expanduser("~/.cache/pi-team"), "routes-%s.json" % key)
+    try: vecs = json.load(open(path))
+    except (OSError, ValueError):
+        vecs = embed([t for _, t in ref])
+        if vecs is None: return None
+        os.makedirs(os.path.dirname(path), exist_ok=True); json.dump(vecs, open(path, "w"))
+    q = embed([text], timeout=20)
+    if q is None: return None
+    best = {}
+    for (name, _), v in zip(ref, vecs): best[name] = max(best.get(name, -1.0), sum(a * b for a, b in zip(q[0], v)))
+    return sorted(best.items(), key=lambda kv: -kv[1])[:k]
+
+
+def route(env, text, use_model=True):
+    """Pick a profile. With the embedding model: take the three closest profiles, let the decision model choose among
+    them when it is confident, else the keyword rules if they name one of the three, else the closest if it is close
+    enough. Without it: the decision model over all profiles when confident, else the rules, else its guess.
+    None means no profile fits (the caller falls back to plain Pi or asks). Measured: bench/agents/routing.py."""
+    profiles = [load_profile(env, n) for n in profile_names(env)]
+    rule, score = route_rules(profiles, text)
+    out = {"profile": None, "how": "nothing matched", "model": None, "confidence": 0.0, "rules": rule, "hits": score}
+    if len(text.split()) < 3 and not rule: return {**out, "how": "too short to route"}
+    near = shortlist(profiles, text) if use_model else None
+    among = [p for p in profiles if not near or p["name"] in dict(near)]
+    ans = decide(text, {"profile": {"type": "choice", "instructions": "Which kind of specialist should handle this request?",
+                                    "criteria": {**{p["name"]: p["route"] for p in among}, "none": None}}}) if use_model else None
+    pick = (ans or {}).get("profile") or {}
+    model, conf = pick.get("choice"), pick.get("confidence", 0.0)
+    out.update(model=model, confidence=round(conf, 2))
+    if near:
+        out["closest"] = [[n, round(s, 2)] for n, s in near]
+        if model and model != "none" and conf >= SHORTLIST_CONFIDENT: out.update(profile=model, how="closest three, then the decision model")
+        elif rule in dict(near): out.update(profile=rule, how="closest three, then the keyword rules")
+        elif near[0][1] >= ROUTE_SIMILAR: out.update(profile=near[0][0], how="closest example")
+    elif model and conf >= ROUTE_CONFIDENT and model != "none": out.update(profile=model, how="model")
+    elif rule: out.update(profile=rule, how="rules")
+    elif model and model != "none": out.update(profile=model, how="model (unsure)")
+    return out
+
+
+def lint(env, names=None):
+    """Check profiles against the library's rules. Returns a list of problems (empty when all is well)."""
+    problems = []
+    try: domains = json.load(open(os.path.join(env.team, "domains.json")))
+    except (OSError, ValueError): domains = {}
+    suites = os.path.join(os.path.dirname(HERE), "bench", "agents", "suites")
+    for n in names or profile_names(env):
+        p = load_profile(env, n); bad = lambda msg: problems.append("%s: %s" % (n, msg))
+        if p["domain"] not in domains: bad("domain %r is not in domains.json" % p["domain"])
+        if not p["description"]: bad("no description")
+        if not 3 <= len(p["route"].split()) <= 12: bad("route must be 3 to 12 words (it has %d)" % len(p["route"].split()))
+        if len(p["examples"]) < 3: bad("needs at least three example requests")
+        if p["own_words"] > 350: bad("instructions are %d words; the limit is 350" % p["own_words"])
+        if re.search(r"(?i)world[- ]class|you are an? (expert|genius)|10x", p["body"]): bad("role-play wording; describe the procedure instead")
+        if len(p["skills"]) > 3: bad("%d skills; the limit is three" % len(p["skills"]))
+        try: route_rules([p], "x")
+        except re.error as e: bad("keywords do not compile: %s" % e)
+        for s in p["skills"]:
+            d = os.path.join(env.team, "skills", n, s); f = os.path.join(d, "SKILL.md")
+            if not os.path.exists(f): bad("skill %s has no SKILL.md" % s); continue
+            text = open(f).read(); m = re.match(r"---\n(.*?)\n---\n?(.*)", text, re.S)
+            if not m or not re.search(r"(?m)^name:\s*%s\s*$" % re.escape(s), m.group(1)) or not re.search(r"(?m)^description:\s*\S", m.group(1)): bad("skill %s: header needs name (same as the folder) and description" % s); continue
+            if len(m.group(2).split()) > 450: bad("skill %s is %d words; the limit is 450" % (s, len(m.group(2).split())))
+            for root, _, files in os.walk(d):
+                for fn in files:
+                    if fn.endswith(".py"):
+                        src = open(os.path.join(root, fn)).read()
+                        third = sorted(set(re.findall(r"(?m)^\s*(?:import|from)\s+(numpy|pandas|scipy|sklearn|requests|yaml|sympy|matplotlib|torch)\b", src)))
+                        if third: bad("skill %s: %s imports %s; helper scripts use the standard library only" % (s, fn, ", ".join(third)))
+        if os.path.isdir(suites):
+            if not p["bench"]: bad("no bench: line naming its task set")
+            elif not os.path.exists(os.path.join(suites, p["bench"] + ".py")): bad("task set bench/agents/suites/%s.py does not exist" % p["bench"])
+    return problems
+
+
+# ------------------------------------------------------------------ task state
+def now(): return datetime.datetime.now().isoformat(timespec="seconds")
+
+
+class State:
+    def __init__(self, cwd):
+        self.dir = os.path.join(cwd, ".team"); self.cwd = cwd
+        for d in ("results", "evidence", "sessions"): os.makedirs(os.path.join(self.dir, d), exist_ok=True)
+        self.path = os.path.join(self.dir, "tasks.json"); self._written = None
+
+    def load(self):
+        if not os.path.exists(self.path): sys.exit("team: no task list here yet (team plan \"GOAL\" or team do \"REQUEST\")")
+        self.untouched()
+        return json.loads(open(self.path).read())
+
+    def untouched(self):
+        """True if tasks.json is still what this program wrote; otherwise put it back and log it."""
+        try: text = open(self.path).read()
+        except OSError: text = ""
+        if self._written is None or hashlib.sha256(text.encode()).hexdigest() == self._written: return True
+        self.log("tampered", note="tasks.json was changed by something other than team; the last version written by team was restored")
+        open(self.path, "w").write(self._text); return False
+
+    def save(self, doc):
+        text = json.dumps(doc, indent=2) + "\n"
+        tmp = self.path + ".tmp"; open(tmp, "w").write(text); os.replace(tmp, self.path)
+        self._text, self._written = text, hashlib.sha256(text.encode()).hexdigest()
+
+    def log(self, event, **kw):
+        with open(os.path.join(self.dir, "progress.jsonl"), "a") as f: f.write(json.dumps({"t": now(), "event": event, **kw}) + "\n")
+
+    def ledger(self, line):
+        with open(os.path.join(self.dir, "ledger.md"), "a") as f: f.write("- " + line.strip() + "\n")
+
+    def ledger_tail(self, n=12):
+        try: return "".join(open(os.path.join(self.dir, "ledger.md")).readlines()[-n:]).strip()
+        except OSError: return ""
+
+
+def loads_tolerant(text):
+    """JSON from a model: tolerate code fences, text around it and trailing commas."""
+    text = re.sub(r"^```\w*\s*|\s*```\s*$", "", (text or "").strip(), flags=re.M)
+    cands = [text] + sorted(re.findall(r"[\[{].*[\]}]", text, flags=re.S), key=len, reverse=True)
+    for c in cands:
+        for v in (c, re.sub(r",\s*([\]}])", r"\1", c)):
+            try: return json.loads(v)
+            except ValueError: pass
+    return None
+
+
+def as_text(v):
+    if isinstance(v, (list, tuple)): return "; ".join(as_text(x) for x in v)
+    return "" if v is None else str(v).strip()
+
+
+def normalise_tasks(env, raw, prefix="T", limit=8):
+    """Turn a model's task list into the shape the runner uses, fixing what can be fixed. Returns (tasks, problems)."""
+    names, problems, out = profile_names(env), [], []
+    if isinstance(raw, dict): raw = raw.get("tasks") or raw.get("subtasks") or []
+    if not isinstance(raw, list): return [], ["the plan is not a list of tasks"]
+    ids = {}
+    for i, t in enumerate([t for t in raw if isinstance(t, dict)][:limit], 1):
+        title = as_text(t.get("title") or t.get("name") or t.get("objective"))
+        if not title: problems.append("task %d has no title and was dropped" % i); continue
+        tid = "%s%d" % (prefix, len(out) + 1); ids[as_text(t.get("id")) or tid] = tid
+        prof = as_text(t.get("profile") or t.get("owner") or t.get("agent")).lower().replace(" ", "-").replace("_", "-")
+        if prof not in names:
+            guess = route(env, title + ". " + as_text(t.get("objective")))["profile"]
+            problems.append("%s: profile %r is not one of ours; using %s" % (tid, prof, guess or "developer")); prof = guess or "developer"
+        checks = t.get("checks") or t.get("acceptance") or t.get("check") or []
+        checks = [c.strip() for c in ([checks] if isinstance(checks, str) else checks) if isinstance(c, str) and c.strip()]
+        if not checks: problems.append("%s has no check: it can only finish as unverified" % tid)
+        try: budget = max(10, min(80, int(t.get("budget") or 0))) if t.get("budget") else None
+        except (TypeError, ValueError): budget = None
+        out.append({"id": tid, "title": title[:120], "profile": prof, "depends": t.get("depends") or t.get("dependencies") or [],
+                    "objective": as_text(t.get("objective")) or title, "inputs": as_text(t.get("inputs")), "boundaries": as_text(t.get("boundaries")),
+                    "deliver": as_text(t.get("deliver") or t.get("output")), "checks": checks, "budget": budget,
+                    "approval": bool(t.get("approval") or t.get("needs_approval")), "status": "todo", "attempts": 0, "evidence": [], "summary": "", "verified": ""})
+    for t in out:
+        deps = t["depends"] if isinstance(t["depends"], list) else [t["depends"]]
+        t["depends"] = [ids[as_text(d)] for d in deps if as_text(d) in ids and ids[as_text(d)] != t["id"]]
+    return out, problems
+
+
+def brief(state, doc, task, failure=None):
+    """The hand-over text for one task: seven fields, what earlier tasks found, and how to report back."""
+    by = {t["id"]: t for t in doc["tasks"]}
+    lines = ["TASK %s: %s" % (task["id"], task["title"]), "", "Objective: " + task["objective"]]
+    if doc.get("goal") and doc["goal"] != task["objective"]: lines.append("This is one step of the larger goal: " + doc["goal"])
+    if task["inputs"]: lines.append("Inputs: " + task["inputs"])
+    deps = [by[d] for d in task["depends"] if d in by]
+    if deps:
+        lines.append("Results of earlier steps (read the file if you need the detail):")
+        lines += ["  %s %s - %s (full write-up: .team/results/%s.md)" % (d["id"], d["title"], d["summary"] or d["status"], d["id"]) for d in deps]
+    led = state.ledger_tail()
+    if led: lines += ["Verified so far:", led]
+    if task["boundaries"]: lines.append("Boundaries: " + task["boundaries"])
+    if task["deliver"]: lines.append("Deliver: " + task["deliver"])
+    if task["checks"]:
+        lines += ["After you finish, these commands are run in a clean sandbox without network. All must exit with status 0:"]
+        lines += ["  $ " + c for c in task["checks"]]
+    else:
+        lines.append("No checks were agreed for this step. Name the commands that prove your result on CHECK: lines; they will be re-run.")
+    if failure: lines += ["", "A previous attempt at this task did not pass. What happened:", failure, "Start by finding out why, then fix that."]
+    lines += ["", "Budget: about %d steps. If something blocks you that you cannot resolve, stop and report blocked; do not guess." % (task["budget"] or 40),
+              "", "When you are finished, write .team/results/%s.md (what you did, what you checked and what the output was)," % task["id"],
+              "then end your reply with exactly these lines:",
+              "RESULT: done   (or: blocked)",
+              "SUMMARY: one or two sentences",
+              "CHECK: a command that proves it   (one line per command; leave out if the checks above cover it)"]
+    return "\n".join(lines)
+
+
+TRIVIAL = re.compile(r"^\s*(true|:|echo\b.*|exit 0|ls\b.*|cat\b.*|pwd)\s*$")
+
+
+def parse_report(final):
+    final = final or ""
+    m = re.search(r"(?im)^\W*RESULT\W*[:=-]\W*([a-z_ ]+)", final)
+    word = (m.group(1).strip().lower() if m else "")
+    status = "done" if re.match(r"done|complete|success|pass|finished", word) else "blocked" if word else None
+    s = re.search(r"(?is)SUMMARY\W*[:=-]\s*(.*?)(?=\n\W*(CHECK|RESULT|EVIDENCE)\b|\Z)", final)
+    checks = [c.strip().strip("`") for c in re.findall(r"(?im)^\W*CHECK\W*[:=-]\s*(.+)$", final)]
+    checks = [c for c in checks if c and not TRIVIAL.match(c) and "leave out" not in c][:5]
+    return {"claim": status, "summary": re.sub(r"\s+", " ", s.group(1)).strip()[:400] if s else re.sub(r"\s+", " ", final)[-300:], "checks": checks}
+
+
+def attempt(env, state, doc, task, failure=None, quiet=False):
+    """One try at a task: run the worker, then run the checks ourselves. Returns (ok, failure text for the next try)."""
+    prof = load_profile(env, task["profile"])
+    task["attempts"] += 1; n = task["attempts"]; tag = "%s-%d" % (task["id"], n)
+    state.log("start", task=task["id"], attempt=n, profile=prof["name"]); state.save(doc)
+    if not quiet: print("== %s (%s, try %d): %s" % (task["id"], prof["name"], n, task["title"]), flush=True)
+    text, forced = with_skill(env, prof, brief(state, doc, task, failure))
+    r = run_pi(env, prof, text, state.cwd, os.path.join(state.dir, "sessions", tag), task["budget"],
+               quiet=quiet, events=os.path.join(state.dir, "sessions", tag + ".jsonl"))
+    state.untouched()
+    rep = parse_report(r["final"])
+    flag = decide(r["final"][-1200:], {"evidence": {"type": "choice", "instructions": "Does this work report show output from a command or test that was actually run?",
+                                                    "criteria": {"A": "yes, it quotes or describes the output of something that was run", "B": "no, it only says the work is finished"}}}) if r["final"] else None
+    shown = ((flag or {}).get("evidence") or {})
+    state.log("report", task=task["id"], attempt=n, claim=rep["claim"], summary=rep["summary"], turns=r["turns"], wall_s=r["wall_s"], tokens_out=r["tokens_out"],
+              tripped=r["tripped"], shows_evidence=(shown.get("probabilities") or {}).get("A"))
+    checks, level = (task["checks"], "agreed checks") if task["checks"] else (rep["checks"], "the worker's own checks")
+    failed, ev_path = [], os.path.join(state.dir, "evidence", tag + ".txt")
+    # evidence/ is read-only for workers, so this file is what this program saw, not what a worker says it saw
+    with open(ev_path, "w") as ev:
+        for c in checks:
+            code, out = run_check(env, c, state.cwd)
+            ev.write("$ %s\nexit status %d\n%s\n\n" % (c, code, out[-6000:]))
+            state.log("check", task=task["id"], attempt=n, command=c, exit=code)
+            if code != 0: failed.append("$ %s  -> exit status %d\n%s" % (c, code, (out[:800] + "\n...\n" + out[-1200:]) if len(out) > 2200 else out))
+    rel = os.path.relpath(ev_path, state.cwd)
+    task["summary"] = rep["summary"]
+    if r["tripped"] or (rep["claim"] != "done" and not checks):
+        why = {"loop": "it repeated the same step until it was stopped", "turns": "it used up its %d steps" % (task["budget"] or prof["max_turns"]),
+               "timeout": "it ran out of time"}.get(r["tripped"], "it reported: " + (rep["claim"] or "nothing") + ". " + rep["summary"])
+        if not (checks and not failed): return False, "The run ended early: " + why
+    if failed:
+        if rep["claim"] == "done": state.log("false_claim", task=task["id"], attempt=n, note="reported done; %d of %d checks failed" % (len(failed), len(checks)))
+        return False, "\n".join(failed)[:3000]
+    task["evidence"].append(rel)
+    task["verified"] = level if checks else "nothing (no checks)"
+    task["status"] = "done" if checks else "unverified"
+    state.ledger("%s %s: %s [%s; %s]" % (task["id"], task["status"], rep["summary"] or task["title"], task["verified"], rel if checks else "no evidence"))
+    state.log(task["status"], task=task["id"], attempt=n, verified=task["verified"]); state.save(doc)
+    if not quiet: print("   %s: %s (%s)" % (task["id"], task["status"], task["verified"]), flush=True)
+    return True, None
+
+
+def split(env, state, doc, task, failure, quiet=False):
+    """Decompose on failure: ask the project-manager profile for two to four smaller tasks that replace this one."""
+    if task.get("parent") or "project-manager" not in profile_names(env): return False
+    out = ".team/split-%s.json" % task["id"]
+    prompt = ("A task failed twice and has to be split into smaller steps.\n\n%s\n\nWhat went wrong on the last try:\n%s\n\n"
+              "Read the skill task-briefs, look at the files to see how far the work got, then write %s: a JSON list of 2 to 4 "
+              "smaller tasks that together achieve the objective, in the format the skill describes. Do not do the work yourself."
+              % (brief(state, doc, task).split("\n\nBudget:")[0], failure[:1500], out))
+    run_pi(env, load_profile(env, "project-manager"), prompt, state.cwd, os.path.join(state.dir, "sessions", "split-" + task["id"]), 25, quiet=quiet)
+    subs, problems = normalise_tasks(env, loads_tolerant(open(os.path.join(state.cwd, out)).read() if os.path.exists(os.path.join(state.cwd, out)) else ""),
+                                     prefix=task["id"] + ".", limit=4)
+    if len(subs) < 2: state.log("split_failed", task=task["id"], problems=problems); return False
+    for i, s in enumerate(subs):
+        s["parent"] = task["id"]
+        if not s["depends"] and i: s["depends"] = [subs[i - 1]["id"]]
+    subs[0]["depends"] = list(task["depends"])
+    subs[-1]["checks"] = list(dict.fromkeys(subs[-1]["checks"] + task["checks"]))     # the original acceptance still gates the last piece
+    task["status"] = "split"; task["summary"] = "replaced by " + ", ".join(s["id"] for s in subs)
+    at = doc["tasks"].index(task); doc["tasks"][at + 1:at + 1] = subs
+    for t in doc["tasks"]:
+        if task["id"] in t["depends"]: t["depends"] = [d for d in t["depends"] if d != task["id"]] + [subs[-1]["id"]]
+    state.log("split", task=task["id"], into=[s["id"] for s in subs], problems=problems); state.save(doc)
+    if not quiet: print("   %s split into %s" % (task["id"], ", ".join(s["id"] for s in subs)), flush=True)
+    return True
+
+
+def go(env, state, quiet=False):
+    doc = state.load(); state.save(doc)
+    if not doc.get("approved"): sys.exit("team: the task list is not approved yet - read it (team status) and run: team approve")
+    while True:
+        done = {t["id"] for t in doc["tasks"] if t["status"] in ("done", "unverified", "split")}
+        todo = [t for t in doc["tasks"] if t["status"] == "todo" and all(d in done for d in t["depends"])]
+        if not todo: break
+        task = todo[0]
+        if task["approval"] and not task.get("approved"):
+            task["status"] = "waiting"; state.log("waiting", task=task["id"]); state.save(doc)
+            print("%s needs your yes before it runs: %s\n   team approve %s" % (task["id"], task["title"], task["id"])); continue
+        ok, failure = attempt(env, state, doc, task, quiet=quiet)
+        if not ok:
+            state.log("retry", task=task["id"], why=failure[:400])
+            ok, failure = attempt(env, state, doc, task, failure, quiet=quiet)
+        if not ok and not split(env, state, doc, task, failure, quiet):
+            task["status"] = "blocked"; task["summary"] = failure[:400]
+            state.ledger("%s blocked after %d tries: %s" % (task["id"], task["attempts"], re.sub(r"\s+", " ", failure)[:200]))
+            state.log("blocked", task=task["id"]); state.save(doc)
+            if not quiet: print("   %s is blocked; see .team/evidence and .team/results" % task["id"], flush=True)
+        doc = state.load()
+    return doc
+
+
+def status_text(doc, state):
+    mark = {"done": "done", "unverified": "done?", "todo": "to do", "blocked": "BLOCKED", "waiting": "waits for you", "split": "split"}
+    lines = ["Goal: " + doc.get("goal", ""), "Task list approved: " + ("yes" if doc.get("approved") else "no"), ""]
+    for t in doc["tasks"]:
+        lines.append("%-6s %-13s %-16s %s" % (t["id"], mark.get(t["status"], t["status"]), t["profile"], t["title"]))
+        if t["status"] in ("done", "unverified"): lines.append("       checked by: %s%s" % (t["verified"], ("  evidence: " + t["evidence"][-1]) if t["evidence"] else ""))
+        elif t["status"] == "blocked": lines.append("       " + re.sub(r"\s+", " ", t["summary"])[:160])
+        elif t["status"] == "todo" and not t["checks"]: lines.append("       no check agreed")
+    n = lambda s: sum(1 for t in doc["tasks"] if t["status"] == s)
+    false = 0
+    try: false = sum(1 for l in open(os.path.join(state.dir, "progress.jsonl")) if '"false_claim"' in l)
+    except OSError: pass
+    lines += ["", "%d done and checked, %d done but unchecked, %d to do, %d blocked, %d waiting for you. Reports of 'done' that the checks contradicted: %d."
+              % (n("done"), n("unverified"), n("todo"), n("blocked"), n("waiting"), false)]
+    return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ planning
+def plan(env, state, goal, yes=False, quiet=False, critique=True):
+    pm = load_profile(env, "project-manager")
+    intake = os.path.join(state.dir, "intake.json")
+    run_pi(env, pm, "Goal from the user:\n%s\n\nRead the skill intake and write .team/intake.json as it describes. Look at the files in this folder first. "
+           "Do not start the work and do not plan it yet." % goal, state.cwd, os.path.join(state.dir, "sessions", "intake"), 20, quiet=quiet)
+    info = loads_tolerant(open(intake).read()) if os.path.exists(intake) else None
+    info = info if isinstance(info, dict) else {}
+    answers = []
+    for q in [q for q in info.get("unknowns") or [] if isinstance(q, dict) and q.get("question")][:5]:
+        default = as_text(q.get("default"))
+        if yes or not sys.stdin.isatty(): a = default
+        else:
+            print("\n%s\n   why it matters: %s" % (q["question"], as_text(q.get("why"))))
+            a = input("   your answer [%s]: " % default).strip() or default
+        answers.append({"question": q["question"], "answer": a, "assumed": a == default})
+    info["answers"] = answers; json.dump(info, open(intake, "w"), indent=2)
+    state.log("intake", unknowns=len(answers), assumed=sum(a["assumed"] for a in answers))
+    known = "\n".join("- %s -> %s%s" % (a["question"], a["answer"] or "(no answer)", " (assumed, not confirmed)" if a["assumed"] else "") for a in answers)
+    draft = os.path.join(state.dir, "plan-draft.json")
+    base = "Goal from the user:\n%s\n\n%sProfiles that can take a task: %s.\n\n" % (
+        goal, ("Answers to the open questions:\n%s\n\n" % known) if known else "",
+        "; ".join("%s (%s)" % (n, load_profile(env, n)["description"]) for n in profile_names(env)))
+    run_pi(env, pm, base + "Read the skill task-briefs and write .team/plan-draft.json as it describes. Do not do the work.", state.cwd,
+           os.path.join(state.dir, "sessions", "plan"), 25, quiet=quiet)
+    if critique and os.path.exists(draft):
+        run_pi(env, pm, base + "A draft task list is in .team/plan-draft.json. Read the skill review-plan, check the draft against it and against the files "
+               "in this folder, and rewrite .team/plan-draft.json with the problems fixed. Do not do the work.", state.cwd,
+               os.path.join(state.dir, "sessions", "plan-review"), 25, quiet=quiet)
+    tasks, problems = normalise_tasks(env, loads_tolerant(open(draft).read()) if os.path.exists(draft) else None)
+    if not tasks: sys.exit("team: no usable task list came back (%s). Nothing was changed; try again or use: team do" % "; ".join(problems))
+    doc = {"goal": goal, "approved": bool(yes), "created": now(), "assumptions": [a for a in answers if a["assumed"]], "tasks": tasks}
+    state.save(doc); state.log("plan", tasks=len(tasks), problems=problems)
+    return doc, problems
+
+
+# ------------------------------------------------------------------ commands
+def main():
+    ap = argparse.ArgumentParser(prog="team", description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n", 1)[1])
+    ap.add_argument("--host", action="store_true", help="use pi-host (your whole account) instead of the sandbox")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("profiles")
+    s = sub.add_parser("lint", help="check profiles against the library's rules"); s.add_argument("names", nargs="*")
+    s = sub.add_parser("route"); s.add_argument("request"); s.add_argument("--rules-only", action="store_true")
+    s = sub.add_parser("run"); s.add_argument("request"); s.add_argument("-p", "--profile"); s.add_argument("--json", action="store_true"); s.add_argument("--max-turns", type=int)
+    s.add_argument("--skill", help="listed (default), auto, none, or the name of one of the profile's skills"); s.add_argument("--bare", action="store_true", help="the profile's tools only, without its instructions and skills")
+    s.add_argument("--timeout", type=int, default=3600); s.add_argument("--events")
+    s = sub.add_parser("chat"); s.add_argument("profile"); s.add_argument("rest", nargs=argparse.REMAINDER)
+    s = sub.add_parser("do"); s.add_argument("request"); s.add_argument("-p", "--profile"); s.add_argument("--check", action="append", default=[]); s.add_argument("--json", action="store_true")
+    s = sub.add_parser("plan"); s.add_argument("goal"); s.add_argument("--yes", action="store_true", help="take the default answer to every question and approve the list")
+    s.add_argument("--no-review", action="store_true")
+    s = sub.add_parser("approve"); s.add_argument("task", nargs="?")
+    s = sub.add_parser("go"); s.add_argument("--json", action="store_true")
+    s = sub.add_parser("status"); s.add_argument("--md", action="store_true", help="also write .team/status.md")
+    a = ap.parse_args()
+    env = Env(a.host); cwd = os.path.realpath(os.getcwd())
+
+    if a.cmd == "profiles":
+        profs = [load_profile(env, n) for n in profile_names(env)]
+        for dom in sorted({p["domain"] for p in profs}):
+            print("%s" % dom.upper())
+            for p in [p for p in profs if p["domain"] == dom]:
+                print("  %-16s %s  [%s]\n  %16s skills: %s" % (p["name"], p["description"], p["status"], "", ", ".join(p["skills"]) or "-"))
+    elif a.cmd == "lint":
+        problems = lint(env, a.names or None)
+        for p in problems: print("PROBLEM " + p)
+        print("%d profiles checked, %d problems" % (len(a.names or profile_names(env)), len(problems)))
+        return 1 if problems else 0
+    elif a.cmd == "route":
+        r = route(env, a.request, not a.rules_only); print(json.dumps(r))
+    elif a.cmd == "run":
+        name = a.profile or route(env, a.request)["profile"] or "plain"
+        prof = load_profile(env, name); prof["bare"] = a.bare
+        text, forced = with_skill(env, prof, a.request, a.skill)
+        r = run_pi(env, prof, text, cwd, max_turns=a.max_turns, timeout=a.timeout, quiet=a.json, events=a.events)
+        r["skill_given"] = forced
+        if a.json: print(json.dumps({"profile": name, **r}))
+        else: print("\n[%s, %d steps, %.0fs%s]\n%s" % (name, r["turns"], r["wall_s"], ", stopped: " + r["tripped"] if r["tripped"] else "", r["final"] or r["stderr"]))
+        return 0 if r["turns"] and not r["tripped"] else 1
+    elif a.cmd == "chat":
+        os.execvp(env.pi()[0], env.pi() + pi_args(env, load_profile(env, a.profile)) + a.rest)
+    elif a.cmd == "do":
+        state = State(cwd); name = a.profile or route(env, a.request)["profile"] or "developer"
+        task = normalise_tasks(env, [{"title": a.request.strip().splitlines()[0], "objective": a.request, "profile": name, "checks": a.check}])[0][0]
+        state.save({"goal": a.request, "approved": True, "created": now(), "tasks": [task]}); state.log("do", profile=name)
+        doc = go(env, state, quiet=a.json)
+        print(json.dumps({"tasks": [{k: t[k] for k in ("id", "status", "profile", "attempts", "verified")} for t in doc["tasks"]]}) if a.json else "\n" + status_text(doc, state))
+        return 0 if all(t["status"] in ("done", "split") for t in doc["tasks"]) else 1
+    elif a.cmd == "plan":
+        state = State(cwd); doc, problems = plan(env, state, a.goal, a.yes, critique=not a.no_review)
+        print("\n" + status_text(doc, state))
+        for p in problems: print("note: " + p)
+        if not a.yes: print("\nRead .team/tasks.json, change what you want, then: team approve   and   team go")
+    elif a.cmd == "approve":
+        state = State(cwd); doc = state.load()
+        if a.task:
+            for t in doc["tasks"]:
+                if t["id"] == a.task: t["approved"] = True; t["status"] = "todo" if t["status"] == "waiting" else t["status"]
+        else: doc["approved"] = True
+        state.save(doc); state.log("approved", task=a.task or "list"); print("approved " + (a.task or "the task list"))
+    elif a.cmd == "go":
+        state = State(cwd); doc = go(env, state, quiet=a.json)
+        print(json.dumps({"tasks": [{k: t[k] for k in ("id", "status", "profile", "attempts", "verified")} for t in doc["tasks"]]}) if a.json else "\n" + status_text(doc, state))
+        return 0 if all(t["status"] in ("done", "split") for t in doc["tasks"]) else 1
+    elif a.cmd == "status":
+        state = State(cwd); text = status_text(state.load(), state); print(text)
+        if a.md: open(os.path.join(state.dir, "status.md"), "w").write("# Status, %s\n\n```\n%s\n```\n" % (now(), text))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

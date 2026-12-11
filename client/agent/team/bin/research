@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""research - search, read and take notes in a way that can be checked afterwards. Used by the researcher profile.
+
+  research search "QUERY" [--papers] [-n 8]     search the web (or the offline collection); repeated queries are refused
+  research read URL [--goal "WHAT I NEED"]      fetch a page, keep its full text on disk, print the parts that matter
+  research find URL "WORDS or /regex/"          search the kept text of a page
+  research note --url URL --quote "..." --claim "..."   store a finding; the quote must be word for word on that page
+  research state                                what has been searched, read and found so far (re-read this, not the chat)
+  research check [--report FILE] [--answer FILE] [--min-searches N] [--min-sources N]
+                                                do the report's citations and the answer's sources stand up?
+
+Everything is kept in .research/ in the current folder: log.jsonl, pages/, evidence.jsonl.
+Where it searches: an offline collection if one is configured (team/research.json {"corpus": FILE} or $RESEARCH_CORPUS),
+else a SearXNG server ({"searxng": URL}), else DuckDuckGo's HTML page; --papers asks Crossref.
+"""
+import argparse, hashlib, html, json, math, os, re, sys, urllib.parse, urllib.request
+
+DIR = ".research"
+TEAM = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UA = "Mozilla/5.0 (compatible; local-research-tool)"
+
+
+def config():
+    c = {}
+    try: c = json.load(open(os.path.join(TEAM, "research.json")))
+    except (OSError, ValueError): pass
+    if os.environ.get("RESEARCH_CORPUS"): c["corpus"] = os.environ["RESEARCH_CORPUS"]
+    return c
+
+
+def corpus():
+    path = config().get("corpus")
+    if not path: return None
+    docs = json.load(open(path))
+    return {d["url"]: d for d in docs}
+
+
+def words(text): return re.findall(r"[a-z0-9]+", text.lower())
+
+
+STOP = set("the a an of and or to in on for is are was were be by with at as it its this that from which who what when where how does do did has have had not".split())
+
+
+def log(kind, **kw):
+    os.makedirs(os.path.join(DIR, "pages"), exist_ok=True)
+    with open(os.path.join(DIR, "log.jsonl"), "a") as f: f.write(json.dumps({"kind": kind, **kw}) + "\n")
+
+
+def rows(name):
+    try: return [json.loads(l) for l in open(os.path.join(DIR, name)) if l.strip()]
+    except OSError: return []
+
+
+def counts():
+    lg = rows("log.jsonl")
+    return "so far: %d searches, %d pages read, %d findings noted" % (sum(r["kind"] == "search" for r in lg), len({r["url"] for r in lg if r["kind"] == "read"}), len(rows("evidence.jsonl")))
+
+
+def snippet(text, terms, n=40):
+    ws = text.split()
+    hits = [i for i, w in enumerate(ws) if re.sub(r"\W", "", w.lower()) in terms]
+    start = max(0, (hits[0] if hits else 0) - n // 3)
+    return " ".join(ws[start:start + n]) + (" ..." if start + n < len(ws) else "")
+
+
+def search_corpus(docs, query, n):
+    q = [w for w in words(query) if w not in STOP] or words(query)
+    toks = {u: words(d["title"] + " " + d["title"] + " " + d["text"]) for u, d in docs.items()}
+    avg = sum(len(t) for t in toks.values()) / max(1, len(toks))
+    df = {w: sum(1 for t in toks.values() if w in set(t)) for w in set(q)}
+    scored = []
+    for u, t in toks.items():
+        s = 0.0
+        for w in set(q):
+            tf = t.count(w)
+            if tf: s += math.log(1 + (len(toks) - df[w] + 0.5) / (df[w] + 0.5)) * tf * 2.5 / (tf + 1.5 * (0.25 + 0.75 * len(t) / avg))
+        if s > 0: scored.append((s, u))
+    return [{"title": docs[u]["title"], "url": u, "date": docs[u].get("date", ""), "kind": docs[u].get("kind", ""),
+             "snippet": snippet(docs[u]["text"], set(q))} for s, u in sorted(scored, reverse=True)[:n]]
+
+
+def fetch(url, timeout=25):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html,application/json;q=0.9,*/*;q=0.5"})
+    with urllib.request.urlopen(req, timeout=timeout) as f:
+        raw = f.read(3_000_000); ctype = f.headers.get("Content-Type", "")
+    return raw.decode(re.search(r"charset=([\w-]+)", ctype).group(1) if "charset=" in ctype else "utf-8", "replace"), ctype
+
+
+def to_text(page):
+    title = re.search(r"(?is)<title[^>]*>(.*?)</title>", page)
+    page = re.sub(r"(?is)<(script|style|noscript|svg|nav|footer|header|form)\b.*?</\1>", " ", page)
+    page = re.sub(r"(?i)</?(p|div|br|li|h[1-6]|tr|section|article|blockquote|pre|table)\b[^>]*>", "\n", page)
+    text = html.unescape(re.sub(r"(?s)<[^>]+>", " ", page))
+    paras = [re.sub(r"[ \t\r\f\v]+", " ", p).strip() for p in text.split("\n")]
+    return (html.unescape(title.group(1)).strip() if title else ""), "\n".join(p for p in paras if len(p) > 1)
+
+
+def search_web(query, n, papers):
+    c = config()
+    if papers:
+        data = json.loads(fetch("https://api.crossref.org/works?rows=%d&query=%s" % (n, urllib.parse.quote(query)))[0])
+        out = []
+        for it in data.get("message", {}).get("items", []):
+            year = (it.get("issued", {}).get("date-parts") or [[None]])[0][0]
+            out.append({"title": " ".join(it.get("title") or ["(untitled)"]), "url": it.get("URL", ""), "date": str(year or ""), "kind": it.get("type", "paper"),
+                        "snippet": re.sub(r"<[^>]+>", " ", it.get("abstract", ""))[:300] or " ".join(it.get("container-title") or [])})
+        return out
+    if c.get("searxng"):
+        data = json.loads(fetch(c["searxng"].rstrip("/") + "/search?format=json&q=" + urllib.parse.quote(query))[0])
+        return [{"title": r.get("title", ""), "url": r.get("url", ""), "date": (r.get("publishedDate") or "")[:10], "kind": "web", "snippet": r.get("content", "")[:300]} for r in data.get("results", [])[:n]]
+    page = fetch("https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(query))[0]
+    out = []
+    for m in re.finditer(r'(?is)<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>(.*?)(?=<a[^>]+class="result__a"|\Z)', page):
+        href = html.unescape(m.group(1)); q = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
+        snip = re.search(r'(?is)class="result__snippet"[^>]*>(.*?)</a>', m.group(3))
+        out.append({"title": html.unescape(re.sub(r"<[^>]+>", "", m.group(2))).strip(), "url": q.get("uddg", [href])[0], "date": "", "kind": "web",
+                    "snippet": html.unescape(re.sub(r"<[^>]+>", "", snip.group(1))).strip() if snip else ""})
+        if len(out) >= n: break
+    return out
+
+
+def page_id(url): return hashlib.sha1(url.encode()).hexdigest()[:10]
+
+
+def load_page(url, fetch_missing=True):
+    """(title, text) of a page, from .research/pages if it was read before, else fetched and kept."""
+    path = os.path.join(DIR, "pages", page_id(url) + ".json")
+    if os.path.exists(path):
+        d = json.load(open(path)); return d["title"], d["text"], d
+    if not fetch_missing: return None, None, None
+    docs = corpus()
+    if docs is not None:
+        if url not in docs: sys.exit("no such page in the collection: %s (use a url from the search results)" % url)
+        d = {"url": url, "title": docs[url]["title"], "text": docs[url]["text"], "date": docs[url].get("date", ""), "kind": docs[url].get("kind", "")}
+    else:
+        raw, ctype = fetch(url)
+        title, text = to_text(raw) if "html" in ctype or "<html" in raw[:2000].lower() else ("", raw)
+        d = {"url": url, "title": title, "text": text, "date": "", "kind": "web"}
+    os.makedirs(os.path.join(DIR, "pages"), exist_ok=True); json.dump(d, open(path, "w"))
+    return d["title"], d["text"], d
+
+
+def norm(s): return re.sub(r"\s+", " ", re.sub(r"[‘’]", "'", re.sub(r"[“”]", '"', s))).strip().lower()
+
+
+def cmd_search(a):
+    key = " ".join(sorted(set(words(a.query)) - STOP))
+    for r in rows("log.jsonl"):
+        if r["kind"] == "search" and r.get("key") == key and r.get("papers") == a.papers:
+            print("Already searched: %r gave %d results (%s). Change the wording or read one of those pages instead.\n%s" % (r["query"], len(r["urls"]), ", ".join(r["urls"][:5]), counts())); return 1
+    docs = corpus()
+    try: res = search_corpus(docs, a.query, a.n) if docs is not None else search_web(a.query, a.n, a.papers)
+    except Exception as e: print("search failed: %s" % e); return 1
+    log("search", query=a.query, key=key, papers=a.papers, urls=[r["url"] for r in res])
+    if not res: print("No results for %r. Try fewer or different words.\n%s" % (a.query, counts())); return 0
+    seen = {r["url"] for r in rows("log.jsonl") if r["kind"] == "read"}
+    for i, r in enumerate(res, 1):
+        print("%d. %s%s\n   %s  %s\n   %s" % (i, r["title"], "  (already read)" if r["url"] in seen else "", r["url"], " ".join(x for x in (r["date"], r["kind"]) if x), r["snippet"]))
+    print("\nSnippets are not evidence: read the page before you rely on it.\n" + counts()); return 0
+
+
+def cmd_read(a):
+    try: title, text, d = load_page(a.url)
+    except SystemExit: raise
+    except Exception as e: print("could not read %s: %s" % (a.url, e)); return 1
+    log("read", url=a.url)
+    paras = [p for p in text.split("\n") if p.strip()]
+    goal = set(words(a.goal or "")) - STOP
+    budget, picked = a.words, set()
+    if goal:
+        ranked = sorted(range(len(paras)), key=lambda i: -(len(goal & set(words(paras[i]))) * 10 + min(len(paras[i]), 400) / 400))
+        for i in [0] + ranked:
+            n = len(paras[i].split())
+            if i in picked or (i and not goal & set(words(paras[i]))): continue
+            if n > budget and picked: continue
+            picked.add(i); budget -= n
+            if budget <= 0: break
+    for i, p in enumerate(paras):                 # whatever room is left goes to the page from the top, in order
+        if budget <= 0: break
+        if i not in picked: picked.add(i); budget -= len(p.split())
+    print("%s\n%s  %s\n(%d words in %d paragraphs; showing %d%s)\n" % (title or "(no title)", a.url, " ".join(x for x in (d.get("date", ""), d.get("kind", "")) if x),
+          len(text.split()), len(paras), len(picked), ", those matching the goal first" if goal and len(picked) < len(paras) else ""))
+    for i in sorted(picked): print("[p%d] %s\n" % (i + 1, paras[i] if len(paras[i].split()) <= a.words else " ".join(paras[i].split()[:a.words]) + " ..."))
+    if len(picked) < len(paras): print("%d paragraphs not shown. To look for something specific: research find URL \"words\"" % (len(paras) - len(picked)))
+    print(counts()); return 0
+
+
+def cmd_find(a):
+    title, text, _ = load_page(a.url)
+    log("read", url=a.url)
+    paras = [p for p in text.split("\n") if p.strip()]
+    if len(a.pattern) > 2 and a.pattern.startswith("/") and a.pattern.endswith("/"): test = lambda p: re.search(a.pattern[1:-1], p, re.I)
+    else:
+        need = set(words(a.pattern)) - STOP
+        test = lambda p: need and need <= set(words(p))
+    hits = [(i, p) for i, p in enumerate(paras) if test(p)]
+    if not hits and not a.pattern.startswith("/"):
+        need = set(words(a.pattern)) - STOP
+        hits = sorted(((i, p) for i, p in enumerate(paras) if need & set(words(p))), key=lambda ip: -len(need & set(words(ip[1]))))[:5]
+    if not hits: print("nothing on that page matches %r" % a.pattern); return 0
+    for i, p in hits[:8]: print("[p%d] %s\n" % (i + 1, " ".join(p.split()[:220])))
+    return 0
+
+
+def cmd_note(a):
+    title, text, _ = load_page(a.url, fetch_missing=False)
+    if text is None: print("That page has not been read yet. Run: research read %s" % a.url); return 1
+    if len(a.quote.split()) < 4: print("The quote is too short to be evidence; copy a full sentence or clause."); return 1
+    if norm(a.quote) not in norm(text):
+        print("The quote is not on that page word for word. Copy it exactly from the page text (research find %s \"...\")." % a.url); return 1
+    ev = rows("evidence.jsonl"); eid = "E%d" % (len(ev) + 1)
+    with open(os.path.join(DIR, "evidence.jsonl"), "a") as f: f.write(json.dumps({"id": eid, "url": a.url, "title": title, "quote": a.quote.strip(), "claim": a.claim.strip()}) + "\n")
+    print("%s saved. Cite it as [%s]. %s" % (eid, eid, counts())); return 0
+
+
+def cmd_state(a):
+    lg, ev = rows("log.jsonl"), rows("evidence.jsonl")
+    print("Searches run (do not repeat):"); [print("  - %s (%d results)" % (r["query"], len(r["urls"]))) for r in lg if r["kind"] == "search"]
+    print("Pages read:"); [print("  - " + u) for u in dict.fromkeys(r["url"] for r in lg if r["kind"] == "read")]
+    print("Findings:"); [print("  [%s] %s\n       \"%s\"\n       %s" % (e["id"], e["claim"], e["quote"][:240], e["url"])) for e in ev]
+    return 0
+
+
+def cmd_check(a):
+    lg, ev = rows("log.jsonl"), {e["id"]: e for e in rows("evidence.jsonl")}
+    read = {r["url"] for r in lg if r["kind"] == "read"}; problems = []
+    n_search = sum(r["kind"] == "search" for r in lg)
+    if n_search < a.min_searches: problems.append("only %d searches were run; at least %d are needed" % (n_search, a.min_searches))
+    for e in ev.values():
+        t = load_page(e["url"], fetch_missing=False)[1]
+        if t is None or norm(e["quote"]) not in norm(t): problems.append("%s: its quote is no longer found on its page" % e["id"])
+    cited_urls = set()
+    if a.report:
+        text = open(a.report).read(); cites = set(re.findall(r"\[(E\d+)\]", text))
+        for c in sorted(cites - set(ev)): problems.append("the report cites [%s], which is not a saved finding" % c)
+        cited_urls |= {ev[c]["url"] for c in cites & set(ev)}
+        bare = [s.strip() for s in re.split(r"(?<=[.!?])\s+", re.sub(r"(?m)^#.*$", "", text)) if re.search(r"\d", s) and not re.search(r"\[E\d+\]", s) and len(s.split()) > 5]
+        if bare: problems.append("%d sentences state a number without a citation, for example: %s" % (len(bare), bare[0][:140]))
+        if not cites: problems.append("the report has no [E#] citations")
+    if a.answer:
+        try: ans = json.load(open(a.answer))
+        except (OSError, ValueError) as e: ans = {}; problems.append("%s is missing or not valid JSON (%s)" % (a.answer, e))
+        srcs = ans.get("sources") or []
+        noted = {e["url"] for e in ev.values()}
+        for u in srcs:
+            if u not in read: problems.append("source %s was never read" % u)
+            elif u not in noted: problems.append("source %s has no saved finding (research note) behind it" % u)
+        cited_urls |= set(srcs)
+        if not srcs and norm(str(ans.get("answer", ""))) not in ("not found", ""): problems.append("the answer names no sources")
+    if (a.report or (a.answer and cited_urls)) and len(cited_urls) < a.min_sources: problems.append("only %d distinct sources are cited; at least %d are needed" % (len(cited_urls), a.min_sources))
+    for p in problems: print("PROBLEM: " + p)
+    print("check %s (%s; %d findings, %d sources cited)" % ("FAILED" if problems else "passed", counts(), len(ev), len(cited_urls)))
+    return 1 if problems else 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("search"); s.add_argument("query"); s.add_argument("--papers", action="store_true"); s.add_argument("-n", type=int, default=8)
+    s = sub.add_parser("read"); s.add_argument("url"); s.add_argument("--goal", default=""); s.add_argument("--words", type=int, default=700)
+    s = sub.add_parser("find"); s.add_argument("url"); s.add_argument("pattern")
+    s = sub.add_parser("note"); s.add_argument("--url", required=True); s.add_argument("--quote", required=True); s.add_argument("--claim", required=True)
+    sub.add_parser("state")
+    s = sub.add_parser("check"); s.add_argument("--report"); s.add_argument("--answer"); s.add_argument("--min-searches", type=int, default=2); s.add_argument("--min-sources", type=int, default=1)
+    a = ap.parse_args()
+    return {"search": cmd_search, "read": cmd_read, "find": cmd_find, "note": cmd_note, "state": cmd_state, "check": cmd_check}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

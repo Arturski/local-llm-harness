@@ -4,7 +4,8 @@
 #   ./client/install.sh                  later runs: reuses the saved address
 # Installs:  an SSH tunnel kept open by launchd (this Mac's 127.0.0.1:11435 -> the server's context proxy,
 #            127.0.0.1:3300 -> the server's Langfuse), Pi itself (private copy under ~/.local/share/pi-host),
-#            the sandbox image, and three commands in ~/.local/bin:  pi (in Docker),  pi-host (direct)  and
+#            the sandbox image, and these commands in ~/.local/bin:  pi (in Docker),  pi-host (direct),
+#            pi-team (the expert profiles and the task runner; see docs/agent-library.md)  and
 #            pagecheck (opens a web page headlessly; Pi's check_page tool uses it, and so can you).
 # Safe to re-run. Remove with ./client/uninstall.sh
 set -euo pipefail
@@ -58,6 +59,7 @@ cat > "$BIN/pi-host" <<SH
 #!/usr/bin/env bash
 # pi-host - the Pi coding agent directly on this machine, with your whole account. Use pi for the sandboxed one.
 export PI_OFFLINE="\${PI_OFFLINE:-1}"
+export TEAM="\${TEAM:-\$HOME/.pi/agent/team}"
 exec "$PREFIX/bin/pi" "\$@"
 SH
 chmod +x "$BIN/pi-host"
@@ -74,6 +76,13 @@ install_agent() {   # $1 = agent folder, $2 = how that side reaches this Mac's 1
     n="$(basename "$f" .ts)"
     case " $EXTENSIONS " in *" $n "*) cp "$f" "$1/extensions/";; *) rm -f "$1/extensions/$n.ts";; esac
   done
+  # The expert profiles, their skills and tools (pi-team). Plain pi does not load any of this, so it costs no context.
+  # research.json (where the search tool looks: an offline collection or a search server) is yours and is kept.
+  keep=""; [ -f "$1/team/research.json" ] && keep="$(cat "$1/team/research.json")"
+  rm -rf "$1/team"; cp -R "$HERE/agent/team" "$1/team"
+  mkdir -p "$1/team/extensions"; cp "$HERE"/agent/extensions/*.ts "$1/team/extensions/"
+  [ -n "$keep" ] && printf '%s\n' "$keep" > "$1/team/research.json"
+  find "$1/team" -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
 }
 install_agent "$HOME/.pi/agent" 127.0.0.1
 install_agent "$HOME/.pi/sandbox-agent" host.docker.internal
@@ -92,6 +101,7 @@ else
   echo "Docker is not running: start Docker Desktop and run this script again to build the sandbox"
 fi
 install -m 0755 "$HERE/pi" "$BIN/pi"
+install -m 0755 "$HERE/team" "$BIN/pi-team"                               # expert profiles and the task runner
 install -m 0755 "$HERE/pagecheck" "$BIN/pagecheck"     # for pi-host; the sandbox image carries its own copy and browser
 install -m 0755 "$HERE/playbook" "$BIN/pi-playbook"                        # review the lessons Pi keeps
 install -m 0755 "$HERE/memory-consolidate" "$BIN/pi-memory-consolidate"    # propose tidy-ups of Pi's memory
@@ -102,3 +112,4 @@ command -v fd >/dev/null || echo "optional: pi-host uses fd for file search and 
 "$BIN/pagecheck" --browser >/dev/null 2>&1 || echo "optional: pi-host's check_page tool needs Chrome, Chromium, Edge or Brave on this Mac (the sandbox has its own)"
 echo "pi        sandboxed: sees only the folder you start it in"
 echo "pi-host   direct: your whole account"
+echo "pi-team   expert profiles: pi-team profiles | pi-team run \"request\" | pi-team plan \"goal\" (add --host for direct)"
