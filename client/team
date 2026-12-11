@@ -35,6 +35,9 @@ SHORTLIST_CONFIDENT = float(os.environ.get("PI_TEAM_SHORTLIST_CONFIDENT", "0.40"
 ROUTE_SIMILAR = float(os.environ.get("PI_TEAM_ROUTE_SIMILAR", "0.55"))        # closest example alone is trusted at or above this
 EMBED_URL = os.environ.get("PI_TEAM_EMBED_URL", "http://127.0.0.1:11435/api/embed")
 EMBED_MODEL = os.environ.get("PI_TEAM_EMBED_MODEL", "qwen3-embedding:0.6b")
+# Requests that are no expert's work. Embedded beside the profiles' examples: a request closest to one of these gets no profile.
+NOT_A_TASK = ["hello there", "thank you", "who are you", "say something funny", "how is it going", "nice, that did it",
+              "what are you able to help with", "write a short poem", "yes", "no", "what is the weather like", "good night"]
 SKILL_CONFIDENT = float(os.environ.get("PI_TEAM_SKILL_CONFIDENT", "0.35"))    # below this no skill is put in front of the task
 IMAGE = os.environ.get("PI_SANDBOX_IMAGE", "pi-sandbox")
 _HAVE = {}
@@ -259,7 +262,7 @@ def embed(texts, timeout=60):
 def shortlist(profiles, text, k=3):
     """The k profiles whose route line or example requests are closest to the request: [(name, similarity)], or None.
     The library's side is embedded once and kept in ~/.cache/pi-team until a profile's route or examples change."""
-    ref = [(p["name"], t) for p in profiles for t in [p["route"]] + p["examples"]]
+    ref = [(p["name"], t) for p in profiles for t in [p["route"]] + p["examples"]] + [("none", t) for t in NOT_A_TASK]
     key = hashlib.sha256(json.dumps([EMBED_MODEL, ref]).encode()).hexdigest()[:16]
     path = os.path.join(os.path.expanduser("~/.cache/pi-team"), "routes-%s.json" % key)
     try: vecs = json.load(open(path))
@@ -283,7 +286,10 @@ def route(env, text, use_model=True):
     rule, score = route_rules(profiles, text)
     out = {"profile": None, "how": "nothing matched", "model": None, "confidence": 0.0, "rules": rule, "hits": score}
     if len(text.split()) < 3 and not rule: return {**out, "how": "too short to route"}
-    near = shortlist(profiles, text) if use_model else None
+    near = shortlist(profiles, text, 4) if use_model else None
+    if near:
+        if near[0][0] == "none": return {**out, "how": "reads as conversation, not a task", "closest": [[n, round(s_, 2)] for n, s_ in near[:3]]}
+        near = [x for x in near if x[0] != "none"][:3]
     among = [p for p in profiles if not near or p["name"] in dict(near)]
     ans = decide(text, {"profile": {"type": "choice", "instructions": "Which kind of specialist should handle this request?",
                                     "criteria": {**{p["name"]: p["route"] for p in among}, "none": None}}}) if use_model else None

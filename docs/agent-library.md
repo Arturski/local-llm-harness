@@ -54,18 +54,19 @@ The model has a 32,000-token window, so the library is built so that almost none
 
 ## How a request finds its expert
 
-Measured by `bench/agents/routing.py` on 76 requests typed the way people type (8 experts, 12 requests that should
+Measured by `bench/agents/routing.py` on 92 requests typed the way people type (10 experts, 12 requests that should
 go to nobody):
 
 | Method | Right | Sent to the wrong expert |
 |---|---|---|
-| Keyword rules alone | 58 of 76 | 4 |
-| Decision model (Laya) reading all route lines, then rules | 55 of 76 | 15 |
-| Closest example by embedding | 60 of 76 | 5 |
-| **Shortlist: closest three by embedding, then Laya among them, then rules** | **70 of 76** | **3** |
+| Keyword rules alone | 70 of 92 | 5 |
+| Decision model (Laya) reading all route lines, then rules | 49 of 92 | 36 |
+| Closest example by embedding | 72 of 92 | 6 |
+| **Shortlist: closest three by embedding, then Laya among them, then rules** | **87 of 92** | **1** |
 
 The shortlist is what `pi-team route` uses. Going from six experts to eight, Laya reading every route line got worse
-(7 wrong experts became 15) while the shortlist held (55 of 60, then 70 of 76). The embedding step does not get slower as the library grows (0.1 s per request, on the processor, so the chat model stays
+(7 wrong experts, then 15, then 36 with ten) while the shortlist held (55 of 60, 70 of 76, 87 of 92). A short list
+of conversational phrases is embedded beside the experts' examples, so "thanks" or "tell me a joke" goes to no expert. The embedding step does not get slower as the library grows (0.1 s per request, on the processor, so the chat model stays
 loaded). Laya can only read about twenty options, so choosing among three keeps it inside its limit at any library
 size. These numbers are from a small set whose test half informed a few wording changes; they will be re-measured
 when the next experts land. Without the embedding model, routing falls back to Laya plus rules.
@@ -96,12 +97,12 @@ Those are large downloads and are the owner's decision.
 | Field | Experts | State |
 |---|---|---|
 | Computing | developer, security, data-scientist | built, being measured |
-| Computing | cryptography | built, benchmark queued |
-| Computing | database, sysadmin | being written |
+| Computing | cryptography, database | built, benchmark queued |
+| Computing | sysadmin | briefed, not written |
 | Knowledge work | researcher, project-manager | built, being measured |
 | Business | finance | built, being measured |
-| Business | accountant | being written |
-| Science | mathematician | being written |
+| Business | accountant | briefed, not written |
+| Science | mathematician | built, benchmark queued |
 | Engineering | electronics | built, benchmark queued |
 
 Proposed next, in the order in which a check can be automated today:

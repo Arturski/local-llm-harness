@@ -24,7 +24,7 @@ import argparse, importlib.machinery, importlib.util, json, math, os, sys, time,
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.dirname(os.path.dirname(HERE))
 EMBED_URL = os.environ.get("PI_TEAM_EMBED_URL", "http://127.0.0.1:11435/api/embed")
 EMBED_MODEL = os.environ.get("PI_TEAM_EMBED_MODEL", "qwen3-embedding:0.6b")
-SIM = 0.5
+SIM, LEAD = 0.5, 0.0
 
 R = """
 developer | the login test fails since yesterdays merge, find out why and fix it
@@ -179,11 +179,14 @@ def main():
             ref, owner = [], []
             for p in profs:
                 for text in [p["route"]] + p["examples"]: ref.append(text); owner.append(p["name"])
+            for text in T.NOT_A_TASK: ref.append(text); owner.append("none")          # what `team route` treats as conversation
             t0 = time.time(); E = embed(ref); Q = embed([r["text"] for r in reqs]); embed_s = (time.time() - t0) / (len(ref) + len(reqs))
             for r, q in zip(reqs, Q):
                 best = {}
                 for e, o in zip(E, owner): best[o] = max(best.get(o, -1.0), sum(x * y for x, y in zip(q, e)))
-                rank = sorted(best.items(), key=lambda kv: -kv[1]); r["embed"], r["embed_sim"], r["top3"] = rank[0][0], rank[0][1], [n for n, _ in rank[:3]]
+                rank = sorted(best.items(), key=lambda kv: -kv[1]); r["chat"] = rank[0][0] == "none"
+                rank = [x for x in rank if x[0] != "none"]; r["embed"], r["embed_sim"], r["top3"] = rank[0][0], rank[0][1], [n for n, _ in rank[:3]]
+                r["lead"] = rank[0][1] - (rank[1][1] if len(rank) > 1 else 0.0)        # how far the closest is ahead of the next
                 ans = T.decide(r["text"], {"profile": {"type": "choice", "instructions": "Which kind of specialist should handle this request?", "criteria": {**{n: routes[n] for n in r["top3"]}, "none": None}}})
                 pick = (ans or {}).get("profile") or {}; r["two"], r["two_conf"] = pick.get("choice"), pick.get("confidence", 0.0)
         except Exception as e:
@@ -198,10 +201,11 @@ def main():
         if method == "embed": return r["embed"] if r["embed_sim"] >= th else None
         if method == "embed>laya": return r["two"] if r["two"] != "none" and r["two_conf"] >= th else None
         if method == "shortlist":
+            if r["chat"]: return None
             if len(r["text"].split()) < 3 and not r["rules"]: return None          # as `team route` does
             if r["two"] and r["two"] != "none" and r["two_conf"] >= th: return r["two"]
             if r["rules"] in r["top3"]: return r["rules"]
-            return r["embed"] if r["embed_sim"] >= SIM else None
+            return r["embed"] if r["embed_sim"] >= SIM and r["lead"] >= LEAD else None
 
     def score(rows, method, th):
         right = sum((answer(r, method, th) or "none") == r["label"] for r in rows)
@@ -213,10 +217,17 @@ def main():
     tune = [r for r in reqs if r["split"] == "tune"]; rows = reqs if a.split == "all" else [r for r in reqs if r["split"] == a.split]
     print("\n%-11s %9s  %-8s %-13s %-13s %s" % ("method", "threshold", "right", "wrong expert", "no answer", "(on the %s half; threshold chosen on the tune half)" % a.split))
     result = {}
-    global SIM
+    global SIM, LEAD
     for m in ["rules", "laya", "laya+rules"] + (["embed", "embed>laya", "shortlist"] if have_embed else []):
-        if m == "shortlist": SIM = result["embed"]["threshold"]
         th = max(grids[m], key=lambda t: (score(tune, m, t)[0] - score(tune, m, t)[1], -t))
+        if m == "shortlist":                 # also choose, on the tune half, when the closest example alone is trusted
+            best = (-1, None)
+            for th_ in grids[m]:
+                for SIM in (.5, .55, .6, .65, .7):
+                    for LEAD in (0, .05, .08, .1, .15, .2):
+                        v = score(tune, m, th_)[0] - score(tune, m, th_)[1]
+                        if (v, th_, LEAD, SIM) > (best[0],) + (best[1] or (0, 0, 0))[:1] + (best[1] or (0, 0, 0))[2:] + (best[1] or (0, 0, 0))[1:2]: best = (v, (th_, SIM, LEAD))   # ties go to the stricter setting
+            th, SIM, LEAD = best[1]; print("            shortlist: closest example trusted at similarity %.2f with a lead of %.2f" % (SIM, LEAD))
         right, wrong = score(rows, m, th); real = [r for r in rows if r["label"] != "none"]
         silent = sum(1 for r in real if answer(r, m, th) is None)
         print("%-11s %9.2f  %3d/%-4d %3d           %3d of %d real requests" % (m, th, right, len(rows), wrong, silent, len(real)))
