@@ -28,7 +28,7 @@ def the_queue(fs):
     running = subprocess.run(["pgrep", "-fl", r"flightsim/queue[0-9]+\.sh"], capture_output=True, text=True).stdout
     names = re.findall(r"(queue\d+)\.sh", running)
     if names: return os.path.join(fs, max(names, key=lambda n: int(n[5:])) + ".sh"), True
-    scripts = sorted(glob.glob(os.path.join(fs, "queue*.sh")), key=lambda p: int(re.findall(r"\d+", os.path.basename(p))[0]))
+    scripts = sorted(glob.glob(os.path.join(fs, "queue[0-9]*.sh")), key=lambda p: int(re.findall(r"\d+", os.path.basename(p))[0]))
     return (scripts[-1] if scripts else None), False
 
 
@@ -46,9 +46,13 @@ def report(root):
     fs = os.path.join(root, "flightsim")
     q, alive = the_queue(fs)
     if not q: return "No queue script found under %s" % fs
-    text = open(q).read()
-    models = setting(text, "MODELS").split(); tasks = [t for t in setting(text, "TASKS").split(",") if t]
-    suites = [s for s in setting(text, "SUITES").split(",") if s]
+    # a queue that only picks up where an earlier one stopped may leave a setting out: take it from the newest that has it
+    older = sorted(glob.glob(os.path.join(fs, "queue[0-9]*.sh")), key=lambda p: -int(re.findall(r"\d+", os.path.basename(p))[0]))
+    texts = [open(q).read()] + [open(p).read() for p in older if p != q]
+    def first(name): return next((v for v in (setting(t, name) for t in texts) if v), "")
+    text = texts[0]
+    models = first("MODELS").split(); tasks = [t for t in first("TASKS").split(",") if t]
+    suites = [s for s in first("SUITES").split(",") if s]
     try: cross_n = len(importlib.import_module("suites.cross").TASKS) * 2           # solo and team
     except Exception: cross_n = 8
     log = os.path.join(fs, os.path.basename(q)[:-3] + ".log")
