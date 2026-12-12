@@ -20,6 +20,17 @@ sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
 import pirun
 
 
+def stop_containers(work):
+    """Stop Pi containers still working in this folder. A team step that runs out of time is killed here, but the
+    container it started is not its child and would keep using the model while the next runs are measured."""
+    try:
+        here = os.path.realpath(work)
+        for c in subprocess.run(["docker", "ps", "-q"], capture_output=True, text=True, timeout=30).stdout.split():
+            wd = subprocess.run(["docker", "inspect", "-f", "{{.Config.WorkingDir}}", c], capture_output=True, text=True, timeout=30).stdout.strip()
+            if wd and (os.path.realpath(wd) + "/").startswith(here + "/"): subprocess.run(["docker", "kill", c], capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError): pass
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True); ap.add_argument("--suites", default=""); ap.add_argument("--split", default="test")
@@ -63,12 +74,12 @@ def main():
                     t["setup"](work)
                     team = [sys.executable, os.path.join(REPO, "client", "team")]
                     print("== %s  %s" % (time.strftime("%H:%M"), tag), flush=True)
-                    t0 = time.time()
+                    t0, m0 = time.time(), time.monotonic()
                     if flows:
                         r = {"final": "", "turns": 0}
                         for step in flows[arm]:
                             try: p = subprocess.run(team + [x.replace("{prompt}", t["prompt"]) for x in step], cwd=work, env=env, capture_output=True, text=True, timeout=a.timeout * 4)
-                            except subprocess.TimeoutExpired: r["tripped"] = "timeout"; break
+                            except subprocess.TimeoutExpired: r["tripped"] = "timeout"; stop_containers(work); break
                             try:
                                 last = json.loads(p.stdout.strip().splitlines()[-1])
                                 if "final" in last: r = last
@@ -92,12 +103,13 @@ def main():
                         except (ValueError, IndexError): r = {"final": "", "turns": 0, "error": (p.stderr or p.stdout)[-400:]}
                     try: c = t["check"](work, r.get("final", ""))
                     except Exception as e: c = {"pass": False, "score": 0.0, "parts": [0, 1], "detail": "check crashed: %r" % e}
-                    row = {"suite": name, "task": t["id"], "split": t["split"], "arm": arm, "run": run, **c,
+                    slept = max(0, round((time.time() - t0) - (time.monotonic() - m0)))     # the monotonic clock stops while this machine sleeps
+                    row = {"suite": name, "task": t["id"], "split": t["split"], "arm": arm, "run": run, **c, "slept_s": slept,
                            **{k: r.get(k) for k in ("turns", "wall_s", "tokens_out", "tokens_in", "tripped", "stop", "tools", "tool_errors", "repeat_calls", "compactions", "skills_read", "skill_given", "error", "flow", "flow_counts")},
                            "final": (r.get("final") or "")[-600:]}
                     with open(res_path, "a") as f: f.write(json.dumps(row) + "\n")
                     print("   %s  %d/%d parts  %d steps  %.0fs%s" % ("PASS" if c["pass"] else "fail", c["parts"][0], c["parts"][1], r.get("turns") or 0, time.time() - t0,
-                                                                  ("  stopped: %s" % r["tripped"]) if r.get("tripped") else ""), flush=True)
+                                                                  ("  stopped: %s" % r["tripped"]) if r.get("tripped") else "") + ("  (this machine slept %ds of it)" % slept if slept >= 30 else ""), flush=True)
     print("== done")
 
 
