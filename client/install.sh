@@ -111,6 +111,32 @@ install -m 0755 "$HERE/pagecheck" "$BIN/pagecheck"     # for pi-host; the sandbo
 install -m 0755 "$HERE/playbook" "$BIN/pi-playbook"                        # review the lessons Pi keeps
 install -m 0755 "$HERE/memory-consolidate" "$BIN/pi-memory-consolidate"    # propose tidy-ups of Pi's memory
 
+# PI_MEMORY_NIGHTLY=1 adds a launchd job that runs pi-memory-consolidate --if-idle at 03:30 for both settings
+# folders. It only ever writes proposals, and does nothing while a Pi session runs or when nothing is stored.
+# PI_MEMORY_NIGHTLY=0 switches the job off again; leaving the variable out keeps whatever is there.
+NLABEL="local.llm.memory-consolidate"; NPLIST="$HOME/Library/LaunchAgents/$NLABEL.plist"
+if [ "${PI_MEMORY_NIGHTLY:-}" = 1 ]; then
+  cat > "$NPLIST" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$NLABEL</string>
+  <key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string>
+    <string>"$BIN/pi-memory-consolidate" --if-idle; "$BIN/pi-memory-consolidate" --if-idle --agent "$HOME/.pi/agent"</string></array>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>30</integer></dict>
+  <key>StandardOutPath</key><string>$HOME/Library/Logs/local-llm-memory-consolidate.log</string>
+  <key>StandardErrorPath</key><string>$HOME/Library/Logs/local-llm-memory-consolidate.log</string>
+</dict></plist>
+PL
+  launchctl bootout "gui/$(id -u)/$NLABEL" 2>/dev/null || true
+  launchctl bootstrap "gui/$(id -u)" "$NPLIST"
+  echo "memory tidy-up proposals every night at 03:30 (pi-memory-consolidate show)"
+elif [ "${PI_MEMORY_NIGHTLY:-}" = 0 ]; then
+  launchctl bootout "gui/$(id -u)/$NLABEL" 2>/dev/null || true
+  rm -f "$NPLIST"
+fi
+
 step "Done"
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "add $BIN to your PATH";; esac
 command -v fd >/dev/null || echo "optional: pi-host uses fd for file search and warns without it (brew install fd)"

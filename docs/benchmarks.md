@@ -90,6 +90,95 @@ now changes history rarely and in one big step. The shipped marks are lower (36,
 code-like text runs nearer 2 to 3 characters per token and the window is 32K. The ~3 s on ordinary steps is the new tool result being read
 (about 1,450 tokens at ~500 tokens/s).
 
+## Does the harness help? Four tests on the 35B
+
+All four ran `qwen3.6:35b` through Pi in the sandbox, in December 2026. The samples are small (three to five
+runs), so read them as directions, not as rates.
+
+### A reading task that does not fit in the window
+
+Pi gets a folder of 24 meeting notes (about 29,000 tokens; the window is 32,768) and must report three facts
+from every note in three unusual formats (`bench/long-read`). "Facts right" is the share of 75 facts; each
+cell lists the runs one by one.
+
+First round, with the proxy's budgets counted in characters:
+
+| Proxy setting | Facts right | Formats followed | Minutes | Compactions by Pi |
+|---|---|---|---|---|
+| No proxy | 1% / 1% / 4% | 0% / 0% / 0% | 5.7 | 2.0 |
+| Default (clear above 36,000 characters, keep the last 4 results) | 100% / 1% / 36% | 0% / 0% / 100% | 7.3 | 0.3 |
+| Default, keep the last 10 | 0% / 0% / 0% | 0% / 0% / 0% | 7.6 | 0.7 |
+| Roomier (clear above 60,000 characters, keep 6) | 0% / 100% / 99% | 0% / 100% / 100% | 5.6 | 0.3 |
+| Default + `notes` extension | 80% / 100% / 0% | 100% / 100% / 0% | 10.4 | 0.0 |
+| Roomier + `notes` | 0% / 3% / 4% | 0% / 0% / 0% | 12.2 | 2.3 |
+| Default + reply room (`context_tokens`) | 100% / 4% / 3% | 100% / 0% / 0% | 10.9 | 1.0 |
+| Roomier + reply room | 1% / 1% / 1% | 0% / 0% / 0% | 4.1 | 1.7 |
+
+The same setting scored 100%, 1% and 36%, so this round could not rank the settings. One cause was the
+budget itself: a character count let two 8,000-character results through at 12,000 tokens. The proxy now
+budgets in estimated tokens (`proxy/ctx-proxy`), and the two main settings were run again, five times each:
+
+| Proxy setting | Facts right | Formats followed | Minutes | Compactions by Pi |
+|---|---|---|---|---|
+| Default (clear above about 10,000 tokens, keep 4) | 100% / 100% / 72% / 100% / 100% | 100% in all five | 10.2 | 0.4 |
+| Roomier (clear above about 17,000 tokens, keep 6) | 0% / 4% / 0% / 3% / 0% | 0% in all five | 5.4 | 2.2 |
+
+- **Without the proxy the task fails every time.** Pi's own compaction is then the only safeguard, and it
+  loses what was read early.
+- **The default is the setting to use.** With token budgets it got every fact in four runs of five.
+- **Keeping more is worse, not better.** The roomier setting failed all five runs. Those are also the runs
+  where Pi compacted the conversation (2.2 times a run against 0.4), which is the likely cause.
+- **`notes` and reply room showed no gain.** Both were only tested with character budgets, where nothing
+  could be told apart, and have not been run again. `notes` stays off, and `context_tokens` keeps its
+  default of 0 (off).
+
+### Memory across sessions
+
+Four short sessions each mention a lasting fact in passing (indent with tabs; tests live in `checks/`; the
+staging server and the deploy day; never edit `legacy/`), among remarks that should not be kept. Three new
+sessions then get tasks where those facts matter (`bench/memory/run.py`).
+
+| Condition | Round | Facts acted on | Memories stored | Of them noise |
+|---|---|---|---|---|
+| `memory` on | 1 | 3 of 5 | 3 | 0 |
+| `memory` on | 2 | 4 of 5 | 4 | 0 |
+| `memory` on | 3 | 4 of 5 | 3 | 0 |
+| off | 1 to 3 | 0 of 5 each | 0 | 0 |
+
+- The server, the deploy day and `legacy/` carried over in all three rounds. Tabs carried over in two.
+  "Tests live in `checks/`" never did.
+- Nothing irrelevant was saved.
+- The cost is about 410 tokens on every prompt, plus the list of what is stored.
+
+### Memory tidy-up
+
+`pi-memory-consolidate` was given a store seeded with three duplicates, two contradictions and two one-off
+remarks among unrelated memories (`bench/memory/consolidate.py`).
+
+| Round | Proposals | Duplicates found (of 3) | Contradictions settled (of 2) | One-offs dropped (of 2) | Wrong proposals |
+|---|---|---|---|---|---|
+| 1 | 7 | 3 | 2 | 2 | 0 |
+| 2 | 0 | 0 | 0 | 0 | 0 |
+| 3 | 7 | 3 | 2 | 2 | 0 |
+
+Two rounds found everything and proposed nothing wrong. One round came back empty. An unrelated memory was
+never touched. That fits how the tool is used: it only writes proposals, so an empty night costs nothing.
+
+### A lessons playbook on the flight-sim build
+
+Three lessons about loading three.js (`bench/flight-sim/lessons.md`) were given to the model at the start of
+the [flight-sim build](flight-sim-benchmark.md). Levels are from the automatic judge, not checked by hand;
+"responds" is its top level and is not the same as playable.
+
+| Model | Setup | Builds | Judge's level |
+|---|---|---|---|
+| Qwen 3.6 35B | lessons only | 3 | 2 respond to the keys; 1 broken on a library path |
+| Qwen 3.5 9B | lessons only | 3 | 3 broken |
+| Qwen 3.5 9B | lessons and `check_page` | 3 | 3 broken; one ran to the 30-minute limit |
+
+The lessons did not rescue the 9B, even together with the page check. The 35B's builds responded in two of
+three, about what the page check alone gave it. `playbook` stays off by default.
+
 ## Image generation
 
 Z-Image-Turbo, 4-bit (nf4), 9 steps, 1024×1024, run over SSH from the Mac (`~/imagegen/imagine.py`):

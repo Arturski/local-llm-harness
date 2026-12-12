@@ -10,7 +10,12 @@ PI_EXTENSIONS="check-page notes memory playbook" ./client/install.sh     # choos
 Each one costs prompt space on every request, so they are switched on one by one, and only after a test shows
 a gain. `check-page` is on by default: with it the 35B went from none to two working builds out of three in
 the [flight-sim test](flight-sim-benchmark.md#second-pass-the-model-can-look-at-its-page). The other three are
-off until their tests are done.
+off by default. Their tests are in [benchmarks.md](benchmarks.md#does-the-harness-help-four-tests-on-the-35b):
+
+- `memory` earned its place: 3 to 4 of 5 facts from earlier sessions were acted on, against none without it.
+  Switch it on if you want facts to carry over.
+- `notes` showed no consistent gain on a long reading task.
+- `playbook` did not rescue the 9B, and gave the 35B about what `check-page` already does.
 
 | Extension | Tools it adds | Added to every prompt | What it is for |
 |---|---|---|---|
@@ -82,6 +87,12 @@ pi-memory-consolidate show
 pi-memory-consolidate apply 2
 pi-memory-consolidate --if-idle       # for a nightly job: skips if a Pi session is running
 ```
+
+To have proposals written every night at 03:30, install with `PI_MEMORY_NIGHTLY=1 ./client/install.sh`
+(`PI_MEMORY_NIGHTLY=0` switches it off). The job covers both settings folders, skips a night when a Pi session
+is running or fewer than two memories are stored, and logs to `~/Library/Logs/local-llm-memory-consolidate.log`.
+It never applies anything: read the proposals with `pi-memory-consolidate show`. In the test the tool found
+every planted duplicate, contradiction and one-off in two rounds of three and returned nothing in the third.
 
 `pi` and `pi-host` keep separate memories, because the sandbox must not see what was learned in other folders.
 There is no vector store and no graph: the files are meant to be read and edited by hand.

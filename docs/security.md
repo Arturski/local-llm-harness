@@ -56,6 +56,11 @@ The optional extensions ([extensions.md](extensions.md)) write plain files in Pi
   a file in a cloned repository) could be talked into saving it. Memories take effect without review, which
   is why they are plain files you can audit; lessons never take effect until you approve them
   (`pi-playbook approve`), and tidy-ups of memory are only ever proposals (`pi-memory-consolidate`).
+- **The optional nightly tidy-up runs unattended.** With `PI_MEMORY_NIGHTLY=1` a launchd job sends the stored
+  memories to your own model server once a night and writes proposals beside them. It runs as you, outside
+  the sandbox, but it runs no tools and executes nothing the model returns: the reply is parsed as a list of
+  proposals, and any that name a file that does not exist are dropped. Nothing is merged, archived or deleted
+  until you apply a proposal yourself.
 
 ## `pi-host`: no boundary
 
