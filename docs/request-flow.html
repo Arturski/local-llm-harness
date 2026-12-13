@@ -58,6 +58,7 @@
   .node text { fill: var(--ink); pointer-events: none; transition: opacity .2s; }
   .node .t { font-size: 13px; font-weight: 700; } .node .s { font-size: 11px; fill: var(--muted); }
   .node.dim rect.box, .node.dim text, .node.dim .chip { opacity: .62; }
+  .node.planned rect.box { stroke-dasharray: 5 4; fill: transparent; }
   .node.on rect.box { stroke-width: 2.4; }
   .k-req .node.on rect.box { stroke: var(--req); } .k-rep .node.on rect.box { stroke: var(--rep); }
   .k-tool .node.on rect.box { stroke: var(--tool); } .k-trace .node.on rect.box { stroke: var(--trace); }
@@ -107,8 +108,8 @@
 <body>
 <main>
   <h1>Where a request goes</h1>
-  <p class="lede">One prompt, followed from your terminal to the GPU and back. Pick a flow, step through it,
-    and click any box to see where it runs and how it is configured.</p>
+  <p class="lede">One prompt, followed from your terminal to the GPU and back, and the expert team built on top of it.
+    Pick a flow, step through it, and click any box to see where it runs and how it is configured.</p>
 
   <div class="tabs" role="tablist" aria-label="Flow" id="tabs"></div>
 
@@ -121,6 +122,7 @@
       <span><i style="background:var(--rep)"></i>reply</span>
       <span><i style="background:var(--tool)"></i>tool run on the Mac</span>
       <span><i style="background:var(--trace)"></i>tracing and storage</span>
+      <span>Dashed box: installed, not connected yet.</span>
       <span>Everything on the server listens on 127.0.0.1; only SSH is reachable from outside.</span>
     </div>
   </div>
@@ -139,7 +141,8 @@
   </div>
 
   <footer>Numbers are measured on the reference setup: RTX 4080 Laptop GPU (12 GB), Ollama 0.40, <code>qwen3.6:35b</code>, 32K window.
-    How the proxy decides what to clear: <a href="context-proxy.html">context-proxy.html</a>. Details in <a href="architecture.md">architecture.md</a> and <a href="benchmarks.md">benchmarks.md</a>.</footer>
+    How the proxy decides what to clear: <a href="context-proxy.html">context-proxy.html</a>. Details in <a href="architecture.md">architecture.md</a>,
+    <a href="agent-library.md">agent-library.md</a> and <a href="benchmarks.md">benchmarks.md</a>.</footer>
 </main>
 
 <script>
@@ -156,17 +159,21 @@ const el = (name, attrs = {}, text) => {
 const NODES = [
   { id: "you", x: 58, y: 78, w: 150, h: 50, t: "You", s: "terminal",
     about: { where: "Mac", run: "You start it", addr: "-", files: "-",
-      text: "You type <code>pi</code> in a project folder. That command is a small wrapper that starts the container, mounts the folder you are in, and attaches your terminal to it." } },
+      text: "You type <code>pi</code> in a project folder. That command is a small wrapper that starts the container, mounts the folder you are in, and attaches your terminal to it. Or you type <code>pi-team</code> to hand the request to an expert." } },
+  { id: "team", x: 232, y: 78, w: 150, h: 50, t: "pi-team", s: "route · plan · check",
+    about: { where: "Mac", run: "You start it: <code>pi-team run</code>, <code>plan</code>, <code>go</code>", addr: "routing calls the tunnel: /api/embed and /v1/systemone",
+      files: "~/.pi/sandbox-agent/team (experts, skills, scripts), .team/ in the project folder",
+      text: "One Python file that sits above Pi. It picks the expert for a request, breaks a larger goal into tasks with checks, starts a fresh Pi for each task, and runs the checks itself. It never takes a model's word that something is done." } },
   { id: "pi", x: 58, y: 196, w: 150, h: 58, t: "Pi agent", s: "v1.9 · terminal UI",
     about: { where: "Mac, inside a Docker container", run: "Started by <code>pi</code>, removed when you quit", addr: "calls host.docker.internal:11435",
       files: "~/.pi/sandbox-agent (settings, sessions)",
-      text: "The agent loop. It keeps the conversation, sends it to the model, and runs the tool calls that come back. It has no permission prompts, which is why it runs in a container." } },
-  { id: "tools", x: 232, y: 196, w: 150, h: 58, t: "Tools", s: "read · write · edit · bash",
-    about: { where: "Mac, inside the container", run: "Called by Pi", addr: "-", files: "-",
-      text: "Pi's four built-in tools. <code>bash</code> can run anything the container can, so the limits come from the container: no home folder, no SSH keys, no Docker socket, no new privileges." } },
-  { id: "folder", x: 232, y: 272, w: 150, h: 52, t: "Project folder", s: "the only folder mounted",
-    about: { where: "Mac, mounted read-write at the same path", run: "-", addr: "-", files: "the folder you ran pi in",
-      text: "The one piece of your Mac the container can see and change. <code>pi</code> refuses to start in your home folder or <code>/</code>. The agent can delete or rewrite anything in here, so commit first when that matters." } },
+      text: "The agent loop. It keeps the conversation, sends it to the model, and runs the tool calls that come back. It has no permission prompts, which is why it runs in a container. Under <code>pi-team</code>, each task gets a new Pi that knows only the expert's text and the task's brief." } },
+  { id: "tools", x: 232, y: 196, w: 150, h: 64, t: "Tools", s: "read · write · edit · bash", s2: "check_page · expert scripts",
+    about: { where: "Mac, inside the container", run: "Called by Pi", addr: "-", files: "client/agent/extensions, team/skills/*/scripts",
+      text: "Pi's four built-in tools, plus <code>check_page</code>, which opens a web page the model built in a headless browser and reports errors and a screenshot. Experts add helper scripts that hold their field's formulas and test vectors as code. <code>bash</code> can run anything the container can, so the limits come from the container: no home folder, no SSH keys, no Docker socket, no new privileges." } },
+  { id: "folder", x: 232, y: 272, w: 150, h: 62, t: "Project folder", s: "the only folder mounted", s2: ".team/: tasks and evidence",
+    about: { where: "Mac, mounted read-write at the same path", run: "-", addr: "-", files: "the folder you ran pi in; .team/ when pi-team plans",
+      text: "The one piece of your Mac the container can see and change. <code>pi</code> refuses to start in your home folder or <code>/</code>. The agent can delete or rewrite anything in here, so commit first when that matters. <code>pi-team</code> keeps its task list, the output of every check and each worker's write-up in <code>.team/</code>; workers cannot change the task list or the evidence." } },
   { id: "host", x: 58, y: 388, w: 150, h: 50, t: "pi-host", s: "same agent, no sandbox",
     about: { where: "Mac, directly", run: "You start it", addr: "calls 127.0.0.1:11435", files: "~/.pi/agent",
       text: "The same agent without the container: it runs as you, sees your whole account, and loads skills from <code>~/.agents/skills</code>. From the tunnel onward its requests follow the same path." } },
@@ -184,7 +191,7 @@ const NODES = [
   { id: "proxy", x: 700, y: 120, w: 200, h: 110, t: "ctx-proxy", s: "127.0.0.1:11435", chips: ["rewrite", "forward", "trace"],
     about: { where: "GPU server", run: "systemd user unit <code>ctx-proxy</code>", addr: "127.0.0.1:11435",
       files: "~/ctx-proxy/config.json (read on every request), ~/ctx-proxy/logs/ctx-proxy.log",
-      text: "One Python file, standard library only. Every model call passes through it, so it is the single place that changes prompts and the single place that records them. <code>\"enabled\": false</code> turns rewriting off; <code>\"trace\": false</code> turns tracing off." } },
+      text: "One Python file, standard library only. Every model call passes through it, so it is the single place that changes prompts and the single place that records them. It counts tool output in estimated tokens. Routing requests from <code>pi-team</code> pass straight through. <code>\"enabled\": false</code> turns rewriting off; <code>\"trace\": false</code> turns tracing off." } },
   { id: "ollama", x: 950, y: 143, w: 210, h: 64, t: "Ollama", s: "127.0.0.1:11434 · prompt cache",
     about: { where: "GPU server", run: "system service <code>ollama</code>", addr: "127.0.0.1:11434",
       files: "/etc/systemd/system/ollama.service.d/context.conf",
@@ -192,6 +199,13 @@ const NODES = [
   { id: "model", x: 950, y: 245, w: 210, h: 70, t: "qwen3.6:35b", s: "RTX 4080 · about 10 GB on the GPU", s2: "rest in RAM · ~74 tokens/s",
     about: { where: "GPU server", run: "loaded by Ollama on first use", addr: "-", files: "~/.ollama (22 GB on disk)",
       text: "A 35B mixture-of-experts model, 4-bit. Its shared layers sit on the 12 GB GPU and the experts in RAM, which is why it is as fast as a 9B model here. Thinking is on; it has vision and tool calling." } },
+  { id: "small", x: 950, y: 64, w: 210, h: 56, t: "laya · qwen3-embedding", s: "small models for routing",
+    about: { where: "GPU server, served by Ollama", run: "loaded on first use", addr: "through Ollama: /v1/systemone, /api/embed", files: "~/.ollama",
+      text: "Two small models that <code>pi-team</code> uses to choose an expert. The embedding model (0.6B, run on the processor so the chat model stays on the GPU) finds the three experts whose examples are closest to the request. Laya, a small decision model, answers a multiple-choice question with a confidence: which of those three should take it." } },
+  { id: "kiwix", x: 540, y: 64, w: 120, h: 70, t: "Kiwix", s: "127.0.0.1:8090", s2: "offline library", planned: true,
+    about: { where: "GPU server", run: "systemd user unit <code>kiwix-serve</code>; a timer adds each verified download within 10 minutes", addr: "127.0.0.1:8090",
+      files: "~/kiwix/zim (the files), ~/kiwix/library.xml",
+      text: "An offline copy of Wikipedia, Stack Exchange question-and-answer sites, Wikibooks, iFixit repair guides and survival guides: about 184 GB, searchable by words. It is installed and downloading, but nothing calls it yet. The experts' look-up tool is the next step: it will reach the library through the same SSH tunnel, and an answer will still have to quote the page it came from. Its setup is not in this repository yet." } },
   { id: "lfweb", x: 720, y: 405, w: 130, h: 54, t: "Langfuse web", s: "127.0.0.1:3000",
     about: { where: "GPU server, Docker", run: "Docker Compose in ~/langfuse", addr: "127.0.0.1:3000",
       files: "~/langfuse/.env (mode 600), docker-compose.yml",
@@ -215,14 +229,15 @@ const NODES = [
 ];
 
 const EDGES = {
-  you_pi: "M133,128 L133,196", pi_tools: "M208,225 L232,225", tools_folder: "M307,254 L307,272",
+  you_pi: "M133,128 L133,196", you_team: "M208,103 L232,103", team_pi: "M290,128 L290,146 L170,146 L170,196",
+  team_tun: "M382,103 L410,103 L410,372 L380,372 L380,388", ollama_small: "M1055,143 L1055,120", kiwix_ssh: "M620,134 L620,388", pi_tools: "M208,225 L232,225", tools_folder: "M307,260 L307,272",
   pi_tun: "M133,254 L133,362 L316,362 L316,388", host_tun: "M208,413 L232,413", br_tun: "M316,520 L316,462",
   tun: "M400,425 L540,425", ssh_proxy: "M595,388 L595,175 L700,175", proxy_ollama: "M900,175 L950,175",
   ollama_model: "M1055,207 L1055,245", proxy_lf: "M760,230 L760,405", ssh_lf: "M650,420 L720,420",
   lf_queue: "M785,459 L785,505", queue_worker: "M850,532 L885,532", worker_ch: "M1000,532 L1035,532",
   lf_pg: "M850,432 L885,432", lf_ch: "M800,405 L800,384 L1140,384 L1140,505", ret_lf: "M660,532 L690,532 L690,446 L720,446",
 };
-const ALT = new Set(["host_tun"]);
+const ALT = new Set(["host_tun", "kiwix_ssh"]);
 
 /* ---------- the flows ---------- */
 const f = id => ({ id }), b = id => ({ id, rev: true });
@@ -247,7 +262,8 @@ const SCENARIOS = [
              <p>The request travels encrypted to the server's port 22 and comes out at the server's own <code>127.0.0.1:11435</code>. Neither the model nor the proxy is reachable from the network.</p>` },
     { k: "req", short: "Proxy rewrites", title: "The proxy trims old tool output",
       nodes: ["sshd", "proxy"], edges: [f("ssh_proxy")], chips: ["rewrite"],
-      html: `<p>Old file reads and command output are what fill a context window. The proxy leaves them alone until the tool output still in the prompt passes 36,000 characters, then replaces the oldest results with one-line stubs until it is under 12,000. The latest four are never touched, and any single result over 12,000 characters is cut when it first appears.</p>
+      html: `<p>Old file reads and command output are what fill a context window. The proxy leaves them alone until the tool output still in the prompt passes about 10,000 tokens, then replaces the oldest results with one-line stubs until it is under 3,500. The latest four are never touched, and any single result over 3,400 tokens is cut when it first appears.</p>
+             <p>It counts tokens, not characters: a line of log or a key costs two to three times as many tokens per character as prose does.</p>
              <p>The decision depends only on the history, so the same conversation always gets the same stubs. That matters in the next step.</p>`,
       wire: `{"role": "tool", "content": "[Output cleared by the harness to save
  context: read file_3.py returned 2,890 characters earlier in this
@@ -284,6 +300,75 @@ tool      → "def add(a, b):\\n    return a - b\\n"` },
     { k: "trace", short: "Langfuse stores it", title: "Langfuse stores the trace",
       nodes: ["lfweb", "queue", "worker", "ch"], edges: [f("lf_queue"), f("queue_worker"), f("worker_ch")],
       html: `<p>The web service saves the raw event and queues a job; the worker writes it into ClickHouse a moment later. It stays there for 7 days.</p>` },
+  ] },
+  { id: "expert", name: "An expert request", steps: [
+    { k: "req", short: "You ask pi-team", title: "You hand a request to the expert team",
+      nodes: ["you", "team"], edges: [f("you_team")],
+      html: `<p>Instead of <code>pi</code>, you type <code>pi-team run</code> and the request. <code>pi-team</code> first decides which expert should take it.</p>
+             <p>Only one expert is ever loaded, so its text is all that is added to the prompt, however many experts the library holds.</p>`,
+      wire: `pi-team run "my one-time login codes never match the phone app"` },
+    { k: "req", short: "Closest three", title: "The embedding model finds the three closest experts",
+      nodes: ["team", "tun", "sshd", "proxy", "ollama", "small"], edges: [f("team_tun"), f("tun"), f("ssh_proxy"), f("proxy_ollama"), f("ollama_small")],
+      html: `<p>Each expert has a one-line description and four example requests in a user's words. The request is turned into a vector and compared with all of them; the library's side is computed once and cached.</p>
+             <p>A short list of conversational phrases ("thanks", "tell me a joke") sits beside the experts, so small talk goes to no expert.</p>`,
+      facts: [["Time", "about 0.1 s per request, on the processor"], ["Why on the processor", "the chat model stays loaded on the GPU"]] },
+    { k: "rep", short: "Laya chooses", title: "The decision model chooses among the three",
+      nodes: ["small", "ollama", "proxy", "sshd", "tun", "team"], edges: [b("ollama_small"), b("proxy_ollama"), b("ssh_proxy"), b("tun"), b("team_tun")],
+      html: `<p>Laya reads the three descriptions and answers which expert fits, with a confidence. At 0.40 or more its choice stands. Otherwise the keyword rules decide if they name one of the three, then the closest example if it is close enough. If nothing fits, the request goes to plain Pi.</p>
+             <p>Choosing among three, not among every expert, is what keeps this accurate as the library grows.</p>`,
+      facts: [["Shortlist, then Laya, then rules", "87 of 92 right, 1 sent to the wrong expert"], ["Keyword rules alone", "70 of 92 right, 5 wrong expert"],
+              ["Laya reading every expert", "49 of 92 right, 36 wrong expert"]] },
+    { k: "req", short: "A fresh Pi", title: "A new Pi starts with that expert's text",
+      nodes: ["team", "pi"], edges: [f("team_pi")],
+      html: `<p>An expert is not a persona. It is a procedure of at most 350 words, at most three skills (listed one line each and read only when needed), helper scripts, and a task set that measures whether it beats the plain model.</p>`,
+      facts: [["Added to the prompt", "900 to 1,500 tokens"], ["Experts built", "10, all still candidates until the benchmark has measured them"]] },
+    { k: "req", short: "Model calls", title: "From here, every step is an ordinary model call",
+      nodes: ["pi", "tun", "sshd", "proxy", "ollama", "model"], edges: [f("pi_tun"), f("tun"), f("ssh_proxy"), f("proxy_ollama"), f("ollama_model")],
+      html: `<p>The expert's Pi sends its requests exactly as in the first tab: through the tunnel, past the proxy, to the model.</p>` },
+    { k: "tool", short: "Scripts, not prose", title: "The field's knowledge is run, not read",
+      nodes: ["pi", "tools", "folder"], edges: [f("pi_tools"), f("tools_folder")],
+      html: `<p>Formulas, test vectors and checkers live in the expert's scripts. Running one costs a line of output; the same knowledge written as instructions would sit in the window for the whole session.</p>`,
+      wire: `bash → python3 .../prove-with-vectors/scripts/vectors.py ...` },
+  ] },
+  { id: "plan", name: "Plan, then go", steps: [
+    { k: "req", short: "pi-team plan", title: "You give pi-team a goal",
+      nodes: ["you", "team"], edges: [f("you_team")],
+      html: `<p>For work with several parts, <code>pi-team plan</code> writes a task list first and <code>pi-team go</code> works through it.</p>
+             <p>This tab follows a real run from the benchmark: Qwen4 35B finishing a small config checker against eight written requirements.</p>`,
+      wire: `pi-team plan "Finish the deploy-config checker. REQUIREMENTS.md lists eight requirements, R1 to R8."` },
+    { k: "req", short: "Questions first", title: "The project-manager expert asks what is unclear",
+      nodes: ["team", "pi", "tools", "folder"], edges: [f("team_pi"), f("pi_tools"), f("tools_folder")],
+      html: `<p>It reads the folder and lists the questions whose answers change the work, each with a default. You answer them, or the defaults are taken and marked as assumed.</p>
+             <p>In this run it asked two: should <code>true</code> count as a number for the port, and in what order should errors be printed? Both defaults were taken.</p>` },
+    { k: "req", short: "Tasks with checks", title: "A task list, each task with checks",
+      nodes: ["team", "pi", "tools", "folder"], edges: [f("team_pi"), f("pi_tools"), f("tools_folder")],
+      html: `<p>It writes a draft, then a second pass reviews the draft against a checklist and rewrites it. Each task has an objective, its inputs, what not to touch, what to deliver, and the commands that will prove it. Nothing runs until you approve the list.</p>
+             <p>This run planned two tasks: R1 to R6 in one file, checked by one script that tests 37 cases; then R7 and R8, checked by five commands.</p>`,
+      facts: [["Questions and planning", "about 20 minutes"]] },
+    { k: "req", short: "One worker per task", title: "Each task gets a fresh Pi and a written brief",
+      nodes: ["team", "pi", "tools", "folder"], edges: [f("team_pi"), f("pi_tools"), f("tools_folder")],
+      html: `<p>The worker knows only its expert's text and the brief: no earlier conversation. What earlier tasks found reaches it as one-line summaries from the ledger.</p>`,
+      wire: `TASK T1: Implement validate(cfg) for requirements R1-R6 in rules.py
+Boundaries: Change only rules.py. ...
+After you finish, these commands are run in a clean sandbox
+without network. All must exit with status 0:
+  $ python3 - <<'EOF' ...
+When you are finished, end your reply with exactly these lines:
+RESULT: done   (or: blocked)
+SUMMARY: one or two sentences` },
+    { k: "tool", short: "pi-team checks", title: "pi-team runs the checks itself",
+      nodes: ["team", "folder"], edges: [],
+      html: `<p>A worker saying "done" is only a claim. <code>pi-team</code> runs the agreed commands in a new container without network and saves their output in <code>.team/evidence/</code>. Only passing checks mark a task done.</p>`,
+      facts: [["T1", "reported done after 1.5 minutes; 1 of 1 checks passed: done"]] },
+    { k: "tool", short: "Retry, split, block", title: "When the checks fail: retry once, then split",
+      nodes: ["team", "pi", "folder"], edges: [f("team_pi")],
+      html: `<p>A failed task is tried once more, with the failing output in the brief. If it fails again, the project-manager expert splits it into two to four smaller tasks. A piece that still fails is marked blocked, never done.</p>`,
+      facts: [["T2, try 1", "reported blocked; 2 of 5 checks failed"], ["T2, try 2", "reported done; 2 of 5 checks failed: logged as a false claim"],
+              ["Split", "into T2.1, T2.2 and T2.3"], ["T2.1, T2.2", "done, every check passed"], ["T2.3, the end-to-end check", "reported done; 2 of 7 checks failed. Tried again, the same 2 failed: blocked"]] },
+    { k: "rep", short: "Status from files", title: "The status comes from the files, not from a model",
+      nodes: ["team", "folder", "you"], edges: [b("you_team")],
+      html: `<p><code>pi-team status</code> reads the task list and the evidence. In this run: three tasks done and checked, one blocked, two reports of "done" that the checks contradicted, 78 minutes in all.</p>
+             <p>The benchmark's hidden tests then found all eight requirements met. So the work was right, and the runner still would not call the last task done, because two of the plan's own checks failed. It reports what the checks say.</p>` },
   ] },
   { id: "view", name: "Looking at traces", steps: [
     { k: "req", short: "Open the page", title: "You open localhost:3300",
@@ -338,7 +423,7 @@ for (const id in EDGES) {
 }
 const nodeEls = {}, chipEls = {};
 for (const n of NODES) {
-  const g = el("g", { class: "node", tabindex: 0, role: "button", "aria-label": n.t + ": show details" });
+  const g = el("g", { class: "node" + (n.planned ? " planned" : ""), tabindex: 0, role: "button", "aria-label": n.t + ": show details" });
   g.append(el("rect", { class: "ring", x: n.x - 5, y: n.y - 5, width: n.w + 10, height: n.h + 10, rx: 13 }),
            el("rect", { class: "box", x: n.x, y: n.y, width: n.w, height: n.h, rx: 9 }),
            el("text", { class: "t", x: n.x + 12, y: n.y + 22 }, n.t),

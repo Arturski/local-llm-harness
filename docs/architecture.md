@@ -1,7 +1,7 @@
 # Architecture
 
 For a step-by-step picture, open [request-flow.html](request-flow.html) in a browser: it follows one request
-across the diagram and shows what each part does. [context-proxy.html](context-proxy.html) explains the proxy alone,
+across the diagram and shows what each part does, including how `pi-team` picks an expert and checks a plan's tasks. [context-proxy.html](context-proxy.html) explains the proxy alone,
 with a simulator for trying its settings on a session.
 
 ## Parts
@@ -14,6 +14,8 @@ with a simulator for trying its settings on a session.
 | Ollama | server | 127.0.0.1:11434 | Serves `qwen3.6:35b`, 32K window, kept loaded 30 minutes |
 | Langfuse (Docker Compose) | server | 127.0.0.1:3000 | Stores and shows traces |
 | `langfuse-retention.timer` | server | - | Deletes traces older than 7 days, daily at 04:30 |
+| `pi-team` | Mac | - | Routes a request to one expert, plans checked tasks, runs a fresh Pi per task ([agent-library.md](agent-library.md)) |
+| `laya`, `qwen3-embedding:0.6b` | server, in Ollama | through the proxy | Small models that choose the expert; the embedding model runs on the processor |
 
 `pi` in Docker reaches the tunnel through `host.docker.internal`; `pi-host` uses `127.0.0.1`. Both send
 OpenAI-style chat requests to `/v1/chat/completions` on the proxy.
