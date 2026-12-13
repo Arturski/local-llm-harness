@@ -36,7 +36,7 @@ Files, next to this script (or in $CTX_PROXY_HOME):
   ctx-proxy --stats [N]     summarise the last N requests from the log (default 200)
   ctx-proxy --test FILE     rewrite a saved request body and print what would change
 """
-import base64, hashlib, http.client, http.server, json, os, re, secrets, socketserver, sys, threading, time, urllib.parse
+import base64, hashlib, http.client, http.server, json, os, re, secrets, select, socket, socketserver, sys, threading, time, urllib.parse
 
 HOME = os.environ.get("CTX_PROXY_HOME") or os.path.dirname(os.path.abspath(__file__))
 UPSTREAM = os.environ.get("CTX_PROXY_UPSTREAM", "127.0.0.1:11434")
@@ -44,15 +44,54 @@ LISTEN = int(os.environ.get("CTX_PROXY_PORT", "11435"))
 CONF = os.path.join(HOME, "config.json")
 LOG = os.path.join(HOME, "logs", "ctx-proxy.log")
 DEFAULTS = {"enabled": True, "mode": "budget", "high_tokens": 10000, "low_tokens": 3500, "keep": 4, "min_tokens": 230,
-            "cap_tokens": 3400, "batch": 4, "trace": True, "context_tokens": 0, "reply_cap": 16384}
+            "cap_tokens": 3400, "batch": 4, "trace": True, "dump": False, "context_tokens": 0, "reply_cap": 16384,
+            "management_api": False}
+
+
+NUMBERS = ("high_tokens", "low_tokens", "keep", "min_tokens", "cap_tokens", "batch", "context_tokens", "reply_cap")
+FLAGS = ("enabled", "trace", "dump", "management_api")
+_GOOD = {"cfg": None, "said": None}
+
+
+def _flag(v, default):
+    if isinstance(v, str): return v.strip().lower() not in ("false", "0", "off", "no", "")
+    return default if v is None else bool(v)
 
 
 def settings():
-    try: own = json.load(open(CONF))
-    except (OSError, ValueError): own = {}
+    """config.json over the defaults. Read on every request, so a change needs no restart. A file that cannot be read
+    while it is being saved keeps the last good settings (a switch to the defaults for one request would change the
+    stubs and cost two full re-reads); a value of the wrong type falls back to its default. Both are logged once."""
+    problems = []
+    try:
+        own = json.load(open(CONF))
+        if not isinstance(own, dict): raise ValueError("it must hold one JSON object")
+    except FileNotFoundError: own = {}
+    except (OSError, ValueError) as e:
+        if _GOOD["cfg"] is not None:
+            _note_config(f"config.json unreadable ({type(e).__name__}: {e}); kept the last good settings"); return _GOOD["cfg"]
+        own = {}; problems.append(f"config.json unreadable ({type(e).__name__}: {e}); using the defaults")
     for k in ("high", "low", "min", "cap"):                      # a limit given the old way, in characters of prose
-        if k + "_chars" in own and k + "_tokens" not in own: own[k + "_tokens"] = int(own[k + "_chars"] / 3.5)
-    return {**DEFAULTS, **own}
+        if k + "_chars" in own and k + "_tokens" not in own:
+            try: own[k + "_tokens"] = int(float(own[k + "_chars"]) / 3.5)
+            except (TypeError, ValueError, OverflowError): problems.append(f"{k}_chars is not a number")
+    cfg = {**DEFAULTS, **own}
+    for k in NUMBERS:
+        try:
+            v = cfg[k]
+            if isinstance(v, bool): raise TypeError
+            cfg[k] = int(v)
+        except (TypeError, ValueError, OverflowError):
+            problems.append(f"{k} = {cfg[k]!r} is not a whole number; using {DEFAULTS.get(k)}"); cfg[k] = DEFAULTS.get(k, 0)
+    for k in FLAGS: cfg[k] = _flag(cfg.get(k), bool(DEFAULTS.get(k)))
+    if problems: _note_config("; ".join(problems))
+    _GOOD["cfg"] = cfg
+    return cfg
+
+
+def _note_config(msg):
+    if msg != _GOOD["said"]:
+        _GOOD["said"] = msg; log({"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "config_error": msg})
 
 
 _RUNS = re.compile(r"[A-Za-z0-9]+")
@@ -103,7 +142,7 @@ def head_within(text, limit):
 def describe_call(call):
     """'read {"filePath": "src/x.go", "offset": 200}' -> short, one line."""
     if not call: return "a tool call"
-    f = call.get("function") or {}
+    f = call.get("function") if isinstance(call.get("function"), dict) else {}
     args = f.get("arguments") or ""
     if not isinstance(args, str): args = json.dumps(args)
     args = " ".join(args.split())
@@ -117,53 +156,78 @@ def first_line(text):
     return ""
 
 
+STUB_TOKENS = 70          # about what a stub costs (measured 71 to 83)
+BATCH_FLOOR = 400         # never cut a result below this just because many arrived at once
+
+
 def rewrite(body, cfg):
-    """Return (new body, stats). Deterministic: the same history always gives the same result."""
+    """Return (new body, stats). Deterministic: the same history always gives the same result, and a longer history
+    only adds stubs, so the start of the prompt changes only on the steps where something is cleared."""
     msgs = body.get("messages")
     stats = {"msgs": len(msgs) if isinstance(msgs, list) else 0, "tool_results": 0, "cleared": 0, "capped": 0,
              "chars_before": 0, "chars_after": 0, "tokens_before": 0, "tokens_after": 0}
     if not cfg.get("enabled") or not isinstance(msgs, list): return body, stats
-    calls = {}
-    for m in msgs:
-        for c in (m.get("tool_calls") or []) if isinstance(m, dict) else []:
-            if isinstance(c, dict) and c.get("id"): calls[c["id"]] = c
-    tool_idx = [i for i, m in enumerate(msgs) if isinstance(m, dict) and m.get("role") == "tool"]
+    # Each result is matched to the call it answers in the assistant message just before it (by position, so an id
+    # used twice cannot rename an earlier stub), and to that message's turn: results of one turn arrived together.
+    tool_idx, turn_of, call_of, turn, calls = [], [], [], 0, {}
+    for i, m in enumerate(msgs):
+        if not isinstance(m, dict): continue
+        if m.get("role") == "assistant":
+            turn += 1
+            calls = {c["id"]: c for c in (m.get("tool_calls") or []) if isinstance(c, dict) and c.get("id")}
+        elif m.get("role") == "tool":
+            tool_idx.append(i); turn_of.append(turn); call_of.append(calls.get(m.get("tool_call_id")))
     stats["tool_results"] = len(tool_idx)
     keep, cap, floor = max(0, int(cfg["keep"])), int(cfg["cap_tokens"]), int(cfg["min_tokens"])
+    high, low = int(cfg["high_tokens"]), int(cfg["low_tokens"])
     sizes = [size_of(msgs[i].get("content")) for i in tool_idx]
+    # When one step returns many results at once (Pi reads up to 24 files in parallel), none of them may be cleared
+    # before the model has seen them, so each is cut shorter instead: together they fit under the high mark.
+    per_turn = {}
+    for tn in turn_of: per_turn[tn] = per_turn.get(tn, 0) + 1
+    caps = [min(cap, max(BATCH_FLOOR, high // per_turn[tn])) for tn in turn_of]
     cleared = set()
     if cfg.get("mode") == "count":                               # the older policy: clear whole batches of `batch`
         batch = max(1, int(cfg["batch"]))
         cleared = {n for n in range(max(0, len(sizes) - keep) // batch * batch) if sizes[n] > floor}
     else:
         # Budget with two marks. Replay the history result by result: when the tool output still in the context passes
-        # `high_tokens`, clear the oldest results until it is under `low_tokens`. A decision depends only on the history
-        # before it, so every later request repeats it exactly and the prompt prefix changes only at those rare steps.
-        # (Measured on the 35B: any change to earlier history makes the server re-read the whole prompt.)
-        high, low, live = int(cfg["high_tokens"]), int(cfg["low_tokens"]), 0
+        # the trigger, clear the oldest results until it is under `low_tokens`. Only results the model has already
+        # answered (from an earlier turn) can be cleared, never the latest `keep`. Results under `min_tokens` go last,
+        # and only if the larger ones were not enough. After a clear, the next one waits until at least
+        # high - low tokens of new output have arrived, even when the protected newest results alone sit above the
+        # low mark: otherwise every new result would clear the one that just left the protected window, and each
+        # clear makes the server re-read the whole prompt (measured on the 35B).
+        live, trigger = 0, high
         for n, size in enumerate(sizes):
-            live += min(size, cap)
-            if live > high:
+            live += min(size, caps[n])
+            if live <= trigger: continue
+            before = len(cleared)
+            for big_only in (True, False):
                 for j in range(0, n - keep + 1):
                     if live <= low: break
-                    if j not in cleared and sizes[j] > floor:
-                        cleared.add(j); live -= min(sizes[j], cap) - 70           # a stub is about 70 tokens
+                    if j in cleared or turn_of[j] >= turn_of[n]: continue
+                    if (sizes[j] > floor) if big_only else (2 * STUB_TOKENS < sizes[j] <= floor):
+                        cleared.add(j); live -= min(sizes[j], caps[j]) - STUB_TOKENS
+            if len(cleared) > before: trigger = max(high, live + (high - low))   # only after a clear that happened
     out = list(msgs)
     for n, i in enumerate(tool_idx):
-        m = msgs[i]; content = m.get("content"); size = sizes[n]; chars = len(text_of(content))
+        m = msgs[i]; content = m.get("content"); size = sizes[n]; text = text_of(content); chars = len(text)
         stats["chars_before"] += chars; stats["tokens_before"] += size
+        only_text = isinstance(content, str) or (isinstance(content, list) and all(isinstance(p, dict) and p.get("type") == "text" for p in content))
         if n in cleared:
-            text = text_of(content)
-            stub = (f"[Output cleared by the harness to save context: {describe_call(calls.get(m.get('tool_call_id')))} "
+            first = first_line(text)
+            stub = (f"[Output cleared by the harness to save context: {describe_call(call_of[n])} "
                     f"returned {chars} characters earlier in this task"
-                    + (f", starting: {first_line(text)}" if first_line(text) else "")
+                    + (f", starting with the line {json.dumps(first, ensure_ascii=False)}" if first else "")
                     + ". Use what you noted from it; run the tool again only if you need the exact text.]")
             out[i] = {**m, "content": stub}
             stats["cleared"] += 1; stats["chars_after"] += len(stub); stats["tokens_after"] += tokens_of(stub)
-        elif size > cap and isinstance(content, str):
-            cut = head_within(content, cap)
-            note = (f"\n[Cut by the harness: this output was {chars} characters; you see the first {len(cut)}. "
-                    "Read the rest in slices (offset/limit) or grep for the part you need.]")
+        elif size > caps[n] and only_text:
+            cut = head_within(text, caps[n])
+            note = (f"\n[Cut by the harness: this output was {chars} characters; you see the first {len(cut)}."
+                    + (f" {per_turn[turn_of[n]]} results arrived at once, so each was cut to fit." if caps[n] < cap else "")
+                    + " Read the rest in slices (offset/limit) or grep for the part you need.]")
             out[i] = {**m, "content": cut + note}
             stats["capped"] += 1; stats["chars_after"] += len(cut) + len(note); stats["tokens_after"] += tokens_of(cut + note)
         else:
@@ -178,12 +242,14 @@ def reply_room(body, new, cfg):
     Needs "context_tokens" (the model server's window) in the config; 0 turns it off."""
     window = int(cfg.get("context_tokens") or 0)
     key = "max_completion_tokens" if "max_completion_tokens" in body else "max_tokens"
-    asked = body.get(key)
-    if window <= 0 or not isinstance(asked, int): return new, None
-    used = sum(size_of(m.get("content")) + tokens_of(json.dumps(m.get("tool_calls") or "")) + 4 for m in new.get("messages") or [] if isinstance(m, dict))
+    asked, limit = body.get(key), int(cfg.get("reply_cap") or 0)
+    if window <= 0 or limit <= 0 or isinstance(asked, bool) or not isinstance(asked, int): return new, None
+    used = sum(size_of(m.get("content")) + tokens_of(json.dumps(m.get("tool_calls") or ""))
+               + tokens_of(str(m.get("reasoning_content") or m.get("reasoning") or "")) + 4
+               for m in new.get("messages") or [] if isinstance(m, dict))
     used += tokens_of(json.dumps(new.get("tools") or ""))
     room = window - int(used * 1.15) - 2048                     # the estimate can be 15% low
-    want = min(int(cfg.get("reply_cap") or 16384), room)
+    want = min(limit, room)
     if want <= asked or want < 256: return new, None
     return {**new, key: want}, [asked, want]
 
@@ -212,7 +278,7 @@ def session_of(msgs):
     """The API is stateless, so a session is recognised by how the conversation starts: its first user message.
     (After the agent compacts, the conversation starts differently and shows up as a new session.)"""
     first = next((text_of(m.get("content")) for m in msgs if isinstance(m, dict) and m.get("role") == "user"), "")
-    key = hashlib.sha256(first[:2000].encode()).hexdigest()[:10]
+    key = hashlib.sha256(first[:2000].encode("utf-8", "replace")).hexdigest()[:10]
     now = time.time()
     with SESSIONS_LOCK:
         for k in [k for k, v in SESSIONS.items() if now - v[1] > 6 * 3600]: del SESSIONS[k]      # idle for 6 hours: forget
@@ -278,7 +344,7 @@ def send_trace(lf, body, sent_msgs, stats, raw, content_type, status, t0, t_firs
         last_user = users[-1] if users else ""
         sid = session_of(msgs)
         # one trace per user turn: every model call until the next user message lands in the same trace
-        trace_id = hashlib.sha256(f"{sid}|{len(users)}|{last_user[:500]}".encode()).hexdigest()[:32]
+        trace_id = hashlib.sha256(f"{sid}|{len(users)}|{last_user[:500]}".encode("utf-8", "replace")).hexdigest()[:32]
         prompt_tokens = usage.get("prompt_tokens") or 0
         cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
         ttft = round((t_first or t_end) - t0, 2)
@@ -331,55 +397,119 @@ def send_trace(lf, body, sent_msgs, stats, raw, content_type, status, t0, t_firs
 
 
 HOP = {"connection", "keep-alive", "transfer-encoding", "content-length", "host", "proxy-connection", "upgrade", "te", "trailer"}
+# Only what an agent and the harness need. The rest of Ollama's API (pull, create, copy, delete, push, blobs) manages
+# the models themselves; an agent in the sandbox reaches this port, so through here it could delete the model, fill the
+# disk, or overwrite a model's built-in instructions for every later session. "management_api": true lets it through.
+ALLOWED = {("POST", "/v1/chat/completions"), ("POST", "/v1/completions"), ("POST", "/v1/embeddings"), ("POST", "/v1/systemone"),
+           ("POST", "/api/chat"), ("POST", "/api/generate"), ("POST", "/api/embed"), ("POST", "/api/embeddings"),
+           ("POST", "/api/show"), ("GET", "/api/tags"), ("GET", "/api/ps"), ("GET", "/api/version"), ("GET", "/v1/models"),
+           ("GET", "/"), ("HEAD", "/")}
+
+
+def allowed(method, path):
+    path = urllib.parse.urlsplit(path).path.rstrip("/") or "/"
+    return (method, path) in ALLOWED or (method == "GET" and path.startswith("/v1/models/"))
 
 
 class Proxy(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = 900                                               # a client that stops sending mid-request frees its thread
 
     def log_message(self, *a): pass
 
-    def forward(self):
+    def reply(self, status, message):
+        msg = json.dumps({"error": {"message": message}}).encode()
+        self.send_response(status); self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(msg))); self.end_headers(); self.wfile.write(msg)
+
+    def read_body(self):
+        if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
+            parts = []
+            while True:
+                size = int(self.rfile.readline().split(b";")[0].strip() or b"0", 16)
+                if size == 0:
+                    while self.rfile.readline() not in (b"\r\n", b"\n", b""): pass       # trailers
+                    return b"".join(parts)
+                parts.append(self.rfile.read(size)); self.rfile.readline()
         n = int(self.headers.get("Content-Length") or 0)
-        data = self.rfile.read(n) if n else b""
+        return self.rfile.read(n) if n else b""
+
+    def watch_client(self, up, done, gone):
+        """While the model works, notice when the agent hangs up (Esc) and hang up on Ollama too, so it stops."""
+        while not done.is_set():
+            try:
+                ready, _, _ = select.select([self.connection], [], [], 0.5)
+                if not ready: continue
+                if self.connection.recv(1, socket.MSG_PEEK): return     # the next request on this connection: not a hang-up
+            except (OSError, ValueError): pass
+            gone.append(time.time())
+            try:
+                if up.sock: up.sock.shutdown(socket.SHUT_RDWR)
+            except OSError: pass
+            return
+
+    def forward(self):
+        t_start = time.strftime("%Y-%m-%dT%H:%M:%S")
+        try: data = self.read_body()
+        except (ValueError, OSError):
+            self.close_connection = True; return self.reply(400, "ctx-proxy: could not read the request body")
+        if not allowed(self.command, self.path) and not settings().get("management_api"):
+            log({"t": t_start, "refused": f"{self.command} {urllib.parse.urlsplit(self.path).path}"})
+            return self.reply(403, f"ctx-proxy: {self.command} {urllib.parse.urlsplit(self.path).path} is not available through the "
+                                   "agent's port (model management). Run it on the server itself, or set \"management_api\": true.")
         entry = None; trace = None
-        if self.command == "POST" and self.path.rstrip("/").endswith("/chat/completions") and data:
+        is_chat = self.command == "POST" and urllib.parse.urlsplit(self.path).path.rstrip("/").endswith("/chat/completions")
+        if is_chat and data:
             try:
                 body = json.loads(data); cfg = settings()
+                if not isinstance(body, dict): raise TypeError("the request body is not a JSON object")
                 if cfg.get("dump"):                              # debugging: keep the last request as the agent sent it
-                    with open(os.path.join(os.path.dirname(LOG), "last-request.json"), "w") as f:
-                        json.dump({"headers": {k: v for k, v in self.headers.items() if k.lower() != "authorization"}, "body": body}, f)
+                    try:
+                        with open(os.path.join(os.path.dirname(LOG), "last-request.json"), "w") as f:
+                            json.dump({"headers": {k: v for k, v in self.headers.items() if k.lower() != "authorization"}, "body": body}, f)
+                    except OSError as e: log({"t": t_start, "dump_error": str(e)})
                 new, stats = rewrite(body, cfg)
                 raised = None
                 if stats["cleared"] or stats["capped"]:
                     new, raised = reply_room(body, new, cfg)
                     if raised: stats["reply_limit"] = raised
                 lf = langfuse_settings() if cfg.get("trace") else None
-                if lf and body.get("stream") and not (body.get("stream_options") or {}).get("include_usage"):
-                    new = {**new, "stream_options": {**(body.get("stream_options") or {}), "include_usage": True}}   # token counts in the stream
-                if new is not body: data = json.dumps(new).encode()
-                entry = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": body.get("model"), **stats}
+                so = body.get("stream_options")
+                if lf and body.get("stream") and (so is None or (isinstance(so, dict) and not so.get("include_usage"))):
+                    new = {**new, "stream_options": {**(so or {}), "include_usage": True}}   # token counts in the stream
+                if new is not body: data = json.dumps(new, allow_nan=False).encode()
+                entry = {"t": t_start, "model": body.get("model"), **stats}
                 if lf: trace = (lf, body, new.get("messages") or [], stats)
-            except (ValueError, KeyError, TypeError) as e:     # never break a request over our own bug: pass it on as is
-                entry = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "error": f"{type(e).__name__}: {e}"}
-        headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
+            except Exception as e:                              # never break a request over our own bug: pass it on as is
+                entry = {"t": t_start, "error": f"{type(e).__name__}: {e}"}; trace = None
+        elif self.command == "POST":
+            entry = {"t": t_start, "path": urllib.parse.urlsplit(self.path).path}   # routing and embedding calls, for the record
+        headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP and k.lower() != "accept-encoding"}
         if data: headers["Content-Length"] = str(len(data))
-        t0 = time.time()
+        t0 = time.time(); done, gone = threading.Event(), []
+        up = http.client.HTTPConnection(UPSTREAM, timeout=900)
+        threading.Thread(target=self.watch_client, args=(up, done, gone), daemon=True).start()
         try:
-            up = http.client.HTTPConnection(UPSTREAM, timeout=900)
             up.request(self.command, self.path, body=data or None, headers=headers)
             r = up.getresponse()
-        except OSError as e:
-            msg = json.dumps({"error": {"message": f"ctx-proxy: model API at {UPSTREAM} unreachable ({e}); is Ollama running?"}}).encode()
-            self.send_response(502); self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(msg))); self.end_headers(); self.wfile.write(msg)
+        except (OSError, http.client.HTTPException) as e:
+            done.set(); up.close()
+            if gone:
+                self.close_connection = True
+                if entry: log({**entry, "aborted": True, "seconds": round(time.time() - t0, 1)})
+                return
+            self.reply(502, f"ctx-proxy: model API at {UPSTREAM} unreachable ({e}); is Ollama running?")
             if entry: log({**entry, "upstream_error": str(e)})
             return
         self.send_response(r.status, r.reason)
         for k, v in r.getheaders():
-            if k.lower() not in HOP: self.send_header(k, v)
+            if k.lower() not in HOP and k.lower() not in ("date", "server"): self.send_header(k, v)
         if self.command == "HEAD" or r.status in (204, 304) or r.status < 200:
-            self.send_header("Content-Length", "0"); self.end_headers(); up.close(); return
-        self.send_header("Transfer-Encoding", "chunked"); self.end_headers()
+            done.set(); self.end_headers(); up.close(); return
+        chunked = self.request_version != "HTTP/1.0"
+        if chunked: self.send_header("Transfer-Encoding", "chunked")
+        else: self.close_connection = True
+        self.end_headers()
         kept, kept_n, t_first = [], 0, None
         try:
             while True:
@@ -387,22 +517,25 @@ class Proxy(http.server.BaseHTTPRequestHandler):
                 if not chunk: break
                 if t_first is None: t_first = time.time()
                 if trace and kept_n < 8_000_000: kept.append(chunk); kept_n += len(chunk)
-                self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk)); self.wfile.flush()
-            self.wfile.write(b"0\r\n\r\n"); self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError):        # the client gave up (user pressed Esc): stop reading
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk) if chunked else chunk); self.wfile.flush()
+            if not gone:
+                if chunked: self.wfile.write(b"0\r\n\r\n")
+                self.wfile.flush()
+        except (OSError, http.client.HTTPException):           # the client gave up (Esc), or the model server broke off
             self.close_connection = True
         finally:
-            up.close()
+            done.set(); up.close()
             t_end = time.time()
+            if gone: self.close_connection = True
             if entry: entry = {**entry, "status": r.status, "seconds": round(t_end - t0, 1),
-                               "first_token_s": round((t_first or t_end) - t0, 2)}
-            if trace:                                           # in the background: the agent already has its answer
+                               "first_token_s": round((t_first or t_end) - t0, 2), **({"aborted": True} if gone else {})}
+            if trace and not gone:                              # in the background: the agent already has its answer
                 def finish(entry=entry, args=(*trace, b"".join(kept), r.getheader("Content-Type") or "", r.status, t0, t_first, t_end)):
                     log({**entry, **send_trace(*args)})
                 threading.Thread(target=finish, daemon=True).start()
             elif entry: log(entry)
 
-    do_GET = do_POST = do_DELETE = do_PUT = do_HEAD = forward
+    do_GET = do_POST = do_DELETE = do_PUT = do_HEAD = do_PATCH = do_OPTIONS = forward
 
 
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):

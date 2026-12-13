@@ -26,8 +26,14 @@ What that leaves open:
 - **The mounted folder is writable.** The agent can delete or rewrite anything in it, including `.git`. Commit
   first, or work in a copy, when that matters.
 - **The network is open.** A model that reads a secret from the folder can send it anywhere, and the container
-  can reach services listening on the Mac through `host.docker.internal`. Do not start `pi` in a folder that
-  holds credentials.
+  can reach services listening on the Mac through `host.docker.internal`, including the tunnel to the model
+  server. Do not start `pi` in a folder that holds credentials.
+- **The model server's management API is closed to it.** Through the tunnel an agent could otherwise delete or
+  download models, or create a model with its own built-in instructions under an existing name, which every later
+  session, `pi-host` included, would then follow. The context proxy passes on only what agents use and refuses the
+  rest with 403. The direct tunnel to Ollama (port 11436, used for routing and benchmarks) is not filtered, so keep
+  it on `127.0.0.1` on the Mac; the container reaches it only through `host.docker.internal`, like any other
+  service on the Mac.
 - **Files it writes run later with your rights** if you run them: a changed Makefile, test or git hook takes
   effect outside the container when you invoke it on the Mac.
 - `pi` refuses to start in your home folder or `/`, so a slip cannot mount everything.

@@ -42,12 +42,24 @@ Agents resend the whole conversation on every step. Two measured facts on this s
 So the proxy:
 
 - leaves tool output alone until the total still in the prompt passes `high_tokens` (10,000), then replaces the
-  oldest results with one-line stubs until it is under `low_tokens` (3,500). The latest `keep` (4) results and
-  anything under `min_tokens` (230) are never touched. A stub names the tool call, so the model knows what it ran;
+  oldest results with one-line stubs until it is under `low_tokens` (3,500). Results under `min_tokens` (230) go
+  only if the larger ones were not enough. Never cleared: the latest `keep` (4) results, and any result from the
+  model's latest step, which it has not seen yet (Pi can read two dozen files in one step). A stub names the tool
+  call and quotes the first line of what it replaced, so the model knows what it ran;
+- after a clear, waits for at least `high_tokens` minus `low_tokens` of new output before the next one, even when
+  the four protected results alone are above the low mark. Without that, every large new result cleared the one
+  that had just left the protected window, and each clear costs a full re-read;
 - decides this from the history alone, replaying it result by result, so the same conversation always gets the same
   stubs and the prompt changes only at those rare steps;
 - cuts any single result over `cap_tokens` (3,400) when it first appears, with a note to read the rest in slices.
-  A result cut on arrival never invalidates the cache later.
+  When one step returns many results, each is cut to a share of `high_tokens` (never below 400) so they fit
+  together. A result cut on arrival never invalidates the cache later.
+- passes on only the parts of Ollama's API that agents use (chat, embeddings, model list and details, the routing
+  model). Pulling, creating, copying and deleting models is refused with 403, because the sandbox reaches this port;
+  `"management_api": true` in its config lets them through.
+
+`proxy/test_ctx_proxy.py` checks each of these, and the faults a review found in earlier versions, against a fake
+model server (`python3 proxy/test_ctx_proxy.py`, standard library only).
 
 The sizes are estimated tokens, not characters. Characters mislead badly on tool output: measured on the 35B,
 prose and code run 3.6 characters per token, but logs and file listings 1.7, JSON 1.9, key material and hex 1.2 to

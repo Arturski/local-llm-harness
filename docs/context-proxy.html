@@ -205,9 +205,11 @@
       <h3>Never touched</h3>
       <ul>
         <li>The system prompt, tool definitions, your messages and the model's own replies.</li>
-        <li>The latest tool results (four by default) and any result under 230 tokens.</li>
+        <li>The latest tool results (four by default), and every result from the model's latest step, which it has not read yet.</li>
+        <li>Results under 230 tokens, unless clearing the larger ones was not enough.</li>
         <li>The reply: it is streamed back byte for byte.</li>
         <li>A request it cannot parse is passed on unchanged rather than failing.</li>
+        <li>Model management (pull, create, copy, delete) is refused: an agent cannot change the models.</li>
         <li>Nothing in a request is ever executed; the proxy only edits text and forwards it.</li>
       </ul>
     </div>
@@ -247,12 +249,12 @@ const STAGES = [
    `{"enabled": true, "high_tokens": 10000, "low_tokens": 3500,\n "keep": 4, "min_tokens": 230, "cap_tokens": 3400, "trace": true}`],
   ["Rewrite", "Old tool output is replaced by stubs",
    "The proxy walks the conversation from the start, adding up tool output in estimated tokens. When the total passes the high mark it replaces the oldest results with one-line stubs until the total is under the low mark. A stub names the call, so the model knows what it already ran and can run it again. Because the walk uses only the history, the same conversation always gets the same stubs: the start of the prompt changes only at those steps.",
-   `[Output cleared by the harness to save context: read src/app.py\n returned 9,000 characters earlier in this task, starting: import os.\n Use what you noted from it; run the tool again only if you need\n the exact text.]`],
+   `[Output cleared by the harness to save context: read src/app.py\n returned 9,000 characters earlier in this task, starting with the line \"import os\".\n Use what you noted from it; run the tool again only if you need\n the exact text.]`],
   ["Forward", "The edited request goes to Ollama",
    "The request is sent to <code>127.0.0.1:11434</code>. If tracing is on, the proxy also asks for token counts in the stream. Ollama compares the prompt with the previous one: if the beginning is identical it reads only the new text, and if anything earlier changed it reads all of it again.",
    null],
   ["Stream back", "The reply passes through untouched",
-   "Each chunk is written to the agent as soon as it arrives. The proxy keeps a copy (up to 8 MB) and notes when the first chunk came. If you press Esc in the agent, the proxy stops reading from Ollama.",
+   "Each chunk is written to the agent as soon as it arrives. The proxy keeps a copy (up to 8 MB) and notes when the first chunk came. If you press Esc in the agent, the proxy notices within half a second, even before the first chunk, and hangs up on Ollama so it stops working on the prompt.",
    null],
   ["Record", "The call is logged and traced",
    "After the stream ends, a background thread writes one log line and sends one record to Langfuse: the messages as sent, the reply, tokens computed and cached, and the time to the first token. This happens after the agent has its answer, and a failure here is logged and ignored.",
@@ -283,13 +285,18 @@ function clearedSet(sz, cfg) {
     for (let i = 0; i < n; i++) if (sz[i] > FLOOR) out.add(i);
     return out;
   }
-  let live = 0;
+  // one result per step here, so "not from the latest step" is simply j < n
+  let live = 0, trigger = cfg.high;
   sz.forEach((size, n) => {
     live += Math.min(size, cfg.cap);
-    if (live > cfg.high) for (let j = 0; j <= n - cfg.keep; j++) {
+    if (live <= trigger) return;
+    const before = out.size;
+    for (const bigOnly of [true, false]) for (let j = 0; j <= Math.min(n - cfg.keep, n - 1); j++) {
       if (live <= cfg.low) break;
-      if (!out.has(j) && sz[j] > FLOOR) { out.add(j); live -= Math.min(sz[j], cfg.cap) - STUB; }
+      if (out.has(j)) continue;
+      if (bigOnly ? sz[j] > FLOOR : (sz[j] > 2 * STUB && sz[j] <= FLOOR)) { out.add(j); live -= Math.min(sz[j], cfg.cap) - STUB; }
     }
+    if (out.size > before) trigger = Math.max(cfg.high, live + (cfg.high - cfg.low));   // next clear waits for new output
   });
   return out;
 }

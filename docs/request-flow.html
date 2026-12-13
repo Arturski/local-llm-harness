@@ -262,13 +262,13 @@ const SCENARIOS = [
              <p>The request travels encrypted to the server's port 22 and comes out at the server's own <code>127.0.0.1:11435</code>. Neither the model nor the proxy is reachable from the network.</p>` },
     { k: "req", short: "Proxy rewrites", title: "The proxy trims old tool output",
       nodes: ["sshd", "proxy"], edges: [f("ssh_proxy")], chips: ["rewrite"],
-      html: `<p>Old file reads and command output are what fill a context window. The proxy leaves them alone until the tool output still in the prompt passes about 10,000 tokens, then replaces the oldest results with one-line stubs until it is under 3,500. The latest four are never touched, and any single result over 3,400 tokens is cut when it first appears.</p>
+      html: `<p>Old file reads and command output are what fill a context window. The proxy leaves them alone until the tool output still in the prompt passes about 10,000 tokens, then replaces the oldest results with one-line stubs until it is under 3,500. The latest four are never touched, nor anything the model has not read yet, and any single result over 3,400 tokens is cut when it first appears. After a clear it waits for at least 6,500 tokens of new output before the next one.</p>
              <p>It counts tokens, not characters: a line of log or a key costs two to three times as many tokens per character as prose does.</p>
              <p>The decision depends only on the history, so the same conversation always gets the same stubs. That matters in the next step.</p>`,
       wire: `{"role": "tool", "content": "[Output cleared by the harness to save
  context: read file_3.py returned 2,890 characters earlier in this
- task, starting: line 0 of file_3.py ... Run the tool again only if
- you need the exact text.]"}` },
+ task, starting with the line \"line 0 of file_3.py\". Use what you
+ noted from it; run the tool again only if you need the exact text.]"}` },
     { k: "req", short: "Ollama reads what is new", title: "Ollama reuses what it has already read",
       nodes: ["proxy", "ollama", "model"], edges: [f("proxy_ollama"), f("ollama_model")], chips: ["forward"],
       html: `<p>Ollama compares the prompt with the one it processed last. Where the beginning is identical it reuses that state and reads only the new text at the end.</p>
