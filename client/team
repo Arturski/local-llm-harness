@@ -104,11 +104,20 @@ def profile_names(env):
 
 def pi_args(env, prof):
     """The Pi options that turn a plain run into this profile: its instructions, its tools, its skills and nothing else.
-    A profile marked bare keeps only the tools (for measuring what the instructions and skills add)."""
-    if prof["name"] == "plain": return ["--no-mcp", "--no-skills", "-ne", "--thinking", prof["thinking"]]
-    a = ["--no-mcp", "--no-skills", "-ne"]
-    for e in prof["extensions"]: a += ["-e", "%s/%s.ts" % (env.inside_ext, e)]
-    if prof["tools"]: a += ["--tools", ",".join(prof["tools"])]
+    A profile marked bare keeps only the tools (for measuring what the instructions and skills add).
+    TEAM_EXTENSIONS="tasks notes" adds extensions to every profile, plain included (for testing one on all of them)."""
+    extra = [e for e in os.environ.get("TEAM_EXTENSIONS", "").replace(",", " ").split() if e not in prof["extensions"]]
+    ext = [x for e in prof["extensions"] + extra for x in ("-e", "%s/%s.ts" % (env.inside_ext, e))]
+    if prof["name"] == "plain": return ["--no-mcp", "--no-skills", "-ne"] + ext + ["--thinking", prof["thinking"]]
+    a = ["--no-mcp", "--no-skills", "-ne"] + ext
+    if prof["tools"]:                                      # a profile names its tools: add the ones its extensions register
+        tools = list(prof["tools"])
+        for e in prof["extensions"] + extra:
+            for d in (os.path.join(env.team, "extensions"), os.path.join(HERE, "agent", "extensions")):
+                f = os.path.join(d, e + ".ts")
+                if os.path.exists(f):
+                    tools += [t for t in re.findall(r'registerTool\(\{\s*name:\s*"([\w-]+)"', open(f).read()) if t not in tools]; break
+        a += ["--tools", ",".join(tools)]
     if not prof.get("bare"):
         for s in prof["skills"]: a += ["--skill", "%s/skills/%s/%s" % (env.inside_team, prof["name"], s)]
         if prof["body"]: a += ["--append-system-prompt", prof["body"].replace("$TEAM", env.inside_team)]

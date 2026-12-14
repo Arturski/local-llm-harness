@@ -1,10 +1,10 @@
 # Pi extensions
 
-Four small TypeScript files in `client/agent/extensions/` add tools to Pi. `client/install.sh` copies the ones
+Five small TypeScript files in `client/agent/extensions/` add tools to Pi. `client/install.sh` copies the ones
 you choose into `~/.pi/agent/extensions` (pi-host) and `~/.pi/sandbox-agent/extensions` (pi):
 
 ```bash
-PI_EXTENSIONS="check-page notes memory playbook" ./client/install.sh     # choose; re-run to change
+PI_EXTENSIONS="check-page tasks notes memory playbook" ./client/install.sh     # choose; re-run to change
 ```
 
 Each one costs prompt space on every request, so they are switched on one by one, and only after a test shows
@@ -23,6 +23,7 @@ off by default. Their tests are in [benchmarks.md](benchmarks.md#does-the-harnes
 | `notes` | `notes` | about 320 tokens, plus the notes themselves | A note the model keeps for the session, shown back to it before every step |
 | `memory` | `remember`, `recall` | about 410 tokens, plus the memory list | Facts that carry over to later sessions, as dated plain files |
 | `playbook` | `lesson_feedback`, `propose_lesson` | about 380 tokens, plus the lessons | A short list of lessons you approve, with counts of how often each was used and helped |
+| `tasks` | `tasks`, `plan_mode`, `submit_plan` | about 780 tokens, plus the open list | A checklist the model makes for any task with several parts and works through, and a read-only planning mode that ends in a plan you approve |
 
 For scale: Pi's own prompt and four tools are about 1,500 tokens, and the model's window is 32,768.
 
@@ -49,6 +50,36 @@ on `file://`), and reports:
 
 It has no dependencies beyond Node 22 and a Chromium-family browser. The sandbox image carries Chromium, which
 roughly doubles the image to 1.9 GB; `pi-host` uses the Chrome, Chromium, Edge or Brave installed on the Mac.
+
+## tasks
+
+Makes Pi work the way a coding assistant with a task list does. On by default since it was added (see the
+benchmark below before relying on it for speed: it costs turns).
+
+- **A checklist for every real task.** When a message asks for work with several parts, the model first calls
+  `tasks` with the goal and detailed steps, then marks each step done with what it ran or looked at to check it.
+  The list sits above the input box (`☑ 2/7` in the footer) and is repeated to the model before every step, so
+  it survives cleared tool output and summaries. Questions and conversation get a plain answer, no list.
+- **It does not stop half way.** If a run ends with steps still open, it is sent back to finish them, drop them
+  with a reason, or ask you (twice at most per message). Ending with a question to you is never overridden.
+- **The harness makes it plan, not only the prompt.** Qwen 3.6 ignored the instructions alone on a short task.
+  So a message that looks like a task gets a hidden reminder, and the first change it tries without a list is
+  refused once with "make your task list first".
+- **Talk while it works.** A message typed while it is working is answered first, then it carries on, changing
+  the list if your message changes the work.
+- **Planning mode.** `/plan`, `/plan <what to plan>`, `pi --plan`, asking for "a plan" in a message, or the model
+  calling `plan_mode` for large or unclear work. Edits and writes are blocked and bash runs only commands that
+  read. The model explores, asks what only you can decide (at most 3 questions, each with options), names two
+  approaches and picks one, then calls `submit_plan`: goal, findings, approach, 3 to 15 steps that each say how
+  they will be checked, and risks. A plan with a step that has no check is sent back. You choose **Approve and
+  start**, **Approve with a note**, **Change the plan** or **Cancel**; approved steps become the task list. Plans
+  are kept in `~/.pi/agent/plans/`. Without a screen (`team run --json`) a plan the model chose to make is
+  approved as submitted; one you asked for is shown and waits for your "go".
+- `/tasks` shows the list.
+
+`TEAM_EXTENSIONS="tasks"` turns an extension on for every profile in `team run` and the benchmarks, plain
+included. A profile that names its tools now also gets the tools of its extensions (before this, the developer
+profile's `check_page` was hidden by its own tool list).
 
 ## notes
 
