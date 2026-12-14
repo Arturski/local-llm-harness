@@ -48,12 +48,25 @@ function looksLikeTask(text: string): boolean {
 
 const PLAN_WORDS = /\b(make|build|create|write|draft|give me|come up with|put together|need)\s+(me\s+)?(a|an|the)\s+((detailed|concrete|full|step[- ]by[- ]step|proper|good)\s+)?plan\b|\bplan (out|for|how)\b|^\s*plan\b/i;
 
-const GUIDELINES = [
+// Opt-in by default: the list and planning mode start only when the user asks (a plan, a checklist, steps,
+// /plan). In a 60-run benchmark the automatic version cost 40-60% more time and 30-40% more tokens for no gain
+// in passes. PI_TASKS_AUTO=1 brings back the automatic hints, the first-change gate and the plan_mode advice.
+const AUTO = process.env.PI_TASKS_AUTO === "1";
+const ASKED_FOR_LIST = /\b(check ?list|to-?do list|task list|step[- ]by[- ]step|break (it|this|that) down|in steps|steps? (for|to)|track (the|your) (steps|progress))\b/i;
+
+const GUIDELINES_OPT_IN = [
+	"Use the tasks list only when the user asks for one (a checklist, steps, a plan to follow) or after they approve a plan from submit_plan. Otherwise just do the work.",
+	"With a list: work one step at a time, then call tasks with action done and what you checked (the next step starts by itself). Do not finish while a step is open: finish it, drop it with the reason, or ask the user.",
+	"Use plan_mode only when the user asks for a plan before the work.",
+];
+
+const GUIDELINES_AUTO = [
 	"First decide what the user's message is. A question or conversation: answer it directly, without a task list. A task that needs more than two actions: before anything else call tasks with action plan, the goal in the user's words and detailed steps, each one concrete action and how you will check it.",
 	"Work one step at a time: do it, check it, then call tasks with action done and what you checked (the next step starts by itself). Add steps you discover, drop steps that turn out to be unneeded with the reason. Do not finish while a step is open: finish it, drop it, or ask the user.",
 	"If the work is large, unclear or could be done several ways (a new feature, a redesign, a migration, a setup with many parts, more than about 8 steps), call plan_mode before changing anything.",
 	"When the user writes while you are working, answer them first in a sentence or two, change the task list if it changes the work, then carry on.",
 ];
+const GUIDELINES = AUTO ? GUIDELINES_AUTO : GUIDELINES_OPT_IN;
 
 const PLANNING = `[PLANNING MODE] You are making a plan, not doing the work. Files cannot be written, and bash only runs commands that read.
 1. Understand: restate the goal and every constraint the user gave. Read the files, configs and docs that matter; note facts with their file and line.
@@ -203,9 +216,9 @@ export default function (pi: ExtensionAPI) {
 			return;   // still waiting: the user may be asking about or changing the plan
 		}
 		if (!st.planning && PLAN_WORDS.test(prompt)) setPlanning(true, ctx, "the user asked for a plan");
-		needList = !st.planning && looksLikeTask(String(event.prompt ?? "")) && !open().length;
+		needList = !st.planning && !open().length && (AUTO ? looksLikeTask(prompt) : ASKED_FOR_LIST.test(prompt));
 		if (needList)
-			return { message: { customType: "tasks-hint", content: "(This looks like a task with several parts: start by calling tasks with action plan and detailed steps, then work through them.)", display: false } };
+			return { message: { customType: "tasks-hint", content: AUTO ? "(This looks like a task with several parts: start by calling tasks with action plan and detailed steps, then work through them.)" : "(The user asked for steps: start by calling tasks with action plan and detailed steps, then work through them.)", display: false } };
 	});
 
 	// ---- do not stop with steps open ---------------------------------------------------------------------
@@ -243,7 +256,7 @@ export default function (pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "plan_mode",
 		label: "Plan mode",
-		description: "Go into planning mode before large, unclear or many-sided work: read-only exploration, then a concrete plan (submit_plan) for the user to approve.",
+		description: AUTO ? "Go into planning mode before large, unclear or many-sided work: read-only exploration, then a concrete plan (submit_plan) for the user to approve." : "Go into planning mode when the user asks for a plan first: read-only exploration, then a concrete plan (submit_plan) for the user to approve.",
 		promptSnippet: "Switch to read-only planning before large or unclear work",
 		parameters: Type.Object({ reason: Type.String({ description: "why this needs a plan first" }) }),
 		async execute(_id, p, _s, _u, ctx) {
