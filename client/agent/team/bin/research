@@ -15,6 +15,8 @@ else the offline reference library (Kiwix: Wikipedia, Stack Exchange, Wikibooks,
 only when the library has nothing; the web is a SearXNG server ({"searxng": URL}) or DuckDuckGo's HTML page.
 --papers asks Crossref. The library is found at $RESEARCH_LIBRARY or {"library": URL}, else at port 8090 on this
 machine (host.docker.internal inside the sandbox); {"library": false} or RESEARCH_LIBRARY=off turns it off.
+The library's PDF books (medicine, water, food, post-disaster) are searched through their own index (pdfserve.py, the
+library's address with port 8091, or {"pdf_library": URL}; false turns it off): up to 3 PDF pages join the results.
 {"web": false} turns the web off (no internet), leaving only the library.
 """
 import argparse, hashlib, html, json, math, os, re, sys, urllib.parse, urllib.request
@@ -49,6 +51,27 @@ def library():
             _LIB.append(base.rstrip("/")); return _LIB[0]
         except Exception: pass
     _LIB.append(None); return None
+
+
+_PDF = []
+
+
+def pdf_library():
+    """Base URL of the index of the library's PDF books if it answers, else None. Checked once per command."""
+    if _PDF: return _PDF[0]
+    want, lib = config().get("pdf_library"), library()
+    if want is False or str(want).lower() in ("off", "false", "0", "no"): want = None; lib = None
+    tries = [want] if want else ([re.sub(r":8090$", ":8091", lib)] if lib and re.search(r":8090$", lib) else [])
+    for base in tries:
+        try: fetch(base.rstrip("/") + "/health", timeout=4); _PDF.append(base.rstrip("/")); return _PDF[0]
+        except Exception: pass
+    _PDF.append(None); return None
+
+
+def search_pdf(base, query, n):
+    data = json.loads(fetch(base + "/search?n=%d&q=%s" % (n, urllib.parse.quote(query)), timeout=30)[0])
+    return [{"title": r["title"], "url": base + r["url"], "date": "", "kind": "offline library: %s (PDF)" % r.get("book", "PDF books"),
+             "snippet": r.get("snippet", "")[:300]} for r in data[:n]]
 
 
 def search_library(base, query, n):
@@ -171,11 +194,13 @@ def load_page(url, fetch_missing=True):
         if url not in docs: sys.exit("no such page in the collection: %s (use a url from the search results)" % url)
         d = {"url": url, "title": docs[url]["title"], "text": docs[url]["text"], "date": docs[url].get("date", ""), "kind": docs[url].get("kind", "")}
     else:
-        if config().get("web") is False and not (library() and url.startswith(library())): sys.exit("the web is turned off here; read pages from the offline library")
+        in_library = any(b and url.startswith(b + "/") for b in (library(), pdf_library()))
+        if config().get("web") is False and not in_library: sys.exit("the web is turned off here; read pages from the offline library")
         raw, ctype = fetch(url)
         title, text = to_text(raw) if "html" in ctype or "<html" in raw[:2000].lower() else ("", raw)
         lib = re.search(r"/content/([a-z0-9.]+?)_[a-z]{2}_[a-z]+(?:_[a-z]+)?_(\d{4}-\d{2})/", url)
-        d = {"url": url, "title": title, "text": text, "date": lib.group(2) if lib else "", "kind": "offline library: " + lib.group(1) if lib else "web"}
+        kind = "offline library: " + lib.group(1) if lib else ("offline library: PDF books" if pdf_library() and url.startswith(pdf_library() + "/") else "web")
+        d = {"url": url, "title": title, "text": text, "date": lib.group(2) if lib else "", "kind": kind}
     os.makedirs(os.path.join(DIR, "pages"), exist_ok=True); json.dump(d, open(path, "w"))
     return d["title"], d["text"], d
 
@@ -194,6 +219,10 @@ def cmd_search(a):
         else:
             lib = None if a.papers else library()
             res = search_library(lib, a.query, a.n) if lib else []
+            pdf = None if a.papers else pdf_library()
+            if pdf:
+                try: res += search_pdf(pdf, a.query, 3)
+                except Exception: pass
             if lib and not res: note = "(nothing in the offline library; these are from the web)\n"
             if not res:
                 try: res = search_web(a.query, a.n, a.papers)

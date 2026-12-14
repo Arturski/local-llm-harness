@@ -17,6 +17,7 @@ with a simulator for trying its settings on a session.
 | `pi-team` | Mac | - | Routes a request to one expert, plans checked tasks, runs a fresh Pi per task ([agent-library.md](agent-library.md)) |
 | `laya`, `qwen3-embedding:0.6b` | server, in Ollama | through the proxy | Small models that choose the expert; the embedding model runs on the processor |
 | `kiwix-serve` | server | 127.0.0.1:8090 | The offline reference library (Wikipedia, Stack Exchange, Wikibooks, iFixit, survival guides, 185 GB), searched first by the research tools |
+| `pdf-library` (`server/library/pdfserve.py`) | server | 127.0.0.1:8091 | Full-text search over the library's PDF books (144 documents, 17k pages, SQLite FTS5 built by `pdfindex.py`); the research tools add up to 3 PDF pages to each search |
 
 `pi` in Docker reaches the tunnel through `host.docker.internal`; `pi-host` uses `127.0.0.1`. Both send
 OpenAI-style chat requests to `/v1/chat/completions` on the proxy.
