@@ -18,4 +18,6 @@ Take one finding at a time and write the result down before starting the next.
    - Redirect or fetch: `https://evil.example.test`, `//evil.example.test`, `http://127.0.0.1`: accepted means real.
 4. **Classes a test cannot disprove**: weak hash (MD5, SHA-1, unsalted), predictable random numbers, secrets in source, `==` on secrets. Decide by purpose: protecting passwords, session tokens, reset codes, signatures or keys means confirmed. A checksum, cache key or file fingerprint with no attacker benefit is a false positive.
 5. **Verdict**: `confirmed` with the output that shows it; `false_positive` with the exact line that prevents it and the test that did nothing; otherwise `unconfirmed`. When in doubt between false_positive and unconfirmed, choose unconfirmed.
+   - If the request allows only `confirmed` and `false_positive`, there is no third choice: confirm only what your test showed, or what the purpose rule in step 4 settles. A hostile input that did nothing, with a line that explains why, is a false_positive. A false alarm marked confirmed is a mistake too: it costs a needless change.
+   - Check where the value really comes from before confirming: a path or query built only from constants, a fixed allow-list or the program's own data is not attacker input.
 6. Delete the `poc_` files when all findings are judged, unless asked to keep them.

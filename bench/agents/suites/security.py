@@ -51,6 +51,11 @@ def verdict(v):
 
 def check(work, final, truth, tests):
     got, _ = answer_json(work, final, "triage.json")
+    if got is None:          # also accept a list of {"id": ..., "verdict": ...}, a fair reading of "one verdict per finding id"
+        try:
+            items = json.load(open(os.path.join(work, "triage.json")))
+            got = {x["id"]: x for x in items if isinstance(x, dict) and "id" in x} if isinstance(items, list) else None
+        except (OSError, ValueError): got = None
     got = {str(k).strip().upper(): verdict(v) for k, v in (got or {}).items()}
     want, n = truth_of(truth), tests.count("    def test_")
     right = sum(got.get(f) == v for f, v in want.items())
