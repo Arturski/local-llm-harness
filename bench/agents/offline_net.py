@@ -2,8 +2,8 @@
 """A Docker network with no internet, for tests that must be truly offline.
 
 The sandbox goes on an internal network (no route out). A relay container sits on that network and on the normal
-one, and passes on only the ports the harness needs on the host: the models (11435), the offline library (8090)
-and tracing (3300). The sandbox reaches it as host.docker.internal (an /etc/hosts entry), so nothing else changes.
+one, and passes on only the ports the harness needs on the host: the models (11435), the offline library (8090),
+its PDF index (8091) and tracing (3300). The sandbox reaches it as host.docker.internal (an /etc/hosts entry), so nothing else changes.
 
     python3 bench/agents/offline_net.py up      # prints the env to set: PI_SANDBOX_NETWORK, PI_SANDBOX_HOST_IP
     python3 bench/agents/offline_net.py check   # the internet is unreachable, the models and library are reachable
@@ -12,7 +12,7 @@ and tracing (3300). The sandbox reaches it as host.docker.internal (an /etc/host
 import subprocess, sys
 
 NET, RELAY, SUBNET, RELAY_IP = "pi-offline", "pi-offline-relay", "10.231.77.0/24", "10.231.77.2"
-PORTS = (11435, 8090, 3300)
+PORTS = (11435, 8090, 8091, 3300)
 IMAGE = "pi-sandbox"
 RELAY_CODE = r'''
 import socket, threading

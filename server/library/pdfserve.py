@@ -37,8 +37,9 @@ def search(q, n):
     for op in ("AND", "OR"):                      # every word on the page first; then the pages that have most of them
         m = fts_query(q, op)
         if not m or len(hits) >= n: break
-        for h in db().execute("SELECT doc, page, snippet(pages, 0, '', '', ' ... ', 40) FROM pages WHERE pages MATCH ? ORDER BY rank LIMIT ?", (m, n)):
-            if (h[0], h[1]) not in seen and len(hits) < n: seen.add((h[0], h[1])); hits.append(h)
+        for h in db().execute("SELECT doc, page, snippet(pages, 0, '', '', ' ... ', 40) FROM pages WHERE pages MATCH ? ORDER BY rank LIMIT ?", (m, 3 * n)):
+            key = re.sub(r"\W+", "", h[2].lower())  # the same PDF can sit in two books: show its page once
+            if (h[0], h[1]) not in seen and key not in seen and len(hits) < n: seen.update([(h[0], h[1]), key]); hits.append(h)
     out = []
     for doc, pg, s in hits:
         t, bt, au = db().execute("SELECT title, book_title, author FROM docs WHERE id = ?", (doc,)).fetchone()
