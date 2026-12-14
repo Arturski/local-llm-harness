@@ -8,8 +8,8 @@ share one GPU, with this machine first.
 
 - Generation and embedding calls run one at a time (SLOTS) in priority order: local first, then remote, each in
   arrival order. A call already running is never cut off, so a local call waits at most for the one in progress.
-- A remote call that cannot start within MAX_WAIT seconds, or finds REMOTE_QUEUE calls already waiting, gets
-  503 with Retry-After, so the caller can fall back to a paid API instead of missing its own deadline.
+- Remote calls wait their turn, however long it takes. Optional limits (max_wait seconds, remote_queue calls
+  waiting; 0 = none, the default) make the gate answer 503 with Retry-After instead.
 - Remote callers need a key (Authorization: Bearer <key>, which OpenAI clients send as api_key) and reach only
   model calls and model lists, never pull, delete or create.
 - A local caller can step back with the header "X-Gate-Priority: low" (benchmarks, batch jobs).
@@ -18,7 +18,7 @@ share one GPU, with this machine first.
 
 Settings: ~/.config/llm-gate/config.json, all optional:
   {"upstream": "127.0.0.1:11433", "local": "127.0.0.1:11434", "remote": "tailscale:11434", "slots": 1,
-   "max_wait": 120, "remote_queue": 20}
+   "max_wait": 0, "remote_queue": 0}
 "remote": "tailscale:11434" binds to this machine's Tailscale address (found with `tailscale ip -4`); "" turns it off.
 Keys: ~/.config/llm-gate/keys, one "name key" per line (make one with: llm-gate --new-key vps).
 """
@@ -33,7 +33,7 @@ REMOTE_OK = QUEUED | {"/v1/models", "/api/tags", "/api/version", "/api/ps", "/ap
 
 
 def settings():
-    c = {"upstream": "127.0.0.1:11433", "local": "127.0.0.1:11434", "remote": "tailscale:11434", "slots": 1, "max_wait": 120, "remote_queue": 20}
+    c = {"upstream": "127.0.0.1:11433", "local": "127.0.0.1:11434", "remote": "tailscale:11434", "slots": 1, "max_wait": 0, "remote_queue": 0}
     try: c.update(json.load(open(os.path.join(CONF, "config.json"))))
     except (OSError, ValueError): pass
     return c
@@ -157,14 +157,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         info = {"who": who, "path": path, "model": model, "since": time.time()}
         t0 = time.time(); rec = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "who": who, "path": path, "model": model, "priority": prio}
         if queued:
-            if self.remote and sum(1 for p, _, _ in GATE.waiting if p == 1) >= int(cfg["remote_queue"]):
+            if self.remote and int(cfg["remote_queue"]) > 0 and sum(1 for p, _, _ in GATE.waiting if p == 1) >= int(cfg["remote_queue"]):
                 GATE.turned_away += 1; log({**rec, "outcome": "queue_full"})
-                return self.reply(503, "llm-gate: busy (queue full), try again later or use another provider", {"Retry-After": "60"})
-            got = GATE.acquire(prio, info, t0 + float(cfg["max_wait"]) if self.remote else None, self.alive)
+                return self.reply(503, "llm-gate: busy (queue full), try again later", {"Retry-After": "60"})
+            got = GATE.acquire(prio, info, t0 + float(cfg["max_wait"]) if self.remote and float(cfg["max_wait"]) > 0 else None, self.alive)
             if got is None: self.close_connection = True; return log({**rec, "outcome": "left_queue", "waited_s": round(time.time() - t0, 1)})
             if got is False:
                 GATE.turned_away += 1; log({**rec, "outcome": "timeout", "waited_s": round(time.time() - t0, 1)})
-                return self.reply(503, f"llm-gate: busy (waited {cfg['max_wait']}s for a free slot), try again later or use another provider", {"Retry-After": "30"})
+                return self.reply(503, f"llm-gate: busy (waited {cfg['max_wait']}s for a free slot), try again later", {"Retry-After": "30"})
             info["since"] = time.time(); rec["waited_s"] = round(time.time() - t0, 1)
         try: self.forward(cfg, data, rec)
         finally:

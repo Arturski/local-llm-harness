@@ -1,7 +1,7 @@
 # Sharing the GPU: llm-gate
 
 One GPU, two kinds of users: you at this machine (Pi, the agent team, benchmarks) and other machines that want
-the same models over Tailscale, such as a VPS that would otherwise pay a hosted API. Ollama on its own serves
+the same models over Tailscale, such as a VPS. Ollama on its own serves
 requests in arrival order, so a VPS batch of 45 calls would make you wait minutes for every reply.
 
 `server/gate/llm-gate` is a small queue in front of Ollama (Python, no dependencies):
@@ -15,9 +15,8 @@ VPS ──> Tailscale ──> <server>:11434 (API key) ─┘
 - **You first.** Model calls run one at a time. When the GPU frees up, a waiting local call always goes next;
   remote calls go in arrival order after that. A call already running is never cut off, so the most you wait is
   the one call in progress.
-- **The VPS never waits forever.** A remote call that cannot start within 120 seconds, or finds 20 calls already
-  waiting, gets `503` with `Retry-After`. The pipeline then sends that call to its paid provider and still meets
-  its deadline.
+- **The VPS waits its turn.** Remote calls queue behind yours and run as soon as the GPU is free, however long
+  that takes; nothing is turned away. (Optional limits exist, `max_wait` and `remote_queue` below, but are off.)
 - **Only what the VPS needs.** Remote callers need a key (sent as the OpenAI `api_key`) and can reach model calls
   and model lists only: no pulling, deleting or creating models. The gate listens on the Tailscale address only,
   never on the LAN or the internet.
@@ -27,8 +26,9 @@ VPS ──> Tailscale ──> <server>:11434 (API key) ─┘
 - `curl http://127.0.0.1:11434/gate/status` shows what runs and what waits. The log
   (`~/llm-gate/logs/gate.jsonl`) has who, model, wait and duration per call, never prompts or keys.
 
-Tested with a fake slow model: a local call sent after two remote calls ran before both; a remote call that
-found the queue full got 503 at once; one that waited past the limit got 503 with `Retry-After`. Against the
+Tested with a fake slow model: a local call sent after two remote calls ran before both; with the optional
+limits switched on, a remote call that found the queue full got 503 at once and one that waited past the limit
+got 503 with `Retry-After`. Against the
 real server: no key gives 401, `/api/pull` from outside gives 403, a chat call over Tailscale answers.
 
 ## Install (on the server)
@@ -39,8 +39,8 @@ cd server/gate && ./install.sh          # needs sudo once, for the Ollama port d
 ./install.sh --undo                     # back to plain Ollama on 11434
 ```
 
-Settings are in `~/.config/llm-gate/config.json`: `max_wait` (seconds a remote call may queue), `remote_queue`
-(how many may wait), `slots` (calls at once; keep 1 unless Ollama's `OLLAMA_NUM_PARALLEL` is raised).
+Settings are in `~/.config/llm-gate/config.json`: `max_wait` (seconds a remote call may queue; 0 = no limit,
+the default), `remote_queue` (how many may wait; 0 = no limit, the default), `slots` (calls at once; keep 1 unless Ollama's `OLLAMA_NUM_PARALLEL` is raised).
 
 ## Connecting a VPS
 
@@ -57,9 +57,8 @@ Settings are in `~/.config/llm-gate/config.json`: `max_wait` (seconds a remote c
 3. **Give it the key.** On the server: `grep '^vps ' ~/.config/llm-gate/keys | cut -d' ' -f2`, and put it in the
    VPS's environment (not in the code).
 4. **Point the pipeline at it:** base URL `http://<server's Tailscale name>:11434/v1`, API key as above, the model
-   tag chosen in the benchmark. Treat `503`, a refused connection and a timeout as "use the hosted provider for
-   this call". Allow about 10 minutes per call before timing out: a call may wait up to 2 minutes for the GPU,
-   then run.
+   tag chosen in the benchmark. Set the client timeout long (or off): a call waits for whatever you are running
+   on the server, then runs.
 5. **Check from the VPS:** `curl -H "Authorization: Bearer $KEY" http://<server>:11434/v1/models`.
 
 ## What it does not do
