@@ -10,10 +10,15 @@
                                                 do the report's citations and the answer's sources stand up?
 
 Everything is kept in .research/ in the current folder: log.jsonl, pages/, evidence.jsonl.
-Where it searches: an offline collection if one is configured (team/research.json {"corpus": FILE} or $RESEARCH_CORPUS),
-else a SearXNG server ({"searxng": URL}), else DuckDuckGo's HTML page; --papers asks Crossref.
+Where it searches: an offline collection if one is configured (team/research.json {"corpus": FILE} or $RESEARCH_CORPUS);
+else the offline reference library (Kiwix: Wikipedia, Stack Exchange, Wikibooks, iFixit) if it answers, and the web
+only when the library has nothing; the web is a SearXNG server ({"searxng": URL}) or DuckDuckGo's HTML page.
+--papers asks Crossref. The library is found at $RESEARCH_LIBRARY or {"library": URL}, else at port 8090 on this
+machine (host.docker.internal inside the sandbox); {"library": false} or RESEARCH_LIBRARY=off turns it off.
+{"web": false} turns the web off (no internet), leaving only the library.
 """
 import argparse, hashlib, html, json, math, os, re, sys, urllib.parse, urllib.request
+import xml.etree.ElementTree as ET
 
 DIR = ".research"
 TEAM = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -25,7 +30,39 @@ def config():
     try: c = json.load(open(os.path.join(TEAM, "research.json")))
     except (OSError, ValueError): pass
     if os.environ.get("RESEARCH_CORPUS"): c["corpus"] = os.environ["RESEARCH_CORPUS"]
+    if os.environ.get("RESEARCH_LIBRARY"): c["library"] = os.environ["RESEARCH_LIBRARY"]
     return c
+
+
+_LIB = []
+
+
+def library():
+    """Base URL of the offline reference library if it answers, else None. Checked once per command."""
+    if _LIB: return _LIB[0]
+    want = config().get("library")
+    if want is False or str(want).lower() in ("off", "false", "0", "no"): _LIB.append(None); return None
+    tries = [want] if want else (["http://host.docker.internal:8090"] if os.path.exists("/.dockerenv") else []) + ["http://127.0.0.1:8090"]
+    for base in tries:
+        try:
+            fetch(base.rstrip("/") + "/search?pattern=library&format=xml&pageLength=1", timeout=4)
+            _LIB.append(base.rstrip("/")); return _LIB[0]
+        except Exception: pass
+    _LIB.append(None); return None
+
+
+def search_library(base, query, n):
+    xml = fetch(base + "/search?format=xml&books.filter.lang=eng&pageLength=%d&pattern=%s" % (n, urllib.parse.quote(query)), timeout=30)[0]
+    out = []
+    for it in ET.fromstring(xml.encode()).iter("item"):
+        link = it.findtext("link") or ""
+        book = it.findtext("book/title") or it.findtext("book") or "library"
+        when = re.search(r"_(\d{4}-\d{2})/", link)
+        d = it.find("description")
+        snip = html.unescape("".join(d.itertext()) if d is not None else "").strip()
+        out.append({"title": html.unescape(it.findtext("title") or ""), "url": base + link, "date": when.group(1) if when else "",
+                    "kind": "offline library: " + book.strip(), "snippet": re.sub(r"\s+", " ", snip)[:300]})
+    return out[:n]
 
 
 def corpus():
@@ -97,6 +134,7 @@ def to_text(page):
 
 def search_web(query, n, papers):
     c = config()
+    if c.get("web") is False: raise RuntimeError("the web is turned off here")
     if papers:
         data = json.loads(fetch("https://api.crossref.org/works?rows=%d&query=%s" % (n, urllib.parse.quote(query)))[0])
         out = []
@@ -133,9 +171,11 @@ def load_page(url, fetch_missing=True):
         if url not in docs: sys.exit("no such page in the collection: %s (use a url from the search results)" % url)
         d = {"url": url, "title": docs[url]["title"], "text": docs[url]["text"], "date": docs[url].get("date", ""), "kind": docs[url].get("kind", "")}
     else:
+        if config().get("web") is False and not (library() and url.startswith(library())): sys.exit("the web is turned off here; read pages from the offline library")
         raw, ctype = fetch(url)
         title, text = to_text(raw) if "html" in ctype or "<html" in raw[:2000].lower() else ("", raw)
-        d = {"url": url, "title": title, "text": text, "date": "", "kind": "web"}
+        lib = re.search(r"/content/([a-z0-9.]+?)_[a-z]{2}_[a-z]+(?:_[a-z]+)?_(\d{4}-\d{2})/", url)
+        d = {"url": url, "title": title, "text": text, "date": lib.group(2) if lib else "", "kind": "offline library: " + lib.group(1) if lib else "web"}
     os.makedirs(os.path.join(DIR, "pages"), exist_ok=True); json.dump(d, open(path, "w"))
     return d["title"], d["text"], d
 
@@ -148,9 +188,20 @@ def cmd_search(a):
     for r in rows("log.jsonl"):
         if r["kind"] == "search" and r.get("key") == key and r.get("papers") == a.papers:
             print("Already searched: %r gave %d results (%s). Change the wording or read one of those pages instead.\n%s" % (r["query"], len(r["urls"]), ", ".join(r["urls"][:5]), counts())); return 1
-    docs = corpus()
-    try: res = search_corpus(docs, a.query, a.n) if docs is not None else search_web(a.query, a.n, a.papers)
+    docs = corpus(); note = ""
+    try:
+        if docs is not None: res = search_corpus(docs, a.query, a.n)
+        else:
+            lib = None if a.papers else library()
+            res = search_library(lib, a.query, a.n) if lib else []
+            if lib and not res: note = "(nothing in the offline library; these are from the web)\n"
+            if not res:
+                try: res = search_web(a.query, a.n, a.papers)
+                except Exception as e:
+                    if lib: print("No results in the offline library for %r, and the web is not reachable (%s). Try other words.\n%s" % (a.query, e, counts())); return 0
+                    raise
     except Exception as e: print("search failed: %s" % e); return 1
+    print(note, end="")
     log("search", query=a.query, key=key, papers=a.papers, urls=[r["url"] for r in res])
     if not res: print("No results for %r. Try fewer or different words.\n%s" % (a.query, counts())); return 0
     seen = {r["url"] for r in rows("log.jsonl") if r["kind"] == "read"}

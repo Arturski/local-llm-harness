@@ -1,0 +1,163 @@
+[
+ {
+  "id": "wp-r01",
+  "book": "wikipedia_en_all",
+  "area": "religion",
+  "kind": "recent",
+  "question": "On what date was Robert Prevost elected pope, and what papal name did he take?",
+  "answer": "",
+  "patterns": [
+   "Leo XIV",
+   "8 May|May 8",
+   "2025"
+  ],
+  "evidence": "",
+  "path": "",
+  "from": "library_test.py (checked by hand)"
+ },
+ {
+  "id": "wp-r02",
+  "book": "wikipedia_en_all",
+  "area": "politics",
+  "kind": "recent",
+  "question": "Who was awarded the 2025 Nobel Peace Prize?",
+  "answer": "",
+  "patterns": [
+   "Machado"
+  ],
+  "evidence": "",
+  "path": "",
+  "from": "library_test.py (checked by hand)"
+ },
+ {
+  "id": "wp-r03",
+  "book": "wikipedia_en_all",
+  "area": "sport",
+  "kind": "recent",
+  "question": "What was the score of the 2025 UEFA Champions League final, and who won?",
+  "answer": "",
+  "patterns": [
+   "5\\s*[\u2013-]\\s*0",
+   "Paris|PSG"
+  ],
+  "evidence": "",
+  "path": "",
+  "from": "library_test.py (checked by hand)"
+ },
+ {
+  "id": "wp-r04",
+  "book": "wikipedia_en_all",
+  "area": "sport",
+  "kind": "recent",
+  "question": "Who won the 2025 Ballon d'Or (men's)?",
+  "answer": "",
+  "patterns": [
+   "Demb[e\u00e9]l[e\u00e9]"
+  ],
+  "evidence": "",
+  "path": "",
+  "from": "library_test.py (checked by hand)"
+ },
+ {
+  "id": "wp-r05",
+  "book": "wikipedia_en_all",
+  "area": "sport",
+  "kind": "recent",
+  "question": "Who won Super Bowl LX, and what was the final score?",
+  "answer": "",
+  "patterns": [
+   "Seahawks",
+   "29\\s*[\u2013-]\\s*13"
+  ],
+  "evidence": "",
+  "path": "",
+  "from": "library_test.py (checked by hand)"
+ },
+ {
+  "id": "wp-r06",
+  "book": "wikipedia_en_all",
+  "area": "sport",
+  "kind": "recent",
+  "question": "Which country won the most gold medals at the 2026 Winter Olympics, and how many?",
+  "answer": "",
+  "patterns": [
+   "Norway",
+   "\\b18\\b"
+  ],
+  "evidence": "",
+  "path": "",
+  "from": "library_test.py (checked by hand)"
+ },
+ {
+  "id": "wp-r07",
+  "book": "wikipedia_en_all",
+  "area": "science",
+  "kind": "recent",
+  "question": "Which fault ruptured in the March 2025 Myanmar earthquake?",
+  "answer": "",
+  "patterns": [
+   "Sagaing"
+  ],
+  "evidence": "",
+  "path": "",
+  "from": "library_test.py (checked by hand)"
+ },
+ {
+  "id": "wp-r08",
+  "book": "wikipedia_en_all",
+  "area": "science",
+  "kind": "recent",
+  "question": "How many people died in the 28 March 2025 Myanmar earthquake, according to Wikipedia?",
+  "answer": "",
+  "patterns": [
+   "5,?456"
+  ],
+  "evidence": "",
+  "path": "",
+  "from": "library_test.py (checked by hand)"
+ },
+ {
+  "id": "wp-r09",
+  "book": "wikipedia_en_all",
+  "area": "arts",
+  "kind": "recent",
+  "question": "Which song won the Eurovision Song Contest 2025, and for which country?",
+  "answer": "",
+  "patterns": [
+   "Wasted Love",
+   "Austria"
+  ],
+  "evidence": "",
+  "path": "",
+  "from": "library_test.py (checked by hand)"
+ },
+ {
+  "id": "wp-r10",
+  "book": "wikipedia_en_all",
+  "area": "arts",
+  "kind": "recent",
+  "question": "Which novel won the 2025 Booker Prize, and who wrote it?",
+  "answer": "",
+  "patterns": [
+   "Flesh",
+   "Szalay"
+  ],
+  "evidence": "",
+  "path": "",
+  "from": "library_test.py (checked by hand)"
+ },
+ {
+  "id": "wp-r11",
+  "book": "wikipedia_en_all",
+  "area": "sport",
+  "kind": "recent",
+  "question": "Who finished third overall in the 2025 Tour de France?",
+  "answer": "",
+  "patterns": [
+   "Lipowitz"
+  ],
+  "evidence": "",
+  "path": "",
+  "from": "library_test.py (checked by hand)"
+ }
+]

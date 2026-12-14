@@ -34,6 +34,9 @@ What that leaves open:
   rest with 403. The direct tunnel to Ollama (port 11436, used for routing and benchmarks) is not filtered, so keep
   it on `127.0.0.1` on the Mac; the container reaches it only through `host.docker.internal`, like any other
   service on the Mac.
+- **The offline library is readable from the sandbox.** The tunnel also carries port 8090 (`kiwix-serve`). It only
+  serves pages from its own files: it cannot change them, and it does not fetch anything from the internet
+  (`--blockexternal`).
 - **Files it writes run later with your rights** if you run them: a changed Makefile, test or git hook takes
   effect outside the container when you invoke it on the Mac.
 - `pi` refuses to start in your home folder or `/`, so a slip cannot mount everything.

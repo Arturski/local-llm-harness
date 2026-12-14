@@ -1,0 +1,14 @@
+# Search and read the PDF books of the offline library (see pdfserve.py). A user service, like kiwix-serve:
+#   cp server/library/pdfserve.py ~/kiwix/ && cp pdf-library.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now pdf-library
+[Unit]
+Description=Search for the PDF books of the offline library (127.0.0.1:8091)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I %h/kiwix/pdfserve.py --db %h/kiwix/pdf-index.sqlite --bind 127.0.0.1 --port 8091
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

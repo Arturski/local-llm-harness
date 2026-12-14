@@ -1,0 +1,853 @@
+[
+ {
+  "id": "wp-01",
+  "book": "wikipedia_en_all",
+  "area": "history",
+  "kind": "common",
+  "question": "On what date did the Berlin Wall fall (the \"Mauerfall\")?",
+  "answer": "9 November 1989",
+  "patterns": [
+   "\\b9\\b|\\bninth\\b",
+   "Nov",
+   "1989"
+  ],
+  "evidence": "Native name Mauerfall Date 9 November 1989",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/Fall_of_the_Berlin_Wall"
+ },
+ {
+  "id": "wp-02",
+  "book": "wikipedia_en_all",
+  "area": "geography",
+  "kind": "common",
+  "question": "What is the capital city of Australia?",
+  "answer": "Canberra",
+  "patterns": [
+   "Canberra"
+  ],
+  "evidence": "is the capital city of Australia and the largest population centre in the Australian Capital Territory",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/Canberra"
+ },
+ {
+  "id": "wp-03",
+  "book": "wikipedia_en_all",
+  "area": "science",
+  "kind": "common",
+  "question": "What is the atomic number of carbon?",
+  "answer": "6",
+  "patterns": [
+   "\\b6\\b|\\bsix\\b"
+  ],
+  "evidence": "it has symbol C and atomic number 6.",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/Carbon"
+ },
+ {
+  "id": "wp-04",
+  "book": "wikipedia_en_all",
+  "area": "medicine",
+  "kind": "common",
+  "question": "Which Scottish physician discovered penicillin in 1928?",
+  "answer": "Alexander Fleming",
+  "patterns": [
+   "Fleming"
+  ],
+  "evidence": "Penicillin was discovered in 1928 by the Scottish physician Alexander Fleming",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/Penicillin"
+ },
+ {
+  "id": "wp-05",
+  "book": "wikipedia_en_all",
+  "area": "sport",
+  "kind": "common",
+  "question": "How many players does each team have in association football (soccer)?",
+  "answer": "11",
+  "patterns": [
+   "\\b11\\b|\\beleven\\b"
+  ],
+  "evidence": "is a team sport played between two teams of 11 players",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/Association_football"
+ },
+ {
+  "id": "wp-06",
+  "book": "wikipedia_en_all",
+  "area": "arts and culture",
+  "kind": "common",
+  "question": "Which artist painted the Mona Lisa?",
+  "answer": "Leonardo da Vinci",
+  "patterns": [
+   "Leonardo"
+  ],
+  "evidence": "is a half-length portrait painting by the Italian artist Leonardo da Vinci",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/Mona_Lisa"
+ },
+ {
+  "id": "wp-07",
+  "book": "wikipedia_en_all",
+  "area": "technology",
+  "kind": "common",
+  "question": "Which English computer scientist is best known as the inventor of the World Wide Web?",
+  "answer": "Tim Berners-Lee",
+  "patterns": [
+   "Berners[\\s–-]*Lee"
+  ],
+  "evidence": "Sir Timothy John Berners-Lee (born 8 June 1955), [ 1 ] also known as TimBL , is an English computer scientist best known as the inventor of the World Wide Web",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/Tim_Berners-Lee"
+ },
+ {
+  "id": "wp-08",
+  "book": "wikipedia_en_all",
+  "area": "politics",
+  "kind": "common",
+  "question": "Who was the first president of the United States?",
+  "answer": "George Washington",
+  "patterns": [
+   "Washington"
+  ],
+  "evidence": "was a Founding Father and the first president of the United States , serving from 1789 to 1797.",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/George_Washington"
+ },
+ {
+  "id": "wp-09",
+  "book": "wikipedia_en_all",
+  "area": "history",
+  "kind": "specific",
+  "question": "On what exact date was the Battle of Hastings fought?",
+  "answer": "14 October 1066",
+  "patterns": [
+   "\\b14\\b|fourteenth",
+   "Oct",
+   "1066"
+  ],
+  "evidence": "Date 14 October 1066 Location Hailesaltede",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/Battle_of_Hastings"
+ },
+ {
+  "id": "wp-10",
+  "book": "wikipedia_en_all",
+  "area": "science",
+  "kind": "specific",
+  "question": "What is the melting point of tungsten in degrees Celsius?",
+  "answer": "3,422 °C",
+  "patterns": [
+   "3,?\\.?\\s?422"
+  ],
+  "evidence": "it has the highest melting point of all known elements, at 3,422 °C",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/Tungsten"
+ },
+ {
+  "id": "wp-11",
+  "book": "wikipedia_en_all",
+  "area": "geography",
+  "kind": "specific",
+  "question": "What is the elevation of Mount Kilimanjaro in metres, according to Wikipedia?",
+  "answer": "5,895 m",
+  "patterns": [
+   "5,?\\.?\\s?895"
+  ],
+  "evidence": "Highest point Elevation 5,895 m (19,341 ft)",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/Mount_Kilimanjaro"
+ },
+ {
+  "id": "wp-12",
+  "book": "wikipedia_en_all",
+  "area": "medicine",
+  "kind": "specific",
+  "question": "In which hospital did Louis Washkansky receive the first human-to-human heart transplant in December 1967?",
+  "answer": "Groote Schuur Hospital (Cape Town)",
+  "patterns": [
+   "Groote\\s*Schuur"
+  ],
+  "evidence": "Patient Louis Washkansky received this transplant on December 3, 1967, at the Groote Schuur Hospital in Cape Town",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/Heart_transplantation"
+ },
+ {
+  "id": "wp-13",
+  "book": "wikipedia_en_all",
+  "area": "sport",
+  "kind": "specific",
+  "question": "Who won the first Tour de France, in 1903?",
+  "answer": "Maurice Garin",
+  "patterns": [
+   "Garin"
+  ],
+  "evidence": "Results Winner Maurice Garin ( FRA )",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/1903_Tour_de_France"
+ },
+ {
+  "id": "wp-14",
+  "book": "wikipedia_en_all",
+  "area": "arts and culture",
+  "kind": "specific",
+  "question": "In which Paris theatre did Stravinsky's ballet The Rite of Spring premiere on 29 May 1913?",
+  "answer": "Théâtre des Champs-Élysées",
+  "patterns": [
+   "Champs[\\s–-]*[EÉ]lys[eé]es"
+  ],
+  "evidence": "Premiere 29 May 1913 ( 1913-05-29 ) Théâtre des Champs-Élysées Paris",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/The_Rite_of_Spring"
+ },
+ {
+  "id": "wp-15",
+  "book": "wikipedia_en_all",
+  "area": "technology",
+  "kind": "specific",
+  "question": "How many transistors did the Intel 4004 microprocessor contain?",
+  "answer": "2,300",
+  "patterns": [
+   "\\b2,?\\.?\\s?300\\b"
+  ],
+  "evidence": "allowing a single chip to contain 2,300 transistors",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/Intel_4004"
+ },
+ {
+  "id": "wp-16",
+  "book": "wikipedia_en_all",
+  "area": "politics",
+  "kind": "specific",
+  "question": "How many members (MEPs) does the European Parliament have after the June 2024 European elections?",
+  "answer": "720",
+  "patterns": [
+   "\\b720\\b"
+  ],
+  "evidence": "The Parliament is composed of 720 members (MEPs), after the June 2024 European elections, from a previous 705 MEPs.",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/European_Parliament"
+ },
+ {
+  "id": "wp-17",
+  "book": "wikipedia_en_all",
+  "area": "arts and culture",
+  "kind": "recent",
+  "question": "Which film won Best Picture at the 98th Academy Awards (March 2026)?",
+  "answer": "One Battle After Another",
+  "patterns": [
+   "One Battle After Another"
+  ],
+  "evidence": "One Battle After Another won a leading six awards, including Best Picture",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/98th_Academy_Awards"
+ },
+ {
+  "id": "wp-18",
+  "book": "wikipedia_en_all",
+  "area": "arts and culture",
+  "kind": "recent",
+  "question": "Which country won the Eurovision Song Contest 2026?",
+  "answer": "Bulgaria",
+  "patterns": [
+   "Bulgaria"
+  ],
+  "evidence": "The winner was Bulgaria with the song \" Bangaranga \"",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/Eurovision_Song_Contest_2026"
+ },
+ {
+  "id": "wp-19",
+  "book": "wikipedia_en_all",
+  "area": "sport",
+  "kind": "recent",
+  "question": "Who won the men's singles title at the 2026 Australian Open?",
+  "answer": "Carlos Alcaraz",
+  "patterns": [
+   "Alcaraz"
+  ],
+  "evidence": "Carlos Alcaraz defeated Novak Djokovic in the final, 2–6, 6–2, 6–3, 7–5",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/2026_Australian_Open_%E2%80%93_Men's_singles"
+ },
+ {
+  "id": "wp-20",
+  "book": "wikipedia_en_all",
+  "area": "technology",
+  "kind": "recent",
+  "question": "On what date was the Nintendo Switch 2 released in most regions?",
+  "answer": "5 June 2025",
+  "patterns": [
+   "\\b5\\b|fifth",
+   "June",
+   "2025"
+  ],
+  "evidence": "released in most regions on June 5, 2025.",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/Nintendo_Switch_2"
+ },
+ {
+  "id": "wp-21",
+  "book": "wikipedia_en_all",
+  "area": "recent events",
+  "kind": "recent",
+  "question": "In the April 2026 Hungarian parliamentary election, how many of the 199 seats did Péter Magyar's Tisza Party win?",
+  "answer": "141",
+  "patterns": [
+   "\\b141\\b"
+  ],
+  "evidence": "winning 141 seats out of the 199 in the Hungarian National Assembly",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/2026_Hungarian_parliamentary_election"
+ },
+ {
+  "id": "wp-22",
+  "book": "wikipedia_en_all",
+  "area": "politics",
+  "kind": "recent",
+  "question": "With how many votes (out of 630) did the Bundestag elect Friedrich Merz as chancellor in the second round on 6 May 2025?",
+  "answer": "325",
+  "patterns": [
+   "\\b325\\b"
+  ],
+  "evidence": "The German parliament elected Friedrich Merz as chancellor on 6 May 2025, with a majority of 325 out of 630.",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/2025_German_federal_election"
+ },
+ {
+  "id": "wp-23",
+  "book": "wikipedia_en_all",
+  "area": "science",
+  "kind": "recent",
+  "question": "Which France-born physicist shared the 2025 Nobel Prize in Physics with John Clarke and John M. Martinis?",
+  "answer": "Michel H. Devoret",
+  "patterns": [
+   "Devoret"
+  ],
+  "evidence": "2025 John Clarke United States \"For the discovery of macroscopic quantum mechanical tunnelling and energy quantisation in an electric circuit.\" [ 128 ] Michel H. Devoret",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/List_of_Nobel_laureates_in_Physics"
+ },
+ {
+  "id": "wp-24",
+  "book": "wikipedia_en_all",
+  "area": "medicine",
+  "kind": "recent",
+  "question": "How many WHO member states voted to adopt the WHO Pandemic Agreement at the World Health Assembly on 20 May 2025?",
+  "answer": "124",
+  "patterns": [
+   "\\b124\\b"
+  ],
+  "evidence": "On 20 May 2025 at the World Health Assembly (WHA), 124 members of the WHO adopted WHOPA",
+  "path": "/content/wikipedia_en_all_nopic_2026-06/WHO_Pandemic_Agreement"
+ },
+ {
+  "id": "wb-01",
+  "book": "wikibooks_en_all",
+  "area": "science",
+  "kind": "common",
+  "question": "What is the chemical symbol for gold?",
+  "answer": "Au",
+  "patterns": [
+   "\\bAu\\b"
+  ],
+  "evidence": "This is why the chemical symbol for gold is Au",
+  "path": "/content/wikibooks_en_all_nopic_2026-10/Wikijunior%3AThe_Elements/Gold"
+ },
+ {
+  "id": "wb-02",
+  "book": "wikibooks_en_all",
+  "area": "technology",
+  "kind": "common",
+  "question": "In Python, which keyword begins a function definition?",
+  "answer": "def",
+  "patterns": [
+   "\\bdef\\b"
+  ],
+  "evidence": "A function is defined in Python by the following format: def functionname(arg1, arg2, ...):",
+  "path": "/content/wikibooks_en_all_nopic_2026-10/Python_Programming/Functions"
+ },
+ {
+  "id": "wb-03",
+  "book": "wikibooks_en_all",
+  "area": "science",
+  "kind": "common",
+  "question": "What is the SI base unit of electric current?",
+  "answer": "ampere",
+  "patterns": [
+   "amp[eè]re|\\bamps?\\b"
+  ],
+  "evidence": "the ampere (A) is the basic measure of electrical current.",
+  "path": "/content/wikibooks_en_all_nopic_2026-10/Physics_Study_Guide/Basic_Units"
+ },
+ {
+  "id": "wb-04",
+  "book": "wikibooks_en_all",
+  "area": "games",
+  "kind": "specific",
+  "question": "In Capablanca Chess (played on a 10 by 8 board), what is the new piece that combines the powers of the rook and the knight called?",
+  "answer": "chancellor",
+  "patterns": [
+   "chancellor"
+  ],
+  "evidence": "the chancellor, which combines the powers of the rook and the knight",
+  "path": "/content/wikibooks_en_all_nopic_2026-10/Chess_Variants/Capablanca_Chess"
+ },
+ {
+  "id": "wb-05",
+  "book": "wikibooks_en_all",
+  "area": "technology",
+  "kind": "specific",
+  "question": "Starting with which OpenSSH version does ssh-keygen generate Ed25519 keys by default instead of RSA keys?",
+  "answer": "OpenSSH 9.5",
+  "patterns": [
+   "\\b9\\.5\\b"
+  ],
+  "evidence": "2023 OpenSSH 9.5 ssh-keygen(1) generates Ed25519 keys by default instead of old RSA keys.",
+  "path": "/content/wikibooks_en_all_nopic_2026-10/OpenSSH/Overview"
+ },
+ {
+  "id": "wb-06",
+  "book": "wikibooks_en_all",
+  "area": "science",
+  "kind": "specific",
+  "question": "According to the Physics Study Guide wikibook, the kelvin is defined as what fraction of the thermodynamic temperature of the triple point of water?",
+  "answer": "1/273.16",
+  "patterns": [
+   "273\\.16"
+  ],
+  "evidence": "is the fraction 1/273.16 of the thermodynamic temperature of the triple point of water.",
+  "path": "/content/wikibooks_en_all_nopic_2026-10/Physics_Study_Guide/Basic_Units"
+ },
+ {
+  "id": "wb-07",
+  "book": "wikibooks_en_all",
+  "area": "technology",
+  "kind": "recent",
+  "question": "As of which OpenSSH version (released in 2025) were the DSA algorithms removed?",
+  "answer": "OpenSSH 10.0",
+  "patterns": [
+   "\\b10(\\.0)?\\b"
+  ],
+  "evidence": "2025 As of OpenSSH 10.0 [ 17 ] the DSA algorithms have been removed.",
+  "path": "/content/wikibooks_en_all_nopic_2026-10/OpenSSH/Overview"
+ },
+ {
+  "id": "wb-08",
+  "book": "wikibooks_en_all",
+  "area": "recent events",
+  "kind": "recent",
+  "question": "The Santa Ynez Reservoir was empty during the January 2025 Palisades fire while awaiting a repair. Roughly what was that repair projected to cost?",
+  "answer": "about $130,000",
+  "patterns": [
+   "130,?\\.?\\s?000|130\\s*(k|thousand)"
+  ],
+  "evidence": "leaving the Santa Ynez Reservoir empty for nearly a year as it awaited a repair projected to cost around $130,000.",
+  "path": "/content/wikibooks_en_all_nopic_2026-10/Infrastructure_Past%2C_Present%2C_and_Future_Casebook/Santa_Ynez_Reservoir"
+ },
+ {
+  "id": "med-01",
+  "book": "zimgit-medicine_en",
+  "area": "medicine",
+  "kind": "common",
+  "question": "According to 'Where There Is No Doctor', what is a healthy person's normal body temperature in degrees Celsius?",
+  "answer": "37 °C",
+  "patterns": [
+   "\\b37\\b"
+  ],
+  "evidence": "A healthy person’s temperature (normal temperature) is 37° C.",
+  "path": "/content/zimgit-medicine_en_2024-08/files/First%20Aid%20and%20Medicine%20(11).pdf"
+ },
+ {
+  "id": "med-02",
+  "book": "zimgit-medicine_en",
+  "area": "medicine",
+  "kind": "common",
+  "question": "According to 'Where There Is No Doctor', how many millilitres are in one teaspoon when measuring liquid medicine?",
+  "answer": "5 ml",
+  "patterns": [
+   "\\b5\\b|\\bfive\\b"
+  ],
+  "evidence": "1 teaspoon (tsp.) = 5 ml.",
+  "path": "/content/zimgit-medicine_en_2024-08/files/First%20Aid%20and%20Medicine%20(11).pdf"
+ },
+ {
+  "id": "med-03",
+  "book": "zimgit-medicine_en",
+  "area": "medicine",
+  "kind": "common",
+  "question": "According to 'Where There Is No Doctor', what spreads malaria from person to person?",
+  "answer": "mosquitoes",
+  "patterns": [
+   "mosquito"
+  ],
+  "evidence": "Malaria is spread by mosquitos.",
+  "path": "/content/zimgit-medicine_en_2024-08/files/First%20Aid%20and%20Medicine%20(11).pdf"
+ },
+ {
+  "id": "med-04",
+  "book": "zimgit-medicine_en",
+  "area": "medicine",
+  "kind": "specific",
+  "question": "In 'Where There Is No Doctor', the home-mix rehydration drink made with sugar uses half a level teaspoon of salt in 1 liter of clean water. How many level teaspoons of sugar does it add?",
+  "answer": "8 level teaspoons",
+  "patterns": [
+   "\\b8\\b|\\beight\\b"
+  ],
+  "evidence": "put half of a level teaspoon of SALT and 8 level teaspoons of SUGAR.",
+  "path": "/content/zimgit-medicine_en_2024-08/files/First%20Aid%20and%20Medicine%20(11).pdf"
+ },
+ {
+  "id": "med-05",
+  "book": "zimgit-medicine_en",
+  "area": "medicine",
+  "kind": "specific",
+  "question": "According to the US military First Aid field manual (FM 4-25.11), how wide must an improvised tourniquet be, at minimum, to minimize skin damage?",
+  "answer": "2 inches",
+  "patterns": [
+   "\\b2\\b|\\btwo\\b",
+   "inch|\"|in\\b"
+  ],
+  "evidence": "ensure that the improvised tourniquet is at least 2 inches wide.",
+  "path": "/content/zimgit-medicine_en_2024-08/files/First%20Aid%20and%20Medicine%20(3).pdf"
+ },
+ {
+  "id": "med-06",
+  "book": "zimgit-medicine_en",
+  "area": "medicine",
+  "kind": "specific",
+  "question": "According to the US military First Aid field manual (FM 4-25.11), how many times per minute is the normal breathing cycle of inhaling and exhaling repeated?",
+  "answer": "about 12 to 18 times per minute",
+  "patterns": [
+   "\\b12\\b",
+   "\\b18\\b"
+  ],
+  "evidence": "This cycle of inhaling and exhaling is repeated about 12 to 18 times per minute.",
+  "path": "/content/zimgit-medicine_en_2024-08/files/First%20Aid%20and%20Medicine%20(3).pdf"
+ },
+ {
+  "id": "med-07",
+  "book": "zimgit-medicine_en",
+  "area": "medicine",
+  "kind": "specific",
+  "question": "In the Ethicon Wound Closure Manual, which broad-spectrum antibacterial agent does Coated VICRYL Plus Antibacterial suture contain?",
+  "answer": "triclosan",
+  "patterns": [
+   "triclosan"
+  ],
+  "evidence": "one of the purest forms of the broad-spectrum antibacterial agent triclosan.",
+  "path": "/content/zimgit-medicine_en_2024-08/files/First%20Aid%20and%20Medicine%20(5).pdf"
+ },
+ {
+  "id": "med-08",
+  "book": "zimgit-medicine_en",
+  "area": "medicine",
+  "kind": "specific",
+  "question": "In the Ethicon Wound Closure Manual, Coated VICRYL Plus Antibacterial (polyglactin 910) suture is a copolymer of glycolide and L-lactide. What percentage of it is glycolide?",
+  "answer": "90%",
+  "patterns": [
+   "\\b90\\b"
+  ],
+  "evidence": "gical suture is a copolymer made from 90% glycolide and 10% L-lactide.",
+  "path": "/content/zimgit-medicine_en_2024-08/files/First%20Aid%20and%20Medicine%20(5).pdf"
+ },
+ {
+  "id": "water-01",
+  "book": "zimgit-water_en",
+  "area": "water",
+  "kind": "common",
+  "question": "According to the Safe Water School manual, at what temperature does water reach its boiling point at sea level?",
+  "answer": "100 °C",
+  "patterns": [
+   "\\b100\\b|212"
+  ],
+  "evidence": "At sea level, boiling point is reached at 100 °C.",
+  "path": "/content/zimgit-water_en_2024-08/files/Water%20(5).pdf"
+ },
+ {
+  "id": "water-02",
+  "book": "zimgit-water_en",
+  "area": "water",
+  "kind": "common",
+  "question": "In the Washington State Department of Health sheet 'Purifying Water During an Emergency', how much water should be stored per person per day?",
+  "answer": "one gallon",
+  "patterns": [
+   "\\b1\\b|\\bone\\b",
+   "gallon"
+  ],
+  "evidence": "Store one gallon of water per person per day--enough for at least three days.",
+  "path": "/content/zimgit-water_en_2024-08/files/Water%20(2).pdf"
+ },
+ {
+  "id": "water-03",
+  "book": "zimgit-water_en",
+  "area": "water",
+  "kind": "common",
+  "question": "In the Washington State Department of Health sheet 'Purifying Water During an Emergency', for how long should water be kept at a rolling boil, at minimum?",
+  "answer": "one full minute",
+  "patterns": [
+   "\\b1\\b|\\bone\\b",
+   "minute"
+  ],
+  "evidence": "Bring the water to a rolling boil for at least one full minute.",
+  "path": "/content/zimgit-water_en_2024-08/files/Water%20(2).pdf"
+ },
+ {
+  "id": "water-04",
+  "book": "zimgit-water_en",
+  "area": "water",
+  "kind": "specific",
+  "question": "In the Washington State Department of Health sheet 'Purifying Water During an Emergency', how much household bleach (5.25–8.25% chlorine) should be added to treat 1 gallon of water?",
+  "answer": "1/4 teaspoon",
+  "patterns": [
+   "1/4|¼|quarter|one[\\s-]fourth",
+   "teaspoon|tsp"
+  ],
+  "evidence": "1 gallon 1/4 teaspoon",
+  "path": "/content/zimgit-water_en_2024-08/files/Water%20(2).pdf"
+ },
+ {
+  "id": "water-05",
+  "book": "zimgit-water_en",
+  "area": "water",
+  "kind": "specific",
+  "question": "According to the US EPA Giardia drinking water fact sheet (2000), what is the range of the incubation period for Giardia infection, in days?",
+  "answer": "3 to 25 days",
+  "patterns": [
+   "\\b3\\b|three",
+   "\\b25\\b|twenty[\\s-]five"
+  ],
+  "evidence": "can range from 3 to 25 days.",
+  "path": "/content/zimgit-water_en_2024-08/files/Water%20(3).pdf"
+ },
+ {
+  "id": "water-06",
+  "book": "zimgit-water_en",
+  "area": "water",
+  "kind": "specific",
+  "question": "According to the Safe Water School manual, how many hours does the Mini-WATA device take to produce 0.5 litre of chlorine concentrate?",
+  "answer": "five hours",
+  "patterns": [
+   "\\b5\\b|\\bfive\\b"
+  ],
+  "evidence": "It produces 0.5 litre of chlorine concentrate in five hours,",
+  "path": "/content/zimgit-water_en_2024-08/files/Water%20(5).pdf"
+ },
+ {
+  "id": "water-07",
+  "book": "zimgit-water_en",
+  "area": "water",
+  "kind": "specific",
+  "question": "In the survival guide 'WATER' by Jiyani, what is the active ingredient named for the iodine water purification tablets?",
+  "answer": "Tetraglycine hydroperiodide",
+  "patterns": [
+   "tetraglycine"
+  ],
+  "evidence": "purification tablets containing the active ingredient Tetraglycine Hydroperiodine,",
+  "path": "/content/zimgit-water_en_2024-08/files/Water%20(6).pdf"
+ },
+ {
+  "id": "water-08",
+  "book": "zimgit-water_en",
+  "area": "water",
+  "kind": "specific",
+  "question": "According to the fact sheet 'Distillation For Home Water Treatment', what range of production rates (gallons per day) do home stills have?",
+  "answer": "3 to 11 gallons per day",
+  "patterns": [
+   "\\b3\\b|three",
+   "\\b11\\b|eleven"
+  ],
+  "evidence": "The production rate varies from 3 to 11 gallons per day.",
+  "path": "/content/zimgit-water_en_2024-08/files/Water%20(1).pdf"
+ },
+ {
+  "id": "food-01",
+  "book": "zimgit-food-preparation_en",
+  "area": "food",
+  "kind": "common",
+  "question": "According to the FAO guide 'Traditional fermented food and beverages for improved livelihoods', kimchi (fermented cabbage) is the major food product of which country?",
+  "answer": "Republic of Korea (South Korea)",
+  "patterns": [
+   "Korea"
+  ],
+  "evidence": "Kimchi (fermented cabbage) is the major food product of the Republic of Korea.",
+  "path": "/content/zimgit-food-preparation_en_2025-04/files/Food%20Preparation%20(11).pdf"
+ },
+ {
+  "id": "food-02",
+  "book": "zimgit-food-preparation_en",
+  "area": "food",
+  "kind": "common",
+  "question": "In the 'Canning Foods' guide (PB724), at what temperature in degrees Fahrenheit are the boiling waterbath processing times given?",
+  "answer": "212 °F",
+  "patterns": [
+   "\\b212\\b"
+  ],
+  "evidence": "Processing time in boiling waterbath at 212 degrees F (100 degrees C) in minutes",
+  "path": "/content/zimgit-food-preparation_en_2025-04/files/Food%20Preparation%20(10).pdf"
+ },
+ {
+  "id": "food-03",
+  "book": "zimgit-food-preparation_en",
+  "area": "food",
+  "kind": "common",
+  "question": "In the 'Canning Foods' guide (PB724), which type of canner should be used for all meats and vegetables (low-acid foods)?",
+  "answer": "a pressure canner",
+  "patterns": [
+   "pressure"
+  ],
+  "evidence": "A pressure canner is used for all meats and vegetables.",
+  "path": "/content/zimgit-food-preparation_en_2025-04/files/Food%20Preparation%20(10).pdf"
+ },
+ {
+  "id": "food-04",
+  "book": "zimgit-food-preparation_en",
+  "area": "food",
+  "kind": "specific",
+  "question": "According to the 'Canning Foods' guide (PB724), what temperature in degrees Fahrenheit is needed to safely process low-acid foods in a pressure canner?",
+  "answer": "240 °F (116 °C)",
+  "patterns": [
+   "\\b240\\b|\\b116\\b"
+  ],
+  "evidence": "temperatures higher than boiling are needed: 240 degrees F (116 degrees C).",
+  "path": "/content/zimgit-food-preparation_en_2025-04/files/Food%20Preparation%20(10).pdf"
+ },
+ {
+  "id": "food-05",
+  "book": "zimgit-food-preparation_en",
+  "area": "food",
+  "kind": "specific",
+  "question": "In the USDA Complete Guide to Home Canning, Guide 6, the low-temperature pasteurization treatment for pickles keeps the water at 180–185°F for how many minutes?",
+  "answer": "30 minutes",
+  "patterns": [
+   "\\b30\\b|thirty"
+  ],
+  "evidence": "Heat the water enough to maintain 180° to 185°F water temperature for 30 minutes.",
+  "path": "/content/zimgit-food-preparation_en_2025-04/files/Food%20Preparation%20(12).pdf"
+ },
+ {
+  "id": "food-06",
+  "book": "zimgit-food-preparation_en",
+  "area": "food",
+  "kind": "specific",
+  "question": "According to the USDA Complete Guide to Home Canning, Guide 6, how many pounds does a bushel of cucumbers weigh?",
+  "answer": "48 pounds",
+  "patterns": [
+   "\\b48\\b"
+  ],
+  "evidence": "A bushel weighs 48 pounds and yields 16 to 24 quarts",
+  "path": "/content/zimgit-food-preparation_en_2025-04/files/Food%20Preparation%20(12).pdf"
+ },
+ {
+  "id": "food-07",
+  "book": "zimgit-food-preparation_en",
+  "area": "food",
+  "kind": "specific",
+  "question": "In the USDA Complete Guide to Home Canning, Guide 6, how many weeks do dill pickles ferment when stored at 70° to 75°F?",
+  "answer": "about 3 to 4 weeks",
+  "patterns": [
+   "\\b3\\b|three",
+   "\\b4\\b|four"
+  ],
+  "evidence": "Store where temperature is between 70° and 75°F for about 3 to 4 weeks while fermenting.",
+  "path": "/content/zimgit-food-preparation_en_2025-04/files/Food%20Preparation%20(12).pdf"
+ },
+ {
+  "id": "food-08",
+  "book": "zimgit-food-preparation_en",
+  "area": "food",
+  "kind": "specific",
+  "question": "According to the FAO guide 'Traditional fermented food and beverages for improved livelihoods', more than how many tonnes of miso are produced each year in Japan?",
+  "answer": "560,000 tonnes",
+  "patterns": [
+   "560[\\s,. ]?000|560\\s*thousand"
+  ],
+  "evidence": "More than 560 000 tonnes of miso (fermented legume product) is produced each year in Japan",
+  "path": "/content/zimgit-food-preparation_en_2025-04/files/Food%20Preparation%20(11).pdf"
+ },
+ {
+  "id": "disaster-01",
+  "book": "zimgit-post-disaster_en",
+  "area": "preparedness",
+  "kind": "common",
+  "question": "In the EPA lesson 'Water Purification by Evaporation and Condensation', what is the process through which a vapor becomes a liquid called?",
+  "answer": "condensation",
+  "patterns": [
+   "condensation"
+  ],
+  "evidence": "Condensation is the process through which a vapor becomes a liquid, and is the opposite of evaporation.",
+  "path": "/content/zimgit-post-disaster_en_2024-05/files/Emergency%20Preparedness%20(3).pdf"
+ },
+ {
+  "id": "disaster-02",
+  "book": "zimgit-post-disaster_en",
+  "area": "preparedness",
+  "kind": "common",
+  "question": "In the 'Practical Emergency Preparedness' presentation, what does the prepper abbreviation BOB stand for?",
+  "answer": "Bug out bag",
+  "patterns": [
+   "bug[\\s-]*out",
+   "bag"
+  ],
+  "evidence": "BOB – Bug out bag (portable 72-hour kit)",
+  "path": "/content/zimgit-post-disaster_en_2024-05/files/Emergency%20Preparedness%20(1).pdf"
+ },
+ {
+  "id": "disaster-03",
+  "book": "zimgit-post-disaster_en",
+  "area": "preparedness",
+  "kind": "common",
+  "question": "In the 'Practical Emergency Preparedness' presentation, what term is defined as rule by military authorities imposed on a civilian population when civil authority has broken down?",
+  "answer": "martial law",
+  "patterns": [
+   "martial\\s+law"
+  ],
+  "evidence": "Martial Law - rule by military authorities, imposed on a civilian population when civil authority has broken down",
+  "path": "/content/zimgit-post-disaster_en_2024-05/files/Emergency%20Preparedness%20(1).pdf"
+ },
+ {
+  "id": "disaster-04",
+  "book": "zimgit-post-disaster_en",
+  "area": "preparedness",
+  "kind": "specific",
+  "question": "According to FEMA, safe rooms designed to FEMA guidelines provide near-absolute protection from wind forces of up to what speed?",
+  "answer": "250 mph",
+  "patterns": [
+   "\\b250\\b"
+  ],
+  "evidence": "provide near- absolute protection from wind forces of up to 250 mph",
+  "path": "/content/zimgit-post-disaster_en_2024-05/files/Shelters%20(2).pdf"
+ },
+ {
+  "id": "disaster-05",
+  "book": "zimgit-post-disaster_en",
+  "area": "preparedness",
+  "kind": "specific",
+  "question": "In FEMA's 'Protection in the Nuclear Age' (H-20, 1985), what three major factors are listed for protection against fallout?",
+  "answer": "distance, mass, and time",
+  "patterns": [
+   "distance",
+   "mass",
+   "time"
+  ],
+  "evidence": "there are three major factors to consider: distance, mass, and time.",
+  "path": "/content/zimgit-post-disaster_en_2024-05/files/Nuclear%20Threats%20(3).pdf"
+ },
+ {
+  "id": "disaster-06",
+  "book": "zimgit-post-disaster_en",
+  "area": "preparedness",
+  "kind": "specific",
+  "question": "According to FEMA's 'Protection in the Nuclear Age' (H-20, 1985), areas close to a nuclear explosion might receive fallout within how many minutes?",
+  "answer": "15–30 minutes",
+  "patterns": [
+   "\\b15\\b",
+   "\\b30\\b"
+  ],
+  "evidence": "Areas close to a nuclear explosion might receive fallout within 15-30 minutes.",
+  "path": "/content/zimgit-post-disaster_en_2024-05/files/Nuclear%20Threats%20(3).pdf"
+ },
+ {
+  "id": "disaster-07",
+  "book": "zimgit-post-disaster_en",
+  "area": "preparedness",
+  "kind": "specific",
+  "question": "In the book 'Surviving the Unexpected Emergency', what stereotype name is given to non-preppers, who are described as foolish, docile and easily led?",
+  "answer": "Sheeple",
+  "patterns": [
+   "sheeple"
+  ],
+  "evidence": "Sheeple – This group is the non-preppers.",
+  "path": "/content/zimgit-post-disaster_en_2024-05/files/Emergency%20Preparedness%20(4).pdf"
+ },
+ {
+  "id": "disaster-08",
+  "book": "zimgit-post-disaster_en",
+  "area": "preparedness",
+  "kind": "specific",
+  "question": "In the 'Practical Emergency Preparedness' presentation, what does the abbreviation GHB stand for?",
+  "answer": "Get home bag",
+  "patterns": [
+   "get\\s+home",
+   "bag"
+  ],
+  "evidence": "GHB – Get home bag in vehicle and/or at work (24 hrs)",
+  "path": "/content/zimgit-post-disaster_en_2024-05/files/Emergency%20Preparedness%20(1).pdf"
+ }
+]

@@ -1,0 +1,630 @@
+[
+ {
+  "id": "so-01",
+  "book": "stackoverflow.com_en_all",
+  "area": "programming",
+  "kind": "common",
+  "question": "In Git, which command undoes the last local commit while keeping its changes staged in the index (and the working tree untouched)?",
+  "answer": "git reset --soft HEAD^",
+  "patterns": [
+   "reset",
+   "-{1,2}soft",
+   "HEAD(\\^|~1?)"
+  ],
+  "evidence": "If all you want to do is undo the act of committing, leaving everything else intact, use: git reset --soft HEAD^",
+  "path": "/content/stackoverflow.com_en_all_2026-07/questions/2845731/how-to-uncommit-my-last-commit-in-git"
+ },
+ {
+  "id": "so-02",
+  "book": "stackoverflow.com_en_all",
+  "area": "programming",
+  "kind": "common",
+  "question": "In plain JavaScript, after finding an element's index with indexOf, which Array method removes that element from the array in place?",
+  "answer": "splice",
+  "patterns": [
+   "splice"
+  ],
+  "evidence": "Find the index of the array element you want to remove using indexOf , and then remove that index with splice .",
+  "path": "/content/stackoverflow.com_en_all_2026-07/questions/5767325/how-can-i-remove-a-specific-item-from-an-array-in-javascript"
+ },
+ {
+  "id": "so-03",
+  "book": "stackoverflow.com_en_all",
+  "area": "programming",
+  "kind": "common",
+  "question": "In Python's os.path module, which function returns True only if a path exists and is a regular file?",
+  "answer": "os.path.isfile",
+  "patterns": [
+   "isfile"
+  ],
+  "evidence": "If you're not planning to open the file immediately, you can use os.path.isfile if you need to be sure it's a file.",
+  "path": "/content/stackoverflow.com_en_all_2026-07/questions/82831/how-do-i-check-whether-a-file-exists-without-exceptions"
+ },
+ {
+  "id": "so-04",
+  "book": "stackoverflow.com_en_all",
+  "area": "programming",
+  "kind": "specific",
+  "question": "A Webpack build breaks on Node.js 17+ with 'error:0308010C:digital envelope routines::unsupported'. Which Node option, set through the NODE_OPTIONS environment variable, works around it?",
+  "answer": "--openssl-legacy-provider",
+  "patterns": [
+   "openssl-legacy-provider"
+  ],
+  "evidence": "I was able to fix it via: export NODE_OPTIONS=--openssl-legacy-provider",
+  "path": "/content/stackoverflow.com_en_all_2026-07/questions/69394632/webpack-build-failing-with-err-ossl-evp-unsupported"
+ },
+ {
+  "id": "so-05",
+  "book": "stackoverflow.com_en_all",
+  "area": "programming",
+  "kind": "specific",
+  "question": "On Debian 12, pip refuses to install packages into the system Python because of PEP 668. Which pip configuration key, set to true under [global] in pip.conf, permanently overrides this protection?",
+  "answer": "break-system-packages",
+  "patterns": [
+   "break[-_]system[-_]packages"
+  ],
+  "evidence": "[global] break-system-packages = true",
+  "path": "/content/stackoverflow.com_en_all_2026-07/questions/75608323/how-do-i-solve-error-externally-managed-environment-every-time-i-use-pip-3"
+ },
+ {
+  "id": "so-06",
+  "book": "stackoverflow.com_en_all",
+  "area": "programming",
+  "kind": "specific",
+  "question": "In Python 3.13, which function in the sys module can you call to check whether the GIL is enabled in the running (possibly free-threaded) interpreter?",
+  "answer": "sys._is_gil_enabled()",
+  "patterns": [
+   "_?is_gil_enabled"
+  ],
+  "evidence": "You can check it with sys._is_gil_enabled()",
+  "path": "/content/stackoverflow.com_en_all_2026-07/questions/79122522/how-to-disable-the-gil-in-python3-13"
+ },
+ {
+  "id": "so-07",
+  "book": "stackoverflow.com_en_all",
+  "area": "programming",
+  "kind": "recent",
+  "question": "In Spring Boot 4, @DataJpaTest can no longer be resolved with only spring-boot-starter-test. Which test starter dependency must be added to get it?",
+  "answer": "spring-boot-starter-data-jpa-test",
+  "patterns": [
+   "spring-boot-starter-data-jpa-test"
+  ],
+  "evidence": "Dependency: spring-boot-starter-data-jpa-test",
+  "path": "/content/stackoverflow.com_en_all_2026-07/questions/79853750/cannot-import-datajpatest-on-spring-boot-4-test"
+ },
+ {
+  "id": "so-08",
+  "book": "stackoverflow.com_en_all",
+  "area": "programming",
+  "kind": "recent",
+  "question": "In Tailwind CSS v4, the tailwindcss package can no longer be used directly as a PostCSS plugin. Which npm package provides the PostCSS plugin instead?",
+  "answer": "@tailwindcss/postcss",
+  "patterns": [
+   "@?tailwindcss/postcss"
+  ],
+  "evidence": "in v4 the PostCSS plugin lives in a dedicated @tailwindcss/postcss package.",
+  "path": "/content/stackoverflow.com_en_all_2026-07/questions/79414988/internal-server-error-postcss-it-looks-like-you-re-trying-to-use-tailwindcss-d"
+ },
+ {
+  "id": "su-01",
+  "book": "superuser.com_en_all",
+  "area": "computing",
+  "kind": "common",
+  "question": "Which tool built into Windows 7 through 11 (no download needed) lets you search the Associated Handles of all processes to find which process is locking a file?",
+  "answer": "Resource Monitor (resmon.exe)",
+  "patterns": [
+   "resource\\s*monitor|resmon"
+  ],
+  "evidence": "You can use the Resource Monitor for this which comes built-in with Windows 7, 8, 10 and 11!",
+  "path": "/content/superuser.com_en_all_2026-10/questions/117902/find-out-which-process-is-locking-a-file-or-folder-in-windows"
+ },
+ {
+  "id": "su-02",
+  "book": "superuser.com_en_all",
+  "area": "computing",
+  "kind": "common",
+  "question": "On macOS, which com.apple.finder defaults key do you set to TRUE (then restart Finder) to make Finder show hidden files?",
+  "answer": "AppleShowAllFiles",
+  "patterns": [
+   "AppleShowAllFiles"
+  ],
+  "evidence": "Open a Terminal and enter: defaults write com.apple.finder AppleShowAllFiles TRUE Then, relaunch Finder by typing: killall Finder",
+  "path": "/content/superuser.com_en_all_2026-10/questions/53383/how-can-i-show-hidden-files-folders-in-finder"
+ },
+ {
+  "id": "su-03",
+  "book": "superuser.com_en_all",
+  "area": "computing",
+  "kind": "common",
+  "question": "What is the built-in Windows keyboard shortcut that locks the screen immediately?",
+  "answer": "Windows key + L",
+  "patterns": [
+   "win(dows)?(\\s*(logo\\s*)?key)?\\s*\\+\\s*L\\b"
+  ],
+  "evidence": "Windows + L locks the screen immediately.",
+  "path": "/content/superuser.com_en_all_2026-10/questions/344177/what-s-the-fastest-way-to-lock-your-screen"
+ },
+ {
+  "id": "su-04",
+  "book": "superuser.com_en_all",
+  "area": "computing",
+  "kind": "specific",
+  "question": "To get the Windows 10-style full context menu back in Windows 11 File Explorer, you create an empty InprocServer32 key under HKCU\\Software\\Classes\\CLSID for which CLSID?",
+  "answer": "{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}",
+  "patterns": [
+   "86ca1aa0-34aa-4e8b-a509-50c905bae2a2"
+  ],
+  "evidence": "reg add HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32 /f /ve",
+  "path": "/content/superuser.com_en_all_2026-10/questions/1674122/how-can-i-revert-to-the-old-context-menu-in-windows-11"
+ },
+ {
+  "id": "su-05",
+  "book": "superuser.com_en_all",
+  "area": "computing",
+  "kind": "specific",
+  "question": "Which DWORD value under HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem must be set to 1 to enable paths longer than 260 characters on Windows 10/11?",
+  "answer": "LongPathsEnabled",
+  "patterns": [
+   "LongPathsEnabled"
+  ],
+  "evidence": "[HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\FileSystem] \"LongPathsEnabled\"=dword:00000001",
+  "path": "/content/superuser.com_en_all_2026-10/questions/1807770/how-to-enable-long-paths-on-windows-11-home"
+ },
+ {
+  "id": "su-06",
+  "book": "superuser.com_en_all",
+  "area": "computing",
+  "kind": "specific",
+  "question": "With ffmpeg, which option relocates the moov atom to the start of an MP4 file so a browser can begin playback before the file is fully downloaded?",
+  "answer": "-movflags +faststart",
+  "patterns": [
+   "movflags",
+   "faststart"
+  ],
+  "evidence": "ffmpeg -i input.mp4 -codec copy -map 0 -movflags +faststart output.mp4",
+  "path": "/content/superuser.com_en_all_2026-10/questions/606653/ffmpeg-converting-media-type-aswell-as-relocating-moov-atom"
+ },
+ {
+  "id": "su-07",
+  "book": "superuser.com_en_all",
+  "area": "computing",
+  "kind": "recent",
+  "question": "Windows 11 24H2 and 25H2 share a servicing branch; the 25H2 features stay disabled until a small enablement package is installed. What is that enablement package's KB number?",
+  "answer": "KB5054156",
+  "patterns": [
+   "5054156"
+  ],
+  "evidence": "The code remains disabled on the device until it receives the enablement package (KB5054156).",
+  "path": "/content/superuser.com_en_all_2026-10/questions/1926881/windows-11-pro-is-stuck-on-24h2-and-does-not-offer-25h2-even-with-get-the-late"
+ },
+ {
+  "id": "su-08",
+  "book": "superuser.com_en_all",
+  "area": "computing",
+  "kind": "recent",
+  "question": "To disable the physical Copilot key on a Windows 11 laptop with PowerToys Keyboard Manager, you remap a shortcut made of left Win + left Shift + which function key?",
+  "answer": "F23",
+  "patterns": [
+   "\\bF23\\b"
+  ],
+  "evidence": "remap Win (Left) + Shift (Left) + F23 to \"Disable\"",
+  "path": "/content/superuser.com_en_all_2026-10/questions/1936426/how-do-i-disable-a-physical-copilot-button"
+ },
+ {
+  "id": "sf-01",
+  "book": "serverfault.com_en_all",
+  "area": "sysadmin",
+  "kind": "common",
+  "question": "After editing a systemd unit file, which systemctl command must you run so systemd reloads unit files before restarting the service?",
+  "answer": "systemctl daemon-reload",
+  "patterns": [
+   "daemon-reload"
+  ],
+  "evidence": "After you make changes to your unit file, you should run systemctl daemon-reload , as outlined here .",
+  "path": "/content/serverfault.com_en_all_2026-10/questions/700862/do-systemd-unit-files-have-to-be-reloaded-when-modified"
+ },
+ {
+  "id": "sf-02",
+  "book": "serverfault.com_en_all",
+  "area": "sysadmin",
+  "kind": "common",
+  "question": "Which nginx directive must be increased to stop '413 Request Entity Too Large' errors on large uploads?",
+  "answer": "client_max_body_size",
+  "patterns": [
+   "client_max_body_size"
+  ],
+  "evidence": "Search for this variable: client_max_body_size . If you find it, just increase its size to 100M, for example.",
+  "path": "/content/serverfault.com_en_all_2026-10/questions/814767/413-request-entity-too-large-in-nginx-with-client-max-body-size-set"
+ },
+ {
+  "id": "sf-03",
+  "book": "serverfault.com_en_all",
+  "area": "sysadmin",
+  "kind": "common",
+  "question": "Which TCP port must be open in a firewall to allow Windows Remote Desktop (RDP) connections by default?",
+  "answer": "3389",
+  "patterns": [
+   "\\b3389\\b"
+  ],
+  "evidence": "Remote Desktop requires TCP port 3389 to be open.",
+  "path": "/content/serverfault.com_en_all_2026-10/questions/12005/what-port-should-i-open-to-allow-remote-desktop"
+ },
+ {
+  "id": "sf-04",
+  "book": "serverfault.com_en_all",
+  "area": "sysadmin",
+  "kind": "specific",
+  "question": "What is the default value, in bytes, of Postfix's message_size_limit parameter?",
+  "answer": "10240000",
+  "patterns": [
+   "10[,. ]?240[,. ]?000"
+  ],
+  "evidence": "message_size_limit (default: 10240000) The maximal size in bytes of a message, including envelope information.",
+  "path": "/content/serverfault.com_en_all_2026-10/questions/327416/changing-the-maximum-mail-size-in-postfix"
+ },
+ {
+  "id": "sf-05",
+  "book": "serverfault.com_en_all",
+  "area": "sysadmin",
+  "kind": "specific",
+  "question": "Which ssh-keygen option removes all keys belonging to a given hostname from a known_hosts file (useful for hashed hosts)?",
+  "answer": "ssh-keygen -R hostname",
+  "patterns": [
+   "(^|[\\s`'\"])(?-i:-R)\\b"
+  ],
+  "evidence": "-R hostname Removes all keys belonging to hostname from a known_hosts file.",
+  "path": "/content/serverfault.com_en_all_2026-10/questions/633109/how-to-properly-remove-an-old-ssh-key"
+ },
+ {
+  "id": "sf-06",
+  "book": "serverfault.com_en_all",
+  "area": "sysadmin",
+  "kind": "specific",
+  "question": "By default nginx silently drops HTTP request headers whose names contain underscores. Which directive must be turned on to keep them?",
+  "answer": "underscores_in_headers on",
+  "patterns": [
+   "underscores_in_headers"
+  ],
+  "evidence": "If you do not explicitly set underscores_in_headers on; , NGINX will silently drop HTTP headers with underscores",
+  "path": "/content/serverfault.com_en_all_2026-10/questions/855720/how-to-prevent-haproxy-from-dropping-http-headers-with-underscores"
+ },
+ {
+  "id": "sf-07",
+  "book": "serverfault.com_en_all",
+  "area": "sysadmin",
+  "kind": "recent",
+  "question": "On Ubuntu 24.04, OpenSSH may be started through systemd socket activation, so ListenAddress in sshd_config is not enough. Which parameter of the ssh.socket unit must be edited to change what address/port it listens on?",
+  "answer": "ListenStream=",
+  "patterns": [
+   "ListenStream"
+  ],
+  "evidence": "If you have an ssh.socket or sshd.socket unit active, you will need to systemctl edit --full that unit and edit its ListenStream= parameter.",
+  "path": "/content/serverfault.com_en_all_2026-10/questions/1171257/ubuntu-24-04-i-am-unable-to-disable-ipv6-ssh-access"
+ },
+ {
+  "id": "sf-08",
+  "book": "serverfault.com_en_all",
+  "area": "sysadmin",
+  "kind": "recent",
+  "question": "In PostgreSQL 17's client library libpq (libpq5 on Debian trixie), what is the name of the function for changing a role's password?",
+  "answer": "PQchangePassword",
+  "patterns": [
+   "PQchangePassword"
+  ],
+  "evidence": "The function is called PQchangePassword (and the library is called libpq5).",
+  "path": "/content/serverfault.com_en_all_2026-10/questions/1198765/debian-trixie-libpg5-missing-pgchangepassword"
+ },
+ {
+  "id": "unix-01",
+  "book": "unix.stackexchange.com_en_all",
+  "area": "linux",
+  "kind": "common",
+  "question": "Which GNU tar option makes tar extract an archive's contents into a specified target directory instead of the current directory?",
+  "answer": "-C (--directory)",
+  "patterns": [
+   "(^|[\\s`'\"])(?-i:-C)\\b|-{1,2}directory|-{1,2}cd\\b"
+  ],
+  "evidence": "tar -zxvf path_to_file -C output_directory",
+  "path": "/content/unix.stackexchange.com_en_all_2026-10/questions/145342/how-do-i-use-gunzip-and-tar-to-extract-my-tar-gz-file-to-the-specific-director"
+ },
+ {
+  "id": "unix-02",
+  "book": "unix.stackexchange.com_en_all",
+  "area": "linux",
+  "kind": "common",
+  "question": "On an Ubuntu system using systemd-resolved, which loopback IP address appears as the nameserver in /etc/resolv.conf (the local stub resolver)?",
+  "answer": "127.0.0.53",
+  "patterns": [
+   "127\\.0\\.0\\.53"
+  ],
+  "evidence": "The presence of nameserver 127.0.0.53 in /etc/resolv.conf suggests the actual domain name resolving is done by systemd-resolved",
+  "path": "/content/unix.stackexchange.com_en_all_2026-10/questions/797482/ubuntu-25-04-not-using-dhcp-dns-server"
+ },
+ {
+  "id": "unix-03",
+  "book": "unix.stackexchange.com_en_all",
+  "area": "linux",
+  "kind": "common",
+  "question": "In a POSIX shell without pipefail set, the exit status of a pipeline such as 'cmd1 | cmd2' is the exit status of which command?",
+  "answer": "the last (right-hand) command",
+  "patterns": [
+   "last|right[- ]?(hand|most)|cmd2"
+  ],
+  "evidence": "The exit status of a pipe is the exit status of the right-hand command.",
+  "path": "/content/unix.stackexchange.com_en_all_2026-10/questions/366256/bash-exit-status-used-with-pipe"
+ },
+ {
+  "id": "unix-04",
+  "book": "unix.stackexchange.com_en_all",
+  "area": "linux",
+  "kind": "specific",
+  "question": "In bash, which array variable holds the exit status of every command in the most recently executed pipeline?",
+  "answer": "PIPESTATUS",
+  "patterns": [
+   "PIPESTATUS"
+  ],
+  "evidence": "you can get the status of every component of the pipeline using the variable PIPESTATUS (bash, mksh) or pipestatus (zsh)",
+  "path": "/content/unix.stackexchange.com_en_all_2026-10/questions/366256/bash-exit-status-used-with-pipe"
+ },
+ {
+  "id": "unix-05",
+  "book": "unix.stackexchange.com_en_all",
+  "area": "linux",
+  "kind": "specific",
+  "question": "Which loginctl subcommand makes a user's systemd user services start at boot and keeps them running after the user logs out?",
+  "answer": "loginctl enable-linger <user>",
+  "patterns": [
+   "enable-linger"
+  ],
+  "evidence": "# loginctl enable-linger <user> This will cause your user services to be started on boot, and for logind to keep them around after you logout",
+  "path": "/content/unix.stackexchange.com_en_all_2026-10/questions/396522/make-user-systemd-service-persistent"
+ },
+ {
+  "id": "unix-06",
+  "book": "unix.stackexchange.com_en_all",
+  "area": "linux",
+  "kind": "specific",
+  "question": "Which Linux kernel command-line parameter disables systemd's Predictable Network Interface Names, bringing back names like eth0?",
+  "answer": "net.ifnames=0",
+  "patterns": [
+   "net\\.ifnames\\s*=\\s*0"
+  ],
+  "evidence": "The net.ifnames=0 is a kernel parameter that disables the Predictable Network Interface renaming behavior.",
+  "path": "/content/unix.stackexchange.com_en_all_2026-10/questions/637295/linux-kernel-parameters-what-is-the-difference-of-net-ifnames-0-and-biosdevnam"
+ },
+ {
+  "id": "unix-07",
+  "book": "unix.stackexchange.com_en_all",
+  "area": "linux",
+  "kind": "recent",
+  "question": "Which long-standing APT command for listing and adding repository signing keys was removed in Debian 13 (trixie)?",
+  "answer": "apt-key",
+  "patterns": [
+   "apt-key"
+  ],
+  "evidence": "apt-key , along with /etc/apt/trusted.gpg.d/ , were removed because they behave like global variables.",
+  "path": "/content/unix.stackexchange.com_en_all_2026-10/questions/805005/apt-key-is-removed-in-debian-13-how-to-list-keys"
+ },
+ {
+  "id": "unix-08",
+  "book": "unix.stackexchange.com_en_all",
+  "area": "linux",
+  "kind": "recent",
+  "question": "On Fedora 41, the default package manager's history command does not show updates installed through GNOME Software, because PackageKit still uses the previous major version of DNF. Which command shows that history instead?",
+  "answer": "dnf4 history",
+  "patterns": [
+   "dnf4\\s+history"
+  ],
+  "evidence": "The dnf4 command is still available in Fedora 41, so you can get the GNOME Software history with dnf4 history :",
+  "path": "/content/unix.stackexchange.com_en_all_2026-10/questions/793710/where-can-i-find-update-logs-in-fedora-41"
+ },
+ {
+  "id": "dba-01",
+  "book": "dba.stackexchange.com_en_all",
+  "area": "databases",
+  "kind": "common",
+  "question": "Which postgresql.conf parameter must be changed (e.g. to '*') so PostgreSQL accepts TCP connections on all network interfaces, in addition to a matching pg_hba.conf entry?",
+  "answer": "listen_addresses",
+  "patterns": [
+   "listen_addresses"
+  ],
+  "evidence": "All you should need is: listen_addresses = '*' and then to modify pg_hba.conf to permit connections from the desired source.",
+  "path": "/content/dba.stackexchange.com_en_all_2026-10/questions/61970/do-i-need-to-set-tcpip-socket-true-to-allow-remote-connections-to-a-postgresql"
+ },
+ {
+  "id": "dba-02",
+  "book": "dba.stackexchange.com_en_all",
+  "area": "databases",
+  "kind": "common",
+  "question": "In MySQL, which SQL statement, followed by a connection id taken from the process list, terminates that client connection?",
+  "answer": "KILL",
+  "patterns": [
+   "\\bKILL\\b"
+  ],
+  "evidence": "mysql -NBe \"SELECT CONCAT('KILL ', id, ';') FROM information_schema.processlist WHERE user = 'some_username';\" | mysql -vv",
+  "path": "/content/dba.stackexchange.com_en_all_2026-10/questions/7440/how-can-i-disconnect-clients-from-mysql"
+ },
+ {
+  "id": "dba-03",
+  "book": "dba.stackexchange.com_en_all",
+  "area": "databases",
+  "kind": "common",
+  "question": "By default, what kind of TCP port do SQL Server named instances (including SQL Server Express) listen on, as opposed to the fixed port 1433 of a default instance?",
+  "answer": "dynamic ports",
+  "patterns": [
+   "dynamic"
+  ],
+  "evidence": "By default, named instances (including SQL Server Express) use dynamic ports.",
+  "path": "/content/dba.stackexchange.com_en_all_2026-10/questions/261770/why-sql-server-port-number-is-not-default-1433"
+ },
+ {
+  "id": "dba-04",
+  "book": "dba.stackexchange.com_en_all",
+  "area": "databases",
+  "kind": "specific",
+  "question": "In SQL Server Management Studio or sqlcmd, what prefix do you put before the server name to connect via the Dedicated Admin Connection (DAC)?",
+  "answer": "admin:",
+  "patterns": [
+   "\\badmin:"
+  ],
+  "evidence": "By using the admin: prefix you are defining that you want to connect to SQL Server instance by using Dedicate Admin Connection (DAC).",
+  "path": "/content/dba.stackexchange.com_en_all_2026-10/questions/214472/admin-prefix-before-the-servername-while-connecting-to-db-engine-query-in-ms-s"
+ },
+ {
+  "id": "dba-05",
+  "book": "dba.stackexchange.com_en_all",
+  "area": "databases",
+  "kind": "specific",
+  "question": "What is the maximum length of an identifier in a default PostgreSQL build, beyond which names are truncated?",
+  "answer": "63 bytes",
+  "patterns": [
+   "\\b63\\b"
+  ],
+  "evidence": "The upper limit of identifier length is 63 bytes and can be increased by recompiling PostgreSQL.",
+  "path": "/content/dba.stackexchange.com_en_all_2026-10/questions/311471/notice-identifier-will-be-truncated-in-psql-when-i-try-alter-system-set"
+ },
+ {
+  "id": "dba-06",
+  "book": "dba.stackexchange.com_en_all",
+  "area": "databases",
+  "kind": "specific",
+  "question": "PostgreSQL refuses to start with 'data directory ... has invalid permissions'. Which two octal permission modes does it accept for the data directory?",
+  "answer": "0700 or 0750",
+  "patterns": [
+   "\\b0?700\\b",
+   "\\b0?750\\b"
+  ],
+  "evidence": "DETAIL: Permissions should be u=rwx (0700) or u=rwx,g=rx (0750).",
+  "path": "/content/dba.stackexchange.com_en_all_2026-10/questions/349219/unable-to-restart-postgresql-after-automatic-shutdown"
+ },
+ {
+  "id": "dba-07",
+  "book": "dba.stackexchange.com_en_all",
+  "area": "databases",
+  "kind": "recent",
+  "question": "On a fresh SQL Server 2025 install (Standard Developer edition), all Maintenance Plan Wizard jobs fail. Which SQL Server feature, added by re-running setup, fixed it?",
+  "answer": "Integration Services (SSIS)",
+  "patterns": [
+   "integration\\s+services|\\bSSIS\\b"
+  ],
+  "evidence": "I ended up going back to the SQL Server 2025 setup/installer and chose a new option: \"Integration Services\" - that fixed it.",
+  "path": "/content/dba.stackexchange.com_en_all_2026-10/questions/349443/maintenance-plan-wizard-jobs-all-error-in-sql-server-2025-rtm"
+ },
+ {
+  "id": "dba-08",
+  "book": "dba.stackexchange.com_en_all",
+  "area": "databases",
+  "kind": "recent",
+  "question": "When running the SQL Server 2025 Linux container image, what value of the MSSQL_PID environment variable selects the new Standard Developer edition?",
+  "answer": "developerstandard",
+  "patterns": [
+   "developer[-_ ]?standard"
+  ],
+  "evidence": "-e \"MSSQL_PID=developerstandard\" -p 1433:1433",
+  "path": "/content/dba.stackexchange.com_en_all_2026-10/questions/346863/can-standard-developer-edition-be-used-in-docker"
+ },
+ {
+  "id": "sec-01",
+  "book": "security.stackexchange.com_en_all",
+  "area": "security",
+  "kind": "common",
+  "question": "Which cookie attribute makes a cookie inaccessible to JavaScript, so an attacker exploiting XSS cannot read it via document.cookie?",
+  "answer": "HttpOnly",
+  "patterns": [
+   "http[-_ ]?only"
+  ],
+  "evidence": "HttpOnly makes the cookie unacessible from JavaScript.",
+  "path": "/content/security.stackexchange.com_en_all_2026-10/questions/174018/are-httponly-or-secure-flags-needed-if-no-login"
+ },
+ {
+  "id": "sec-02",
+  "book": "security.stackexchange.com_en_all",
+  "area": "security",
+  "kind": "common",
+  "question": "What is the name of the HTTP response header a server sends to instruct browsers to connect to the domain only over HTTPS for a given max-age?",
+  "answer": "Strict-Transport-Security",
+  "patterns": [
+   "strict[- ]transport[- ]security"
+  ],
+  "evidence": "The important header field of HSTS that allows client to communicate over HTTPS to the server domains and subdomains is Strict-Transport-Security:max-age = \"value\"",
+  "path": "/content/security.stackexchange.com_en_all_2026-10/questions/70931/sslstrip-vs-hsts"
+ },
+ {
+  "id": "sec-03",
+  "book": "security.stackexchange.com_en_all",
+  "area": "security",
+  "kind": "common",
+  "question": "Which nmap command-line option performs a TCP SYN (half-open) scan?",
+  "answer": "-sS",
+  "patterns": [
+   "(^|[\\s`'\"(])(?-i:-sS)\\b"
+  ],
+  "evidence": "A common misconception is that the SYN scan ( -sS ) is \"more stealthy\" than the TCP Connect scan ( -sT ).",
+  "path": "/content/security.stackexchange.com_en_all_2026-10/questions/31174/why-does-an-nmap-st-scan-show-ports-filtered-but-ss-shows-ports-closed"
+ },
+ {
+  "id": "sec-04",
+  "book": "security.stackexchange.com_en_all",
+  "area": "security",
+  "kind": "specific",
+  "question": "Which nmap flag makes normal output show why each port was labelled open, closed or filtered (e.g. syn-ack, reset, port-unreach)?",
+  "answer": "--reason",
+  "patterns": [
+   "-{1,2}reason"
+  ],
+  "evidence": "This information can also be viewed in \"normal\" output by using the --reason flag or setting -d for debugging.",
+  "path": "/content/security.stackexchange.com_en_all_2026-10/questions/31174/why-does-an-nmap-st-scan-show-ports-filtered-but-ss-shows-ports-closed"
+ },
+ {
+  "id": "sec-05",
+  "book": "security.stackexchange.com_en_all",
+  "area": "security",
+  "kind": "specific",
+  "question": "Which cookie name prefix prevents a cookie from being set across domains, so a compromised subdomain cannot plant it for the parent domain?",
+  "answer": "__Host-",
+  "patterns": [
+   "__Host-?"
+  ],
+  "evidence": "Fot this, you can actually use the __Host- cookie prefix .",
+  "path": "/content/security.stackexchange.com_en_all_2026-10/questions/252365/would-same-origin-cookies-make-sense"
+ },
+ {
+  "id": "sec-06",
+  "book": "security.stackexchange.com_en_all",
+  "area": "security",
+  "kind": "specific",
+  "question": "Which RFC defines the TLS Feature extension for X.509 certificates that can tell clients to enforce OCSP stapling (Must-Staple)?",
+  "answer": "RFC 7633",
+  "patterns": [
+   "7633"
+  ],
+  "evidence": "there's the TLS Features extension (RFC 7633) for X.509 certificates which can tell clients to enforce stapling",
+  "path": "/content/security.stackexchange.com_en_all_2026-10/questions/281849/let-s-encrypt-stopping-ocsp-and-using-crl-s-instead-what-about-stapling"
+ },
+ {
+  "id": "sec-07",
+  "book": "security.stackexchange.com_en_all",
+  "area": "security",
+  "kind": "recent",
+  "question": "Under the schedule for shrinking public TLS certificate lifetimes, what maximum validity (in days) will public certificates have as of March 2029?",
+  "answer": "47 days",
+  "patterns": [
+   "\\b47\\b"
+  ],
+  "evidence": "the trend is clearly towards short-lived public certificates (47 days as of March 2029).",
+  "path": "/content/security.stackexchange.com_en_all_2026-10/questions/281849/let-s-encrypt-stopping-ocsp-and-using-crl-s-instead-what-about-stapling"
+ },
+ {
+  "id": "sec-08",
+  "book": "security.stackexchange.com_en_all",
+  "area": "security",
+  "kind": "recent",
+  "question": "After the 2025 npm supply-chain attacks, which pnpm setting can be used so that newly published package versions are only installed after a certain amount of time has passed?",
+  "answer": "minimumReleaseAge",
+  "patterns": [
+   "minimum[-_ ]?release[-_ ]?age"
+  ],
+  "evidence": "Examples: minimumReleaseAge in pnpm npmMinimalAgeGate option in yarn cooldown option GitHub Dependabot",
+  "path": "/content/security.stackexchange.com_en_all_2026-10/questions/282148/is-it-wise-to-skip-frequent-npm-dependency-updates-in-light-of-recent-supply-c"
+ }
+]

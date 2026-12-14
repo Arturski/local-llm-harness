@@ -38,6 +38,7 @@ cat > "$PLIST" <<PL
     <string>-o</string><string>ServerAliveCountMax=3</string>
     <string>-L</string><string>127.0.0.1:11435:127.0.0.1:11435</string>
     <string>-L</string><string>127.0.0.1:3300:127.0.0.1:3000</string>
+    <string>-L</string><string>127.0.0.1:8090:127.0.0.1:8090</string>
     <string>$HOST</string>
   </array>
   <key>RunAtLoad</key><true/>

@@ -1,0 +1,628 @@
+[
+ {
+  "id": "crypto-01",
+  "book": "crypto.stackexchange.com_en_all",
+  "area": "cryptography",
+  "kind": "common",
+  "question": "What is the block size of AES, in bits?",
+  "answer": "128 bits",
+  "patterns": [
+   "\\b128\\b"
+  ],
+  "evidence": "For AES the block size is 128 bits or 16 bytes.",
+  "path": "/content/crypto.stackexchange.com_en_all_2026-10/questions/31632/what-is-the-difference-between-key-size-and-block-size-for-aes"
+ },
+ {
+  "id": "crypto-02",
+  "book": "crypto.stackexchange.com_en_all",
+  "area": "cryptography",
+  "kind": "common",
+  "question": "How many rounds does AES use with a 256-bit key?",
+  "answer": "14",
+  "patterns": [
+   "\\b14\\b|fourteen"
+  ],
+  "evidence": "The number of rounds is 10, 12 or 14 for the 128, 192 and 256 bit key size respectively.",
+  "path": "/content/crypto.stackexchange.com_en_all_2026-10/questions/31632/what-is-the-difference-between-key-size-and-block-size-for-aes"
+ },
+ {
+  "id": "crypto-03",
+  "book": "crypto.stackexchange.com_en_all",
+  "area": "cryptography",
+  "kind": "common",
+  "question": "What is the output size of the SHA-1 hash function, in bits?",
+  "answer": "160 bits",
+  "patterns": [
+   "\\b160\\b"
+  ],
+  "evidence": "in the case of the 160 output bits of SHA-1",
+  "path": "/content/crypto.stackexchange.com_en_all_2026-10/questions/44131/what-is-the-new-attack-on-sha-1-shattered-and-how-does-it-work"
+ },
+ {
+  "id": "crypto-04",
+  "book": "crypto.stackexchange.com_en_all",
+  "area": "cryptography",
+  "kind": "specific",
+  "question": "In the original GCM specification by McGrew and Viega, what is the maximum plaintext length, in bits?",
+  "answer": "2^39 - 256 bits",
+  "patterns": [
+   "2\\s*\\^\\s*\\{?\\s*39\\s*\\}?\\s*-\\s*256"
+  ],
+  "evidence": "specifies the plaintext size to be between $0$ and $2^{39}-256$ bits",
+  "path": "/content/crypto.stackexchange.com_en_all_2026-10/questions/22641/is-there-a-strong-cryptographic-reason-for-gcm-s-2-39-256-bit-limit"
+ },
+ {
+  "id": "crypto-05",
+  "book": "crypto.stackexchange.com_en_all",
+  "area": "cryptography",
+  "kind": "specific",
+  "question": "What was the attack complexity (number of SHA-1 calls) of the collision attack in Wang et al.'s paper \"Finding Collisions in the Full SHA-1\" (CRYPTO 2005)?",
+  "answer": "2^69",
+  "patterns": [
+   "2\\s*\\^\\s*\\{?\\s*69\\b"
+  ],
+  "evidence": "The 4th paper presented an attack in $2^{69}$ calls showing the weaknesses of SHA-1.",
+  "path": "/content/crypto.stackexchange.com_en_all_2026-10/questions/44131/what-is-the-new-attack-on-sha-1-shattered-and-how-does-it-work"
+ },
+ {
+  "id": "crypto-06",
+  "book": "crypto.stackexchange.com_en_all",
+  "area": "cryptography",
+  "kind": "specific",
+  "question": "To what complexity did the \"SHA-1 is a Shambles\" researchers reduce the chosen-prefix collision attack on SHA-1?",
+  "answer": "2^61.2",
+  "patterns": [
+   "2\\s*\\^\\s*\\{?\\s*61\\.2"
+  ],
+  "evidence": "The Shambles' researches reduced the collision to $2^{61.2}$",
+  "path": "/content/crypto.stackexchange.com_en_all_2026-10/questions/76917/can-i-replace-sha-1-with-sha-512-160-to-address-shambles"
+ },
+ {
+  "id": "crypto-07",
+  "book": "crypto.stackexchange.com_en_all",
+  "area": "cryptography",
+  "kind": "recent",
+  "question": "Which proposed alternative to Poly1305, using 112-bit tags, is reported to achieve a 1.5 to 2.0x speed-up at the same security level as Poly1305?",
+  "answer": "Poly1163",
+  "patterns": [
+   "poly\\s*-?\\s*1163"
+  ],
+  "evidence": "Most notably, Poly1163 with 112-bit tags achieves a 1.5 to 2.0x speed-up at the same security level as Poly1305",
+  "path": "/content/crypto.stackexchange.com_en_all_2026-10/questions/117662/why-clamp-poly1305"
+ },
+ {
+  "id": "crypto-08",
+  "book": "crypto.stackexchange.com_en_all",
+  "area": "cryptography",
+  "kind": "recent",
+  "question": "What is the IACR ePrint number of the August 2026 paper \"Quasipolynomial Cryptanalysis of the McEliece Cryptosystem (or: PIR Meets McEliece)\" by Ghoshal, Ishai, Jain and Sun?",
+  "answer": "2026/1630",
+  "patterns": [
+   "2026\\s*/\\s*1630"
+  ],
+  "evidence": "IACR ePrint 2026/1630, August 2026.",
+  "path": "/content/crypto.stackexchange.com_en_all_2026-10/questions/119848/how-serious-is-the-new-quasipolynomial-distinguisher-and-heuristic-decryption-"
+ },
+ {
+  "id": "math-01",
+  "book": "math.stackexchange.com_en_all",
+  "area": "mathematics",
+  "kind": "common",
+  "question": "What is the derivative of sin(x) with respect to x?",
+  "answer": "cos(x)",
+  "patterns": [
+   "\\bcos\\s*\\{?\\s*\\(?\\s*x"
+  ],
+  "evidence": "Proof of the derivative of $\\sin{x}$ is $\\cos{x}$",
+  "path": "/content/math.stackexchange.com_en_all_2026-08/questions/3962771/proof-of-the-derivative-of-sin-x-is-cos-x"
+ },
+ {
+  "id": "math-02",
+  "book": "math.stackexchange.com_en_all",
+  "area": "mathematics",
+  "kind": "common",
+  "question": "What is the exact value of the sum of 1/n^2 over all positive integers n (the Basel problem)?",
+  "answer": "pi^2/6",
+  "patterns": [
+   "(\\\\?pi|π)\\s*(\\^\\s*\\{?\\s*2\\s*\\}?|²)\\s*\\}?\\s*(/|\\{)\\s*6|frac\\s*\\{\\s*\\\\pi\\s*\\^\\s*\\{?2\\}?\\s*\\}\\s*\\{\\s*6"
+  ],
+  "evidence": "its famous solution $$ \\sum_{n=1}^{\\infty}{\\frac{1}{n^2}} = \\frac{\\pi^2}{6}. $$",
+  "path": "/content/math.stackexchange.com_en_all_2026-08/questions/5041398/did-euler-guess-the-basel-problems-solution-to-be-frac-pi-2-6"
+ },
+ {
+  "id": "math-03",
+  "book": "math.stackexchange.com_en_all",
+  "area": "mathematics",
+  "kind": "common",
+  "question": "What is the smallest Carmichael number?",
+  "answer": "561",
+  "patterns": [
+   "\\b561\\b"
+  ],
+  "evidence": "$561$ is the smallest Carmichael number .",
+  "path": "/content/math.stackexchange.com_en_all_2026-08/questions/3450315/what-s-the-number-theoretic-significance-of-561"
+ },
+ {
+  "id": "math-04",
+  "book": "math.stackexchange.com_en_all",
+  "area": "mathematics",
+  "kind": "specific",
+  "question": "Which Mersenne prime was announced in January 2016 as the new largest known prime?",
+  "answer": "M74207281 (2^74207281 - 1)",
+  "patterns": [
+   "74,?207,?281"
+  ],
+  "evidence": "latest largest prime number discovery (M74207281)",
+  "path": "/content/math.stackexchange.com_en_all_2026-08/questions/1624824/new-largest-prime-number-discovery-what-s-all-the-fuss"
+ },
+ {
+  "id": "math-05",
+  "book": "math.stackexchange.com_en_all",
+  "area": "mathematics",
+  "kind": "specific",
+  "question": "What is the prime factorization of 2·3·5·7·11·13 + 1 = 30031 (a counterexample to \"Euclid numbers are always prime\")?",
+  "answer": "59 × 509",
+  "patterns": [
+   "\\b59\\b",
+   "\\b509\\b"
+  ],
+  "evidence": "$2 3 5 7 11*13+1 = 59 * 509$",
+  "path": "/content/math.stackexchange.com_en_all_2026-08/questions/1624824/new-largest-prime-number-discovery-what-s-all-the-fuss"
+ },
+ {
+  "id": "math-06",
+  "book": "math.stackexchange.com_en_all",
+  "area": "mathematics",
+  "kind": "specific",
+  "question": "In the integral-based (Beukers-style) proof that zeta(3) is irrational, using integrals of the form I_n = ∫ P_n(x) f(x) dx over [-1, 1], what kind of polynomial is P_n?",
+  "answer": "A Legendre polynomial",
+  "patterns": [
+   "legendre"
+  ],
+  "evidence": "where $P_n$ is a Legendre polynomial",
+  "path": "/content/math.stackexchange.com_en_all_2026-08/questions/281677/how-does-one-prove-that-zeta-3-is-irrational"
+ },
+ {
+  "id": "math-07",
+  "book": "math.stackexchange.com_en_all",
+  "area": "mathematics",
+  "kind": "recent",
+  "question": "Which mathematician wrote \"Optimality of Gerver's Sofa\", the work that solved the moving sofa problem?",
+  "answer": "Jineon Baek",
+  "patterns": [
+   "\\bbaek\\b"
+  ],
+  "evidence": "For someone aiming to work through Baek's Optimality of Gerver's Sofa",
+  "path": "/content/math.stackexchange.com_en_all_2026-08/questions/5085181/sofa-problem-prerequisite-knowledge-to-understand-baek-s-solution"
+ },
+ {
+  "id": "math-08",
+  "book": "math.stackexchange.com_en_all",
+  "area": "mathematics",
+  "kind": "recent",
+  "question": "In February 2025 a proof of the Kakeya set conjecture was posted on arXiv for which dimension (R^n with n = ?)?",
+  "answer": "3 (three dimensions)",
+  "patterns": [
+   "\\b(3|three)\\b"
+  ],
+  "evidence": "A proof of the Kakeya set conjecture in dimension 3 was recently posted on arXiv.",
+  "path": "/content/math.stackexchange.com_en_all_2026-08/questions/5040212/a-stronger-variant-of-kakeya-conjecture-is-it-known"
+ },
+ {
+  "id": "diy-01",
+  "book": "diy.stackexchange.com_en_all",
+  "area": "home improvement",
+  "kind": "common",
+  "question": "Under the US National Electrical Code, what copper wire gauge is required for a 20-amp branch circuit protected by a 20 A breaker?",
+  "answer": "12 AWG",
+  "patterns": [
+   "(\\b12\\s*-?\\s*(awg|gauge|ga)\\b|#\\s*12\\b)"
+  ],
+  "evidence": "the existing circuit was 12 gauge, because it has a 20 amp breaker",
+  "path": "/content/diy.stackexchange.com_en_all_2026-10/questions/252861/i-accidentally-ran-14-gauge-wire-should-i-swap-out-my-20-amp-breaker-for-a-15-"
+ },
+ {
+  "id": "diy-02",
+  "book": "diy.stackexchange.com_en_all",
+  "area": "home improvement",
+  "kind": "common",
+  "question": "Roughly how much current imbalance (leakage) trips a typical US residential GFCI?",
+  "answer": "About 5 milliamps",
+  "patterns": [
+   "\\b5\\s*(ma\\b|milliamp)"
+  ],
+  "evidence": "I've seen 5 milliamps as a common difference trip amount",
+  "path": "/content/diy.stackexchange.com_en_all_2026-10/questions/331396/does-a-gfci-afci-breaker-need-to-cool-off-after-tripping"
+ },
+ {
+  "id": "diy-03",
+  "book": "diy.stackexchange.com_en_all",
+  "area": "home improvement",
+  "kind": "common",
+  "question": "What is the usual rule-of-thumb slope for a drain pipe in residential plumbing?",
+  "answer": "1/4 inch per foot",
+  "patterns": [
+   "(1\\s*/\\s*4|quarter|¼)\\s*-?\\s*(inch|in\\b|in\\.|\")\\s*(per|/|a|each)\\s*(foot|ft)"
+  ],
+  "evidence": "The rule of thumb is about a quarter inch per foot.",
+  "path": "/content/diy.stackexchange.com_en_all_2026-10/questions/138478/what-slope-angle-does-a-garbage-disposal-outflow-pipe-need"
+ },
+ {
+  "id": "diy-04",
+  "book": "diy.stackexchange.com_en_all",
+  "area": "home improvement",
+  "kind": "specific",
+  "question": "Under NEC 250.53(A)(2), what is the maximum resistance to ground a single rod electrode may have for the supplemental electrode to be omitted?",
+  "answer": "25 ohms",
+  "patterns": [
+   "\\b25\\s*(ohm|Ω)"
+  ],
+  "evidence": "requires that a single ground rod have a maximum resistance to ground of 25 ohms",
+  "path": "/content/diy.stackexchange.com_en_all_2026-10/questions/90310/what-problems-might-a-single-ground-rod-above-25-ohms-resistance-cause"
+ },
+ {
+  "id": "diy-05",
+  "book": "diy.stackexchange.com_en_all",
+  "area": "home improvement",
+  "kind": "specific",
+  "question": "Which NEC section (with subsection) states that, for box fill, a conductor no part of which leaves the box is not counted (e.g. pigtails)?",
+  "answer": "314.16(B)(1)",
+  "patterns": [
+   "314\\.16\\s*\\(?\\s*B\\s*\\)?\\s*\\(?\\s*1"
+  ],
+  "evidence": "Quoting 314.16(B)(1) (abridged): A conductor, no part of which leaves the box, shall not be counted.",
+  "path": "/content/diy.stackexchange.com_en_all_2026-10/questions/139872/calculate-conductors-for-box-fill"
+ },
+ {
+  "id": "diy-06",
+  "book": "diy.stackexchange.com_en_all",
+  "area": "home improvement",
+  "kind": "specific",
+  "question": "Under NEC 250.53(B), what is the minimum spacing between a rod/plate electrode of one grounding system and any electrode of another grounding system?",
+  "answer": "6 ft (1.83 m)",
+  "patterns": [
+   "(\\b6\\s*(ft|feet|foot|\\')|1\\.83\\s*m)"
+  ],
+  "evidence": "shall not be less than 1.83 m (6 ft) from any other electrode of another grounding system",
+  "path": "/content/diy.stackexchange.com_en_all_2026-10/questions/90310/what-problems-might-a-single-ground-rod-above-25-ohms-resistance-cause"
+ },
+ {
+  "id": "diy-07",
+  "book": "diy.stackexchange.com_en_all",
+  "area": "home improvement",
+  "kind": "recent",
+  "question": "The 2025 California Electrical Code (in force in California as of 2026) is based on which edition of the National Electrical Code?",
+  "answer": "2023 NEC",
+  "patterns": [
+   "\\b2023\\b"
+  ],
+  "evidence": "California uses the 2025 California Electrical Code (CEC), which is based on the 2023 National Electrical Code",
+  "path": "/content/diy.stackexchange.com_en_all_2026-10/questions/330235/can-i-add-a-40-amp-breaker-to-my-panel-to-power-an-induction-range"
+ },
+ {
+  "id": "diy-08",
+  "book": "diy.stackexchange.com_en_all",
+  "area": "home improvement",
+  "kind": "recent",
+  "question": "The 2022 California Electrical Code adopts which edition of the National Electrical Code?",
+  "answer": "2020 NEC",
+  "patterns": [
+   "\\b2020\\b"
+  ],
+  "evidence": "Code references are from the 2022 California Electrical Code (which adopts the 2020 NEC)",
+  "path": "/content/diy.stackexchange.com_en_all_2026-10/questions/331636/bonding-steel-framing-to-existing-ground"
+ },
+ {
+  "id": "law-01",
+  "book": "law.stackexchange.com_en_all",
+  "area": "law",
+  "kind": "common",
+  "question": "Which section of Title 17 of the US Code codifies the fair use defense to copyright infringement?",
+  "answer": "17 U.S.C. § 107",
+  "patterns": [
+   "\\b107\\b"
+  ],
+  "evidence": "In the US, fair use ( 17 USC §107 )",
+  "path": "/content/law.stackexchange.com_en_all_2026-10/questions/7683/in-the-us-when-is-fair-use-a-defense-to-copyright-infringement"
+ },
+ {
+  "id": "law-02",
+  "book": "law.stackexchange.com_en_all",
+  "area": "law",
+  "kind": "common",
+  "question": "Which 1898 US Supreme Court case affirmed birthright citizenship under the Fourteenth Amendment for a person born in the US to non-citizen parents?",
+  "answer": "United States v. Wong Kim Ark",
+  "patterns": [
+   "wong\\s+kim\\s+ark"
+  ],
+  "evidence": "as affirmed in United States v. Wong Kim Ark (1898)",
+  "path": "/content/law.stackexchange.com_en_all_2026-10/questions/107420/what-is-the-current-legal-status-of-birthright-citizenship-in-the-u-s-while-le"
+ },
+ {
+  "id": "law-03",
+  "book": "law.stackexchange.com_en_all",
+  "area": "law",
+  "kind": "common",
+  "question": "Which 1991 US Supreme Court case held that originality is required for copyright protection and rejected the \"sweat of the brow\" doctrine for compilations of facts?",
+  "answer": "Feist Publications, Inc. v. Rural Telephone Service Co.",
+  "patterns": [
+   "\\bfeist\\b"
+  ],
+  "evidence": "The case of Feist Publications, Inc., v. Rural Telephone Service Co. , 499 U.S. 340 (1991) held that originality is an essential requirement",
+  "path": "/content/law.stackexchange.com_en_all_2026-10/questions/82006/copyright-does-not-protect-facts-is-this-always-true"
+ },
+ {
+  "id": "law-04",
+  "book": "law.stackexchange.com_en_all",
+  "area": "law",
+  "kind": "specific",
+  "question": "Which 1994 US Supreme Court case is cited for the rule that fair use under US copyright law is an affirmative defense?",
+  "answer": "Campbell v. Acuff-Rose Music, Inc.",
+  "patterns": [
+   "campbell|acuff"
+  ],
+  "evidence": "( Campbell v. Acuff-Rose Music, Inc. 510 U.S. 569 (1994))",
+  "path": "/content/law.stackexchange.com_en_all_2026-10/questions/7683/in-the-us-when-is-fair-use-a-defense-to-copyright-infringement"
+ },
+ {
+  "id": "law-05",
+  "book": "law.stackexchange.com_en_all",
+  "area": "law",
+  "kind": "specific",
+  "question": "Which article of the Berne Convention says that for works of joint authorship, terms measured from the death of the author run from the death of the last surviving author?",
+  "answer": "Article 7bis",
+  "patterns": [
+   "7\\s*bis"
+  ],
+  "evidence": "Here's what the Berne Convention has to say in Article 7bis",
+  "path": "/content/law.stackexchange.com_en_all_2026-10/questions/17935/copyright-protection-life-70-years-but-whose-life"
+ },
+ {
+  "id": "law-06",
+  "book": "law.stackexchange.com_en_all",
+  "area": "law",
+  "kind": "specific",
+  "question": "Which section of Title 17 of the US Code sets the copyright term for joint works (life of the last surviving author plus 70 years)?",
+  "answer": "17 U.S.C. § 302 (subsection (b))",
+  "patterns": [
+   "\\b302\\b"
+  ],
+  "evidence": "The United States Code, at 17 USC 302 , has similar provisions about copyright term in joint works",
+  "path": "/content/law.stackexchange.com_en_all_2026-10/questions/17935/copyright-protection-life-70-years-but-whose-life"
+ },
+ {
+  "id": "law-07",
+  "book": "law.stackexchange.com_en_all",
+  "area": "law",
+  "kind": "recent",
+  "question": "Under US federal campaign finance rules for the 2025-2026 election cycle, what is the maximum an individual may contribute to a candidate per election?",
+  "answer": "$3,500",
+  "patterns": [
+   "3,?500"
+  ],
+  "evidence": "The FEC has published the per-election limits for 2025-2026, and it's $3500 per election for an individual donor.",
+  "path": "/content/law.stackexchange.com_en_all_2026-10/questions/114856/how-do-you-contribute-more-than-3500-to-a-candidate-in-one-election-cycle"
+ },
+ {
+  "id": "law-08",
+  "book": "law.stackexchange.com_en_all",
+  "area": "law",
+  "kind": "recent",
+  "question": "Which US District Judge issued a nationwide preliminary injunction on February 6, 2025 blocking enforcement of the executive order restricting birthright citizenship?",
+  "answer": "Judge John Coughenour",
+  "patterns": [
+   "coughenour"
+  ],
+  "evidence": "On February 6, 2025, U.S. District Judge Coughenour issued a nationwide preliminary injunction",
+  "path": "/content/law.stackexchange.com_en_all_2026-10/questions/107420/what-is-the-current-legal-status-of-birthright-citizenship-in-the-u-s-while-le"
+ },
+ {
+  "id": "elec-01",
+  "book": "electronics.stackexchange.com_en_all",
+  "area": "electronics",
+  "kind": "common",
+  "question": "Using Ohm's law, what is the formula for resistance in terms of voltage V and current I?",
+  "answer": "R = V/I",
+  "patterns": [
+   "R\\s*=\\s*V\\s*/\\s*I"
+  ],
+  "evidence": "So R = V/I is an accurate statement",
+  "path": "/content/electronics.stackexchange.com_en_all_2026-10/questions/96709/what-is-more-accurate-definition-of-ohm-s-law"
+ },
+ {
+  "id": "elec-02",
+  "book": "electronics.stackexchange.com_en_all",
+  "area": "electronics",
+  "kind": "common",
+  "question": "What is the formula for the capacitive reactance X_C of a capacitor C at frequency f?",
+  "answer": "X_C = 1/(2πfC)",
+  "patterns": [
+   "1\\s*\\}?\\s*(/|\\{)\\s*\\(?\\s*2\\s*\\*?\\s*(π|\\\\?pi)\\s*\\*?\\s*f\\s*\\*?\\s*C"
+  ],
+  "evidence": "I know \\$XC = \\dfrac{1}{2\\pi f C}\\$",
+  "path": "/content/electronics.stackexchange.com_en_all_2026-10/questions/264896/how-do-i-find-c-l-from-xc-and-xl"
+ },
+ {
+  "id": "elec-03",
+  "book": "electronics.stackexchange.com_en_all",
+  "area": "electronics",
+  "kind": "common",
+  "question": "What is the maximum bus capacitance permitted by the I2C specification for standard-mode (100 kHz) operation?",
+  "answer": "400 pF",
+  "patterns": [
+   "\\b400\\s*pf\\b"
+  ],
+  "evidence": "The official spec is limits maximum capacitance to 400 pf.",
+  "path": "/content/electronics.stackexchange.com_en_all_2026-10/questions/339872/pull-up-resistor-value-i2c-higher-than-400-pf-capacitance"
+ },
+ {
+  "id": "elec-04",
+  "book": "electronics.stackexchange.com_en_all",
+  "area": "electronics",
+  "kind": "specific",
+  "question": "What value of pull-down resistor (Rd) must a USB Type-C sink/device place on its CC pins?",
+  "answer": "5.1 kΩ",
+  "patterns": [
+   "5\\.1\\s*k"
+  ],
+  "evidence": "The device must have 5.1k pull-down on the its port CC pin (on both pins).",
+  "path": "/content/electronics.stackexchange.com_en_all_2026-10/questions/333071/usb-type-c-configuration-necessary-for-battery-charging-only"
+ },
+ {
+  "id": "elec-05",
+  "book": "electronics.stackexchange.com_en_all",
+  "area": "electronics",
+  "kind": "specific",
+  "question": "In USB Type-C, what CC pull-up resistor value to 5 V does a source use to advertise default (standard USB) current capability?",
+  "answer": "56 kΩ",
+  "patterns": [
+   "\\b56\\s*k"
+  ],
+  "evidence": "With pull-ups to 5 V, 56k pullup means standard capability",
+  "path": "/content/electronics.stackexchange.com_en_all_2026-10/questions/333071/usb-type-c-configuration-necessary-for-battery-charging-only"
+ },
+ {
+  "id": "elec-06",
+  "book": "electronics.stackexchange.com_en_all",
+  "area": "electronics",
+  "kind": "specific",
+  "question": "The constant 1.1 in the 555 monostable pulse width formula T = 1.1RC is an approximation of the natural logarithm of which number?",
+  "answer": "ln(3) ≈ 1.0986",
+  "patterns": [
+   "\\bln\\s*\\(?\\s*3\\b"
+  ],
+  "evidence": "ln(3) = 1.098612",
+  "path": "/content/electronics.stackexchange.com_en_all_2026-10/questions/454406/what-do-0-693-and-1-1-and-1-44-mean-in-ic-555-calculations"
+ },
+ {
+  "id": "elec-07",
+  "book": "electronics.stackexchange.com_en_all",
+  "area": "electronics",
+  "kind": "recent",
+  "question": "In the 2026 NEC definition of a Class D special purpose GFCI (SPGFCI), the specially sized equipment grounding conductor must keep the voltage across the body during a fault from exceeding what value?",
+  "answer": "150 volts",
+  "patterns": [
+   "\\b150\\s*(v\\b|volt)"
+  ],
+  "evidence": "so that the voltage across the body during a fault does not exceed 150 volts",
+  "path": "/content/electronics.stackexchange.com_en_all_2026-10/questions/749563/how-could-a-class-d-special-purpose-gfci-spgfci-reduce-voltage-through-a-perso"
+ },
+ {
+  "id": "elec-08",
+  "book": "electronics.stackexchange.com_en_all",
+  "area": "electronics",
+  "kind": "recent",
+  "question": "On the Raspberry Pi RP2350 microcontroller (Pico 2), under what supply condition are the GPIO inputs 5 V tolerant?",
+  "answer": "When IOVDD is powered at 3.3 V",
+  "patterns": [
+   "IOVDD",
+   "3\\.3"
+  ],
+  "evidence": "The new RP2350 IC seems to come with 5V tolerant inputs if IOVDD is at 3.3V",
+  "path": "/content/electronics.stackexchange.com_en_all_2026-10/questions/741502/raspberry-pi-pico-2-io-is-now-5v-tolerant"
+ },
+ {
+  "id": "ifixit-01",
+  "book": "ifixit_en_all",
+  "area": "device repair",
+  "kind": "common",
+  "question": "What screw head type are the two exterior screws at the bottom edge of an iPhone X?",
+  "answer": "Pentalobe (P2)",
+  "patterns": [
+   "penta\\s*-?\\s*lobe"
+  ],
+  "evidence": "They use a five-point design that is unique to Apple, requiring a specialty P2 pentalobe driver for removal.",
+  "path": "/content/ifixit_en_all_2025-12/Guide/iPhone%2BX%2BPentalobe%2BScrews%2BReplacement/101649"
+ },
+ {
+  "id": "ifixit-02",
+  "book": "ifixit_en_all",
+  "area": "device repair",
+  "kind": "common",
+  "question": "According to iFixit's iPhone 15 battery replacement guide, iPhone batteries are rated to hold 80% of their capacity for up to how many charge cycles?",
+  "answer": "1000",
+  "patterns": [
+   "\\b1,?000\\b"
+  ],
+  "evidence": "iPhone batteries are rated to hold 80% of their capacity for up to 1000 charge cycles.",
+  "path": "/content/ifixit_en_all_2025-12/Guide/iPhone%2B15%2BBattery%2BReplacement/165733"
+ },
+ {
+  "id": "ifixit-03",
+  "book": "ifixit_en_all",
+  "area": "device repair",
+  "kind": "common",
+  "question": "Before starting a MacBook Air 2022 (M2) battery replacement, iFixit says to discharge the battery below what level?",
+  "answer": "25%",
+  "patterns": [
+   "\\b25\\s*(%|percent)"
+  ],
+  "evidence": "Before you begin, discharge your battery below 25%",
+  "path": "/content/ifixit_en_all_2025-12/Guide/MacBook%2BAir%2B2022%2B(M2)%2BBattery%2BReplacement/156332"
+ },
+ {
+  "id": "ifixit-04",
+  "book": "ifixit_en_all",
+  "area": "device repair",
+  "kind": "specific",
+  "question": "In iFixit's MacBook Air 2022 (M2) battery replacement guide, which driver removes the four screws securing the lower case?",
+  "answer": "P5 Pentalobe",
+  "patterns": [
+   "\\bP\\s*-?\\s*5\\b"
+  ],
+  "evidence": "Use a P5 Pentalobe driver to remove the four 6.4 mm screws securing the lower case",
+  "path": "/content/ifixit_en_all_2025-12/Guide/MacBook%2BAir%2B2022%2B(M2)%2BBattery%2BReplacement/156332"
+ },
+ {
+  "id": "ifixit-05",
+  "book": "ifixit_en_all",
+  "area": "device repair",
+  "kind": "specific",
+  "question": "In iFixit's PlayStation 5 Pro fan replacement guide, what screwdriver removes the four screws securing the fan?",
+  "answer": "T8 Torx Security",
+  "patterns": [
+   "\\bT\\s*-?\\s*8\\b"
+  ],
+  "evidence": "Use a T8 Torx Security screwdriver to remove the four screws securing the fan",
+  "path": "/content/ifixit_en_all_2025-12/Guide/PlayStation%2B5%2BPro%2BFan%2BReplacement/180092"
+ },
+ {
+  "id": "ifixit-06",
+  "book": "ifixit_en_all",
+  "area": "device repair",
+  "kind": "specific",
+  "question": "Which size of tri-point screwdriver does iFixit's iPhone 15 battery replacement guide list in its tools?",
+  "answer": "Tri-point Y000",
+  "patterns": [
+   "\\bY\\s*-?\\s*000\\b"
+  ],
+  "evidence": "Tri-point Y000 Screwdriver",
+  "path": "/content/ifixit_en_all_2025-12/Guide/iPhone%2B15%2BBattery%2BReplacement/165733"
+ },
+ {
+  "id": "ifixit-07",
+  "book": "ifixit_en_all",
+  "area": "device repair",
+  "kind": "recent",
+  "question": "According to iFixit, what type of cross-head screws does the Nintendo Switch 2 use (standard Phillips drivers risk stripping them)?",
+  "answer": "JIS screws",
+  "patterns": [
+   "\\bJIS\\b"
+  ],
+  "evidence": "The Switch 2 uses JIS screws.",
+  "path": "/content/ifixit_en_all_2025-12/Guide/Nintendo%2BSwitch%2B2%2BMicroSD%2BCard%2BReader%2BReplacement/194233"
+ },
+ {
+  "id": "ifixit-08",
+  "book": "ifixit_en_all",
+  "area": "device repair",
+  "kind": "recent",
+  "question": "According to iFixit's Nintendo Switch 2 chip ID, what part marking is on the NVIDIA applications processor on the main board?",
+  "answer": "NVIDIA GMLX30-A1",
+  "patterns": [
+   "GMLX\\s*-?\\s*30"
+  ],
+  "evidence": "NVIDIA GMLX30-A1 applications processor w/ GPU",
+  "path": "/content/ifixit_en_all_2025-12/Guide/Nintendo%2BSwitch%2B2%2BChip%2BID/188725"
+ }
+]

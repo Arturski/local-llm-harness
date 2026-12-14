@@ -34,7 +34,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dirs", nargs="+"); ap.add_argument("--md")
     a = ap.parse_args()
-    models = [(os.path.basename(os.path.normpath(d)), load(d)) for d in a.dirs]
+    dirs = [d for d in a.dirs if os.path.isfile(os.path.join(d, "results.jsonl"))]   # a glob also catches compare.md
+    models = [(os.path.basename(os.path.normpath(d)), load(d)) for d in dirs]
     out = []
     suites = sorted({(r["suite"], r["task"]) for _, rows in models for r in rows if r["suite"] != "cross" and r["arm"] in PER_AGENT_ARMS})
     out += ["## Each expert's practical task", "", "| expert (task) | " + " | ".join(m for m, _ in models) + " |", "|---|" + "---|" * len(models)]
