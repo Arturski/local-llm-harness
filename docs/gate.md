@@ -40,7 +40,7 @@ cd server/gate && ./install.sh          # needs sudo once, for the Ollama port d
 ```
 
 Settings are in `~/.config/llm-gate/config.json`: `max_wait` (seconds a remote call may queue; 0 = no limit,
-the default), `remote_queue` (how many may wait; 0 = no limit, the default), `slots` (calls at once; keep 1 unless Ollama's `OLLAMA_NUM_PARALLEL` is raised).
+the default), `remote_queue` (how many may wait; 0 = no limit, the default), `call_timeout` (seconds one call may run; 0 = no limit, the default: a call stops when its caller hangs up, so bound it with the client's timeout), `slots` (calls at once; keep 1 unless Ollama's `OLLAMA_NUM_PARALLEL` is raised).
 
 ## Connecting a VPS
 

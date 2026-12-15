@@ -16,7 +16,7 @@ fi
 
 mkdir -p "$HOME/llm-gate/logs" "$HOME/.config/llm-gate" "$(dirname "$UNIT")"
 install -m 755 "$HERE/llm-gate" "$HOME/llm-gate/llm-gate"
-[ -f "$HOME/.config/llm-gate/config.json" ] || echo '{"upstream": "127.0.0.1:11433", "local": "127.0.0.1:11434", "remote": "tailscale:11434", "slots": 1, "max_wait": 0, "remote_queue": 0}' > "$HOME/.config/llm-gate/config.json"
+[ -f "$HOME/.config/llm-gate/config.json" ] || echo '{"upstream": "127.0.0.1:11433", "local": "127.0.0.1:11434", "remote": "tailscale:11434", "slots": 1, "max_wait": 0, "remote_queue": 0, "call_timeout": 0}' > "$HOME/.config/llm-gate/config.json"
 cat > "$UNIT" <<EOF
 [Unit]
 Description=llm-gate: one queue in front of Ollama (local first, then Tailscale clients)

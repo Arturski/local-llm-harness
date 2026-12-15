@@ -10,6 +10,8 @@ share one GPU, with this machine first.
   arrival order. A call already running is never cut off, so a local call waits at most for the one in progress.
 - Remote calls wait their turn, however long it takes. Optional limits (max_wait seconds, remote_queue calls
   waiting; 0 = none, the default) make the gate answer 503 with Retry-After instead.
+- A call runs as long as the model needs (call_timeout seconds; 0 = no limit, the default). It stops when the
+  caller hangs up, so a client timeout is the way to bound a call.
 - Remote callers need a key (Authorization: Bearer <key>, which OpenAI clients send as api_key) and reach only
   model calls and model lists, never pull, delete or create.
 - A local caller can step back with the header "X-Gate-Priority: low" (benchmarks, batch jobs).
@@ -18,7 +20,7 @@ share one GPU, with this machine first.
 
 Settings: ~/.config/llm-gate/config.json, all optional:
   {"upstream": "127.0.0.1:11433", "local": "127.0.0.1:11434", "remote": "tailscale:11434", "slots": 1,
-   "max_wait": 0, "remote_queue": 0}
+   "max_wait": 0, "remote_queue": 0, "call_timeout": 0}
 "remote": "tailscale:11434" binds to this machine's Tailscale address (found with `tailscale ip -4`); "" turns it off.
 Keys: ~/.config/llm-gate/keys, one "name key" per line (make one with: llm-gate --new-key vps).
 """
@@ -33,7 +35,7 @@ REMOTE_OK = QUEUED | {"/v1/models", "/api/tags", "/api/version", "/api/ps", "/ap
 
 
 def settings():
-    c = {"upstream": "127.0.0.1:11433", "local": "127.0.0.1:11434", "remote": "tailscale:11434", "slots": 1, "max_wait": 0, "remote_queue": 0}
+    c = {"upstream": "127.0.0.1:11433", "local": "127.0.0.1:11434", "remote": "tailscale:11434", "slots": 1, "max_wait": 0, "remote_queue": 0, "call_timeout": 0}
     try: c.update(json.load(open(os.path.join(CONF, "config.json"))))
     except (OSError, ValueError): pass
     return c
@@ -175,7 +177,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.remote: headers.pop("Authorization", None)
         if data: headers["Content-Length"] = str(len(data))
         t0 = time.time(); done, gone = threading.Event(), []
-        up = http.client.HTTPConnection(cfg["upstream"], timeout=900)
+        up = http.client.HTTPConnection(cfg["upstream"], timeout=float(cfg["call_timeout"]) or None)
         threading.Thread(target=self.watch, args=(up, done, gone), daemon=True).start()
         status = 0
         try:
