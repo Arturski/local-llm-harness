@@ -1,6 +1,6 @@
 # Pi extensions
 
-Five small TypeScript files in `client/agent/extensions/` add tools to Pi. `client/install.sh` copies the ones
+Small TypeScript files in `client/agent/extensions/`. Five add tools to Pi; five add no tool and instead change what Pi sends or accepts on a long job (see [Extensions without tools](#extensions-without-tools)). `client/install.sh` copies the ones
 you choose into `~/.pi/agent/extensions` (pi-host) and `~/.pi/sandbox-agent/extensions` (pi):
 
 ```bash
@@ -26,6 +26,23 @@ off by default. Their tests are in [benchmarks.md](benchmarks.md#does-the-harnes
 | `tasks` | `tasks`, `plan_mode`, `submit_plan` | about 780 tokens, plus the open list | A checklist the model makes and works through when you ask for steps, and a read-only planning mode that ends in a plan you approve (opt-in; `PI_TASKS_AUTO=1` for automatic) |
 
 For scale: Pi's own prompt and four tools are about 1,500 tokens, and the model's window is 32,768.
+
+## Extensions without tools
+
+These five add nothing to the prompt. They are loaded by an expert profile (the `extensions:` line in its header),
+not by `PI_EXTENSIONS`, and `pi-team` copies every extension into the sandbox so a profile can name any of them.
+[long-builds.md](long-builds.md) has the measurements behind them, the diagrams and the settings.
+
+| Extension | Hooks it uses | What it does |
+|---|---|---|
+| `small-writes` | `tool_call` | Refuses a write of more than 300 lines, and a rewrite of an existing file of 120 lines or more, and tells the model to split the code or use `edit`. Refuses a shell command (`rm`, `cat > file`) that would throw such a file away |
+| `lean-context` | `tool_result`, `context` | Caps a long tool result when it arrives; keeps the most recent 16,000 characters of calls and results whole, replaces older results, file contents the model wrote and long inline scripts with one-line notes, and never sends old thinking back |
+| `phase-effort` | `tool_result`, `before_provider_request` | Sets `reasoning_effort` and the reply limit by phase: medium while there is no plan file, low while building, medium while 3 of the last 5 runs of code failed. Each reply cut off while still thinking lowers all of these one step, down to `none`. Logs every request to `phase-effort.log` |
+| `state-card` | `session_before_compact` | When the window fills, replaces Pi's written summary (which grew to 21,000 characters and took up to three minutes) with a fixed-size card built from the disk: the request, the plan file, the file list, the last steps |
+| `steer` | `tool_result`, `context` | Adds one status line to each request: files the request names that are not on disk yet, commands run since the last file change, minutes used of the budget, and near the end a reminder to leave the program working |
+
+The developer profile loads all five.
+To try one on every profile without editing a profile: `TEAM_EXTENSIONS="lean-context phase-effort" pi-team run ...`.
 
 ## check-page
 

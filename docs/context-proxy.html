@@ -227,6 +227,30 @@
     </div>
   </div>
 
+  <h2>What the proxy cannot see: the model's own writes</h2>
+  <p class="sub">The proxy clears tool <em>results</em>. On a long build the other half of the window is what the model itself sent: the files it wrote, its inline scripts and its old thinking. Measured over one three-hour build:</p>
+  <div class="two">
+    <div class="card">
+      <h3>Where the characters were</h3>
+      <table>
+        <tr><th style="text-align:left">In the conversation</th><th style="text-align:right">Characters</th><th style="text-align:left">Cleared by</th></tr>
+        <tr><td>File contents the model wrote (<code>write</code>, <code>edit</code>)</td><td style="text-align:right">208,000</td><td>Pi extension <code>lean-context</code></td></tr>
+        <tr><td>What it read back (<code>read</code> results)</td><td style="text-align:right">184,000</td><td>ctx-proxy, and <code>lean-context</code></td></tr>
+        <tr><td>Pi's own summary after each compaction</td><td style="text-align:right">up to 21,000 each time</td><td>Pi extension <code>state-card</code></td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Extensions inside Pi do the rest</h3>
+      <ul>
+        <li><code>lean-context</code> keeps the most recent 16,000 characters whole, replaces older writes and scripts with one-line notes, never sends old thinking back, and caps a long result before it is stored.</li>
+        <li><code>state-card</code> replaces Pi's written summary, which grew every time and took up to three minutes, with a fixed-size card built from the files on disk.</li>
+        <li><code>phase-effort</code> sets how much the model thinks: medium until a plan exists, low while building, medium again while its runs keep failing. A reply cut off while still thinking lowers all three one step.</li>
+        <li><code>steer</code> adds one status line: files still missing, commands since the last change, minutes used.</li>
+      </ul>
+      <p class="sub" style="margin:8px 0 0">They run before the request leaves the Mac, so Pi's own count of the window drops as well. Details and measurements: <a href="long-builds.md">long-builds.md</a>, and the "A long build" tab of <a href="request-flow.html#long-1">request-flow.html</a>.</p>
+    </div>
+  </div>
+
   <footer>The simulator uses the proxy's actual clearing rule. Timings are modelled from measurements on the reference machine
     (<a href="benchmarks.md">benchmarks.md</a>): 470 tokens per second to read a prompt, 0.2 s overhead and 74 tokens per second to write.
     Result sizes are in the proxy's own token estimate. The characters-per-token figures were measured on <code>qwen3.6:35b</code>'s own counts. The agent's own compaction (Pi: at 24,576 tokens, keeping the last 8,000) is estimated, not measured.</footer>

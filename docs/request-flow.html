@@ -370,6 +370,105 @@ SUMMARY: one or two sentences` },
       html: `<p><code>pi-team status</code> reads the task list and the evidence. In this run: three tasks done and checked, one blocked, two reports of "done" that the checks contradicted, 78 minutes in all.</p>
              <p>The benchmark's hidden tests then found all eight requirements met. So the work was right, and the runner still would not call the last task done, because two of the plan's own checks failed. It reports what the checks say.</p>` },
   ] },
+  { id: "long", name: "A long build", steps: [
+    { k: "req", short: "A job for an hour or more", title: "You hand over a whole program to build",
+      nodes: ["you", "team", "pi"], edges: [f("you_team"), f("team_pi")],
+      html: `<p><code>pi-team run -p developer --resume 8 --timeout 10800 --max-turns 400 "brief"</code> starts one Pi with the developer profile in the project folder. Five extensions that add no tools are loaded with it: <code>small-writes</code>, <code>lean-context</code>, <code>phase-effort</code>, <code>state-card</code> and <code>steer</code>.</p>
+             <p>Without them, three models given a three-hour build all failed the same way: the window filled with old output, Pi summarised it, and the model re-read its own files and thought about the same decision again.</p>`,
+      facts: [["Window", "32,768 tokens"], ["Share of output that was thinking", "45% to 89%"], ["Window filled and summarised", "up to 46 times in one run"]] },
+    { k: "req", short: "Plan phase: think hard", title: "Until a plan file exists, the model is asked to think",
+      nodes: ["pi", "tun", "sshd", "proxy", "ollama", "model"], edges: [f("pi_tun"), f("tun"), f("ssh_proxy"), f("proxy_ollama"), f("ollama_model")],
+      html: `<p>Before each request leaves Pi, <code>phase-effort</code> looks in the project folder. With no <code>PLAN.md</code> or <code>CHECKLIST.md</code> the job is in the plan phase, and the request asks for medium effort (at high, one run's first reply was 8,192 tokens of thinking and no plan).</p>
+             <p>The field is always sent. Pi's own <code>off</code> level sends nothing, and the server then uses the model's default, which is <code>high</code> for several models. That is why "thinking off" had no effect before.</p>`,
+      wire: `POST /v1/chat/completions
+{ "model": "qwen4:35b-a3b",
+  "reasoning_effort": "medium",   <- set by phase-effort
+  "max_tokens": 8192,             <- reply limit for this phase
+  "messages": [ system, user ] }`,
+      facts: [["Phase", "plan"], ["Logged in", "phase-effort.log, one line per request"]] },
+    { k: "tool", short: "The plan is written", title: "A plan file appears, and the phase changes",
+      nodes: ["pi", "tools", "folder"], edges: [f("pi_tools"), f("tools_folder")],
+      html: `<p>The model writes <code>PLAN.md</code>. From the next request on the job is in the build phase: low effort and a reply limit of 6,144 tokens.</p>
+             <p>The limit bounds the cost of a reply that runs away. At 23 tokens a second, 6,144 tokens is under five minutes. The old limit of 16,384 was twelve, and one model hit it nine times with nothing but thinking in the reply.</p>`,
+      facts: [["Build phase", "reasoning_effort low, 6,144 tokens"], ["While 3 of the last 5 runs fail", "medium, 8,192 tokens"]] },
+    { k: "tool", short: "A write that is too big", title: "A write of more than 300 lines is refused",
+      nodes: ["pi", "tools"], edges: [f("pi_tools")],
+      html: `<p>The model tries to write the whole engine as one file. <code>small-writes</code> stops the call before it runs and tells the model what to do instead.</p>
+             <p>The first attempt at this build ended after ten minutes because one 25 KB file was written three times, and three copies of it filled the window.</p>`,
+      wire: `write engine.js   (691 lines)
+-> Not written: engine.js would be 691 lines, and one write
+   holds at most 300. Split the code into modules of under
+   300 lines each, one write per module, each tested before
+   the next.`,
+      facts: [["Also refused", "rewriting an existing file of 120 lines or more: use edit"]] },
+    { k: "tool", short: "Long output is cut", title: "A long result keeps its head and tail",
+      nodes: ["tools", "pi"], edges: [b("pi_tools")],
+      html: `<p>A test prints 3,000 lines. <code>lean-context</code> keeps the start and the end and says how to get the rest, so one result cannot take a tenth of the window.</p>`,
+      wire: `1
+2
+...
+[... 9,913 characters left out. Send long output to a file
+ and look at the part you need (grep, head, tail), or print
+ less.]
+...
+2999
+3000`,
+      facts: [["bash output", "capped at 3,500 characters"], ["read output", "capped at 7,000 characters"]] },
+    { k: "req", short: "Old steps become notes", title: "Before each request, old steps are replaced by one-line notes",
+      nodes: ["pi"], edges: [],
+      html: `<p>Only the most recent 16,000 characters of calls and results are sent whole. Everything older is slimmed inside Pi: a result becomes one line, a file the model wrote keeps its path but not its content, a long inline script keeps its first 200 characters, and old thinking is dropped. Failed calls stay as they are.</p>
+             <p>The model's own writes matter as much as what it reads. In one run it wrote 208,000 characters of file contents and read 184,000. The proxy on the server clears old results only.</p>
+             <p>The limit is a size, not a count: a first version kept the last 8 results, and eleven large writes filled the window before anything was old enough to clear. The line between old and recent moves eight messages at a time. The server reuses its prompt cache only while the earlier text is unchanged, so moving the line on every step would force a full re-read on every step.</p>`,
+      wire: `assistant: write engine/solver.js
+           content: [file content, now on disk: 212 lines,
+                     left out to save context]
+tool:      [Old output hidden to save context:
+            bash: node test.js (48 lines). Run it again
+            if you need it.]`,
+      facts: [["Kept whole", "the most recent 16,000 characters"], ["Old thinking", "never sent back"]] },
+    { k: "req", short: "The proxy does its part", title: "On the server, the proxy applies its own budget",
+      nodes: ["sshd", "proxy", "ollama", "model"], edges: [f("ssh_proxy"), f("proxy_ollama"), f("ollama_model")],
+      html: `<p>The request that arrives is already smaller. <code>ctx-proxy</code> still counts the tool output in tokens and clears the oldest results if they pass its mark, for any client that does not run the extension.</p>
+             <p>Because the request is smaller, Pi's own count of the window stays lower, and its summarising, the step that made the model lose its place, starts later.</p>` },
+    { k: "req", short: "A status line", title: "Each request ends with facts the model cannot see for itself",
+      nodes: ["pi", "folder"], edges: [],
+      html: `<p>A small model follows "thin version first" at the start and forgets it. With identical settings, one run wrote its command-line runner at minute 15, and another never wrote it and spent 40 minutes on one bug. The model also has no clock.</p>
+             <p><code>steer</code> adds one line to the last message of the outgoing request. Each part appears only while it is true. The line is not stored, so it never piles up.</p>`,
+      wire: `[Status from the harness] Not on disk yet: index.html,
+README.md. Make the smallest working version of each before
+improving anything else. 9 commands since you last changed a
+file. Make the change now, or write this bug in the plan as
+open and go on with the next part. 22 of 60 minutes used.`,
+      facts: [["Missing", "files the request names in backticks"], ["Stuck", "8 or more commands since a file changed"], ["Clock", "written by pi-team run"], ["Last eighth of the time", "adds: stop adding, run it, leave it working"]] },
+    { k: "tool", short: "The window fills anyway", title: "When the window fills, a card from the disk replaces Pi's summary",
+      nodes: ["pi", "folder"], edges: [],
+      html: `<p>Pi's own answer to a full window is to ask the model for a summary, and each summary builds on the last. Measured in a one-hour build, the summary grew from 4,000 to 21,000 characters and took up to three minutes to write. By mid-run the window was 80% full straight after a summary, so the next one came three steps later.</p>
+             <p><code>state-card</code> answers instead, with no model call: the request word for word, the plan file as it is on disk, the files with their line counts, and the model's last few steps.</p>`,
+      wire: `## The request, word for word
+...
+## The plan on disk
+### PLAN.md ...
+## Files, most recently changed first
+- engine/solver.js (130 lines)
+- test.js (130 lines)
+## Your last steps before the window was cleared
+- bash node test.js
+Carry on from here. Do not re-read files to get your
+bearings: open a file only when you are about to change it.`,
+      facts: [["Pi's summary", "up to 21,000 characters, up to 3 minutes"], ["State card", "fixed size, no model call"]] },
+    { k: "rep", short: "A reply is cut off", title: "A reply that hits the limit ends the session, not the job",
+      nodes: ["model", "pi", "team"], edges: [b("team_pi")],
+      html: `<p>If a reply still runs into the limit, the session is over. With <code>--resume</code>, <code>pi-team</code> starts a new session in the same folder and tells it to read the plan and carry on. The files are the state.</p>
+             <p>If the reply was cut off while the model was still thinking, <code>pi-team</code> also counts it, and <code>phase-effort</code> lowers thinking one step for the rest of the job: medium, low, then off. One model ignored "low" and was cut off nine times in a row with nothing written; with thinking off it writes the file.</p>
+             <p>If it was cut off while writing one very long file, the restart message says so and asks for a first part of at most 150 lines, extended with edits.</p>
+             <p><code>pi-team</code> also watches for loops: the same call three times in a row, or four times with no file changed in between. Running the tests again after an edit is progress and does not count.</p>`,
+      facts: [["Resumes", "up to N, inside the same time and step budget"], ["Reported", "resumes, compactions, tripped in the --json result"]] },
+    { k: "tool", short: "A thin version first", title: "The profile asks for a version that runs end to end before anything is made good",
+      nodes: ["pi", "tools", "folder"], edges: [f("pi_tools"), f("tools_folder")],
+      html: `<p>Three lines in the developer profile set the order of work: build the thinnest version that runs through every fixed interface, keep checks in one test file, and tick the plan as parts work. A bug that survives three attempts is written down as open and left.</p>
+             <p>In the three failed runs every model went deep on the engine first. With no runner there was nothing to test from outside, and checks were inline scripts that were thrown away: 114 of them in one run, against 25 runs of a test file.</p>
+             <p>Measured on one build with 25 hidden tests: with the old harness two models produced no runner at all (0 of 26). With these parts, qwen4 scored 16, 0, 20, 13, 16, 1 and 13 of 25 over seven one-hour runs, and inkling 19 of 25 on its fourth 90-minute run. Run-to-run spread is large; <code>docs/long-builds.md</code> has the table.</p>` },
+  ]},
   { id: "view", name: "Looking at traces", steps: [
     { k: "req", short: "Open the page", title: "You open localhost:3300",
       nodes: ["browser", "tun"], edges: [f("br_tun")],

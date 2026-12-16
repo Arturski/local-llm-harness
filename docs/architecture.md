@@ -15,6 +15,7 @@ with a simulator for trying its settings on a session.
 | Langfuse (Docker Compose) | server | 127.0.0.1:3000 | Stores and shows traces |
 | `langfuse-retention.timer` | server | - | Deletes traces older than 7 days, daily at 04:30 |
 | `pi-team` | Mac | - | Routes a request to one expert, plans checked tasks, runs a fresh Pi per task ([agent-library.md](agent-library.md)) |
+| Pi extensions `small-writes`, `lean-context`, `phase-effort`, `state-card`, `steer` | Mac, inside Pi | - | Keep a long job inside the window: limit the size of a write, replace old steps with notes, set thinking by phase, replace Pi's summary with a card from the disk ([long-builds.md](long-builds.md)) |
 | `laya`, `qwen3-embedding:0.6b` | server, in Ollama | through the proxy | Small models that choose the expert; the embedding model runs on the processor |
 | `kiwix-serve` | server | 127.0.0.1:8090 | The offline reference library (Wikipedia, Stack Exchange, Wikibooks, iFixit, survival guides, 185 GB), searched first by the research tools |
 | `pdf-library` (`server/library/pdfserve.py`) | server | 127.0.0.1:8091 | Full-text search over the library's PDF books (144 documents, 17k pages, SQLite FTS5 built by `pdfindex.py`); the research tools add up to 3 PDF pages to each search |
@@ -75,6 +76,11 @@ follows (Lindenbauer et al. 2025; see the [review](research/context-and-memory.m
 (a model-written summary) stays on as the backstop: it starts when the prompt passes 24,576 tokens
 (`reserveTokens` 8,192) and keeps the last 8,000 tokens.
 
+The proxy clears tool *results*. On a long build the model's own calls are as large: in one three-hour run it wrote
+208,000 characters of file contents against 184,000 characters read. The `lean-context` extension clears those
+inside Pi, and `phase-effort` sets how much the model thinks in each phase; both are described in
+[long-builds.md](long-builds.md).
+
 Settings: `~/ctx-proxy/config.json` on the server, read on every request. `"enabled": false` passes requests
 through untouched; `"trace": false` stops tracing; `"dump": true` keeps the last request in `logs/` for debugging.
 
@@ -90,6 +96,10 @@ is a full re-read, and should only happen at the start of a session, after a cle
 
 Self-hosted Langfuse has a retention setting only in its Enterprise edition, so `proxy/langfuse-retention` deletes
 old traces through the public API. Change the number of days in `~/langfuse/retention-days`.
+
+ClickHouse, which Langfuse stores traces in, also logs about itself: in six days of use that was 1.7 GB against 64 MB of
+trace data. `proxy/clickhouse-logging.xml` and `proxy/clickhouse-profiler.xml` set it to log warnings only, turn its
+profilers off, and keep its own log tables for 7 days.
 
 ## Planned: memory and a harness that improves
 

@@ -1,0 +1,10 @@
+<!-- The query profiler samples every running thread once a second into system.trace_log (31 million rows in six
+     days). Nobody reads them here, so it is off. -->
+<clickhouse>
+    <profiles>
+        <default>
+            <query_profiler_real_time_period_ns>0</query_profiler_real_time_period_ns>
+            <query_profiler_cpu_time_period_ns>0</query_profiler_cpu_time_period_ns>
+        </default>
+    </profiles>
+</clickhouse>

@@ -11,6 +11,11 @@ the model, the routing models, the helper scripts and the checks are all local.
 
 Add `--host` to run on this machine directly instead of in the sandbox.
 
+For a job that will take an hour or more, add `--resume N --timeout SECONDS --max-turns N`: when a reply is cut off
+for length the run starts again from the files in the folder, up to N times inside the same budget. A run is stopped
+as looping when the same call is made three times in a row, or four times with no file changed in between; running
+the tests again after an edit does not count. [long-builds.md](long-builds.md) explains why, with the measurements.
+
 Optional tools image: `PI_TOOLS=1 ./client/install.sh` also builds `pi-sandbox:tools` (numpy, pandas, scipy,
 scikit-learn, Semgrep with its standard rules kept in the image, Bandit, gitleaks; about 1.1 GB more). Profiles that
 name it in their header (`image: pi-sandbox:tools`: data-scientist and security) use it when it exists and fall back
@@ -47,6 +52,9 @@ The model has a 32,000-token window, so the library is built so that almost none
    would sit in the window all session. Scripts are run, not read.
 4. **Tool output is budgeted in tokens** by the proxy ([architecture](architecture.md)): old output is replaced by
    one-line stubs, and a single huge result is cut on arrival.
+   On a long job the developer profile also loads `lean-context`, which does the same inside Pi for what the model
+   itself wrote (file contents, inline scripts, old thinking), and `phase-effort`, which lowers thinking once a plan
+   exists ([long-builds.md](long-builds.md)).
 5. **Every task is a fresh process.** In `plan`/`go`, a worker starts with a brief written to a file (objective,
    inputs, boundaries, checks) and nothing else; results come back as files with a one-line status.
 6. **Done means checked.** The runner, not the worker, runs the agreed checks. A worker that says "done" while the

@@ -74,6 +74,8 @@ Settings live in `~/.pi/agent` (pi-host) and `~/.pi/sandbox-agent` (pi). The pro
 | `docs/benchmarks.md` | Speed, Ollama against llama.cpp, prompt-cache measurements |
 | `docs/flight-sim-benchmark.md` | One prompt, each local model: who can build a playable flight sim through Pi (runner and results in `bench/flight-sim/`) |
 | `docs/extensions.md` | The Pi extensions: page check, session notes, long-term memory, lessons playbook |
+| `docs/long-builds.md` | Why hour-long builds failed on a 32k window and the four parts that deal with it: write limits, context notes, thinking by phase, restart from files |
+| `docs/research/thinking-control.md` | Literature review: how much a local model should think in an agent, and how to test it |
 | `bench/` | Test runners and stored results: flight-sim builds, idle timeout, extension plumbing |
 | `docs/research/context-and-memory.md` | Literature review behind the context and memory design |
 

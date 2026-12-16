@@ -1,0 +1,95 @@
+// lean-context - keeps a small context window for the work in hand instead of for old tool output.
+//
+// Why: with a 32k window, three long builds were measured spending their context on tool output (a whole-file read is
+// about 2,000 characters, and 80 to 90% of what a turn carries is old output). The window filled every few steps, Pi
+// summarised it, and the model's first calls after each summary were re-reads of the same files (19 of 27 calls after
+// compaction in one run). Two changes, both from published agent harnesses:
+//   1. one tool result is capped: the head and tail are kept and the model is told how to get the rest;
+//   2. only the most recent LEAN_RECENT characters of calls and results stay whole. Older results are replaced by a
+//      one-line note (observation masking), and so are the model's own old calls: the file contents it wrote and
+//      long inline scripts. Reasoning from earlier replies is never sent back. The limit is a size, not a count:
+//      with a count of 8, eleven writes filled the window before anything was old enough to clear. Measured, the
+//      calls were as large as the results (in one run 208,000 characters of writes against 184,000 of reads), and the
+//      proxy on the server only clears results. The boundary moves in steps, not every call, so the server's prompt
+//      cache is broken once per step and not on every turn.
+// LEAN_RECENT (characters kept whole, default 16000), LEAN_STEP (messages the boundary moves by, default 8),
+// LEAN_BASH and LEAN_READ (character caps on one result).
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+
+const RECENT = Number(process.env.LEAN_RECENT) || 16000;
+const STEP = Number(process.env.LEAN_STEP) || 8;
+const CAP: Record<string, number> = { bash: Number(process.env.LEAN_BASH) || 3500, read: Number(process.env.LEAN_READ) || 7000 };
+const SMALL = 500; // results this short are never masked
+
+const textOf = (content: any[]) => (content ?? []).filter((c) => c?.type === "text").map((c) => c.text ?? "").join("");
+
+function describe(name: string, args: any): string {
+	if (!args) return name;
+	if (name === "bash") return "bash: " + String(args.command ?? "").replace(/\s+/g, " ").slice(0, 100);
+	return name + " " + String(args.path ?? args.file_path ?? "");
+}
+
+// An old call's arguments, cut down: file contents and long scripts are replaced by a note saying where they went.
+function slimArgs(name: string, args: any): any {
+	if (!args || typeof args !== "object") return args;
+	const cut = (v: any, what: string) => (typeof v === "string" && v.length > SMALL ? `[${what}: ${v.split("\n").length} lines, left out to save context]` : v);
+	if (name === "write") return { ...args, content: cut(args.content, "file content, now on disk") };
+	if (name === "edit")
+		return { ...args, edits: Array.isArray(args.edits) ? args.edits.map((e: any) => ({ ...e, oldText: cut(e?.oldText, "replaced text"), newText: cut(e?.newText, "new text, now on disk") })) : args.edits, oldText: cut(args.oldText, "replaced text"), newText: cut(args.newText, "new text, now on disk") };
+	if (name === "bash") return { ...args, command: typeof args.command === "string" && args.command.length > SMALL ? args.command.slice(0, 200) + ` [... ${args.command.length - 200} more characters of this command left out]` : args.command };
+	return args;
+}
+
+export default function (pi: ExtensionAPI) {
+	pi.on("tool_result", async (event: any) => {
+		const cap = CAP[event.toolName];
+		if (!cap || event.isError) return;
+		const text = textOf(event.content);
+		if (text.length <= cap) return;
+		const head = text.slice(0, Math.floor(cap * 0.6));
+		const tail = text.slice(-Math.floor(cap * 0.3));
+		const how =
+			event.toolName === "read"
+				? "Read a line range (offset, limit) or search with grep for the part you need."
+				: "Send long output to a file and look at the part you need (grep, head, tail), or print less.";
+		return {
+			content: [{ type: "text", text: `${head}\n\n[... ${text.length - head.length - tail.length} characters left out. ${how}]\n\n${tail}` }],
+		};
+	});
+
+	pi.on("context", async (event: any) => {
+		const messages: any[] = event.messages;
+		const calls = new Map<string, { name: string; args: any }>();
+		for (const m of messages)
+			if (m.role === "assistant")
+				for (const b of m.content ?? []) if (b?.type === "toolCall") calls.set(b.id, { name: b.name, args: b.arguments });
+		// Walk back from the newest message until RECENT characters of calls and results are covered: that part stays whole.
+		let seen = 0, boundary = 0, results = 0;
+		for (let i = messages.length - 1; i >= 0; i--) {
+			const m = messages[i];
+			if (m.role === "toolResult") { seen += textOf(m.content).length; results++; }
+			else if (m.role === "assistant") for (const b of m.content ?? []) if (b?.type === "toolCall") seen += JSON.stringify(b.arguments ?? {}).length;
+			if (seen > RECENT && results >= 2) { boundary = i; break; }
+		}
+		boundary = Math.floor(boundary / STEP) * STEP; // moves in steps, so the server's prompt cache survives between moves
+		const oldCalls = new Set<string>();
+		for (let i = 0; i < boundary; i++) if (messages[i].role === "toolResult") oldCalls.add(messages[i].toolCallId);
+		return {
+			messages: messages.map((m, i) => {
+				if (m.role === "assistant") {
+					// Old reasoning has done its job: it is never sent back. Old calls keep their shape but not their bulk.
+					const content = (m.content ?? [])
+						.filter((b: any) => b?.type !== "thinking")
+						.map((b: any) => (b?.type === "toolCall" && oldCalls.has(b.id) ? { ...b, arguments: slimArgs(b.name, b.arguments) } : b));
+					return content.length ? { ...m, content } : m;
+				}
+				if (m.role !== "toolResult" || i >= boundary || m.isError) return m;
+				const text = textOf(m.content);
+				if (text.length <= SMALL) return m;
+				const c = calls.get(m.toolCallId);
+				const lines = text.split("\n").length;
+				return { ...m, content: [{ type: "text", text: `[Old output hidden to save context: ${describe(c?.name ?? m.toolName, c?.args)} (${lines} lines). Run it again if you need it.]` }] };
+			}),
+		};
+	});
+}

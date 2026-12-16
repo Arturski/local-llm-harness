@@ -10,6 +10,10 @@ curl -fsSL https://raw.githubusercontent.com/langfuse/langfuse/main/docker-compo
 # the official file publishes the web UI and the file store on every interface: bind them to localhost
 sed -i -E 's|^(\s*)- 3000:3000$|\1- 127.0.0.1:3000:3000|; s|^(\s*)- 9090:9000$|\1- 127.0.0.1:9090:9000|' docker-compose.yml
 grep -qE '^\s*- 127\.0\.0\.1:3000:3000$' docker-compose.yml && grep -qE '^\s*- 127\.0\.0\.1:9090:9000$' docker-compose.yml || { echo "compose file changed: ports not rebound"; exit 1; }
+# ClickHouse logs far more about itself than Langfuse stores in traces: warnings only, profilers off, its own logs kept 7 days
+install -m 0644 "$HERE/clickhouse-logging.xml" "$HERE/clickhouse-profiler.xml" "$D/"
+sed -i -E 's|^(\s*)- langfuse_clickhouse_logs:/var/log/clickhouse-server$|&\n\1- ./clickhouse-logging.xml:/etc/clickhouse-server/config.d/logging.xml:ro\n\1- ./clickhouse-profiler.xml:/etc/clickhouse-server/users.d/profiler.xml:ro|' docker-compose.yml
+grep -q 'clickhouse-logging.xml' docker-compose.yml || { echo "compose file changed: ClickHouse settings not mounted"; exit 1; }
 if [ ! -f .env ]; then
   r() { openssl rand -hex "$1"; }; u() { python3 -c 'import uuid; print(uuid.uuid4())'; }
   umask 077

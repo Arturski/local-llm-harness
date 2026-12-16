@@ -157,6 +157,17 @@ def with_skill(env, prof, prompt, mode=None):
     return ("/skill:%s %s" % (name, prompt), name) if name else (prompt, None)
 
 
+RESUME = """Your earlier session on this job stopped because one reply grew too long and was cut off. The work so far is in this folder.
+First read PLAN.md (or list the files if there is none) to see what is done, then carry on with the next unfinished part.
+Keep every file under 300 lines: split code into modules, and change an existing file with edit instead of writing it again.
+
+"""
+TOO_BIG = """The reply that was cut off was a single file write that was too long to fit in one reply, so nothing was saved.
+Write the next file as a first part of at most %d lines that runs on its own, then add the rest with several edit calls, each adding at most %d lines.
+
+"""
+
+
 # ------------------------------------------------------------------ one Pi run
 def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=3600, quiet=False, events=None):
     """Run the prompt to the end and return what happened. Stops the run when it uses up its steps, runs out of time
@@ -165,13 +176,16 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
     cmd = env.pi() + ["-p", "--mode", "json"] + pi_args(env, prof)
     if session_dir: os.makedirs(session_dir, exist_ok=True); cmd += ["--session-dir", session_dir]
     else: cmd += ["--no-session"]
-    cmd.append(prompt)
+    # The prompt goes in on standard input, not as an argument: a brief that mentions `node server.js` would otherwise
+    # be part of Pi's own command line, and the model's `pkill -f "node server.js"` then kills the agent (seen at minute 30).
     extra = {"PI_SANDBOX_RO": ":".join(".team/" + p for p in PROTECTED), "PI_SANDBOX_IMAGE": image_for(prof)} if not env.host else {"TEAM": env.inside_team, "RESEARCH_BIN": os.path.join(env.inside_team, "bin", "research")}
     t0 = time.time()
-    p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          env={**os.environ, **extra}, start_new_session=True)
+    try: p.stdin.write(prompt); p.stdin.close()
+    except OSError: pass
     r = {"turns": 0, "tools": {}, "tool_errors": 0, "final": "", "stop": None, "tripped": None, "tokens_out": 0, "tokens_in": 0, "compactions": 0, "skills_read": []}
-    calls, log = [], open(events, "a") if events else None
+    calls, since, log = [], [], open(events, "a") if events else None
 
     def stop(why):
         r["tripped"] = why
@@ -194,14 +208,20 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
                 sk = re.search(r"/skills/[\w-]+/([\w-]+)/", json.dumps(e.get("args", {})))
                 if sk and sk.group(1) not in r["skills_read"]: r["skills_read"].append(sk.group(1))
                 if not quiet: print("   %6.0fs  %s %s" % (time.time() - t0, name, json.dumps(e.get("args", {}))[:110]), flush=True)
-                if calls.count(calls[-1]) >= 4 or calls[-3:] == [calls[-1]] * 3 and len(calls) >= 3: stop("loop")
-            elif t == "tool_execution_end" and e.get("isError"): r["tool_errors"] += 1
+                since.append(calls[-1])
+                if since.count(since[-1]) >= 4 or since[-3:] == [since[-1]] * 3: stop("loop")
+            elif t == "tool_execution_end":
+                if e.get("isError"): r["tool_errors"] += 1
+                # a file changed, so running the same test again is progress, not a loop
+                elif e.get("toolName") in ("edit", "write"): since.clear()
             elif t == "compaction_end" and e.get("result"): r["compactions"] += 1
             elif t == "turn_end":
                 r["turns"] += 1
                 m = e.get("message", {}); u = m.get("usage") or {}
                 r["tokens_out"] += u.get("output", 0) or 0; r["tokens_in"] += (u.get("input", 0) or 0) + (u.get("cacheRead", 0) or 0)
                 r["stop"] = m.get("stopReason")
+                kinds = [c.get("type") for c in m.get("content", [])]
+                r["thought_out"] = "toolCall" not in kinds and sum(len(c.get("thinking", "")) for c in m.get("content", [])) > sum(len(c.get("text", "")) for c in m.get("content", []))
                 text = "\n".join(c.get("text", "") for c in m.get("content", []) if c.get("type") == "text")
                 if text.strip(): r["final"] = text
                 if r["turns"] >= max_turns and r["stop"] in ("toolUse", "tool_use", "tool_calls"): stop("turns")
@@ -635,6 +655,7 @@ def main():
     s = sub.add_parser("run"); s.add_argument("request"); s.add_argument("-p", "--profile"); s.add_argument("--json", action="store_true"); s.add_argument("--max-turns", type=int)
     s.add_argument("--skill", help="listed (default), auto, none, or the name of one of the profile's skills"); s.add_argument("--bare", action="store_true", help="the profile's tools only, without its instructions and skills")
     s.add_argument("--timeout", type=int, default=3600); s.add_argument("--events")
+    s.add_argument("--resume", type=int, default=0, help="start again this many times, from the files, when a reply is cut off for length")
     s = sub.add_parser("chat"); s.add_argument("profile"); s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("do"); s.add_argument("request"); s.add_argument("-p", "--profile"); s.add_argument("--check", action="append", default=[]); s.add_argument("--json", action="store_true")
     s = sub.add_parser("plan"); s.add_argument("goal"); s.add_argument("--yes", action="store_true", help="take the default answer to every question and approve the list")
@@ -662,7 +683,37 @@ def main():
         name = a.profile or route(env, a.request)["profile"] or "plain"
         prof = load_profile(env, name); prof["bare"] = a.bare
         text, forced = with_skill(env, prof, a.request, a.skill)
+        try:   # the clock for the steer extension: the model cannot see how much of its time is gone
+            with open(os.path.join(env.team, "extensions", "steer.json"), "w") as f: json.dump({"start": time.time(), "deadline": time.time() + a.timeout}, f)
+        except OSError: pass
+        # the count for the phase-effort extension: each reply that was cut off while still thinking lowers thinking one step
+        cut_file, cuts, bigs = os.path.join(env.team, "extensions", "phase-effort-state.json"), 0, 0
+        def note_cuts():
+            try:
+                with open(cut_file, "w") as f: json.dump({"cutoffs": cuts}, f)
+            except OSError: pass
+        note_cuts()
         r = run_pi(env, prof, text, cwd, max_turns=a.max_turns, timeout=a.timeout, quiet=a.json, events=a.events)
+        resumes, budget = 0, a.max_turns or prof["max_turns"]
+        # a reply cut off for length ends the session; the files are the state, so start again from them with a clean context
+        waits = 0
+        while resumes < a.resume and not r["tripped"] and (r["stop"] in ("length", "error", None) or r.get("exit") not in (0, None)) and r["turns"] < budget and r["wall_s"] < a.timeout - 60:
+            if r["stop"] == "error" and waits < 20:
+                # the model server could not be reached (a dropped tunnel, a restart): wait for it instead of spending the resumes in seconds
+                waits += 1; time.sleep(60); r["wall_s"] += 60
+            else:
+                resumes += 1
+                if r["stop"] == "length" and r.get("thought_out"): cuts += 1; note_cuts()
+                elif r["stop"] == "length": bigs += 1
+            # cut off while writing, not while thinking: the file was too big for one reply, so name a size that fits
+            small = (TOO_BIG % ((150, 150) if bigs == 1 else (80, 80))) if bigs and r["stop"] == "length" and not r.get("thought_out") else ""
+            n = run_pi(env, prof, RESUME + small + "The job:\n\n" + a.request, cwd, max_turns=budget - r["turns"], timeout=a.timeout - r["wall_s"], quiet=a.json, events=a.events)
+            for k in ("turns", "tool_errors", "tokens_out", "tokens_in", "compactions", "wall_s", "repeat_calls"): n[k] += r[k]
+            n["tools"] = {k: r["tools"].get(k, 0) + n["tools"].get(k, 0) for k in set(r["tools"]) | set(n["tools"])}
+            n["skills_read"] = r["skills_read"] + [x for x in n["skills_read"] if x not in r["skills_read"]]
+            if not n["final"]: n["final"] = r["final"]
+            r = n
+        r["resumes"] = resumes; r["thinking_cutoffs"] = cuts
         r["skill_given"] = forced
         if a.json: print(json.dumps({"profile": name, **r}))
         else: print("\n[%s, %d steps, %.0fs%s]\n%s" % (name, r["turns"], r["wall_s"], ", stopped: " + r["tripped"] if r["tripped"] else "", r["final"] or r["stderr"]))

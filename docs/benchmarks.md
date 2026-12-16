@@ -191,3 +191,11 @@ Z-Image-Turbo, 4-bit (nf4), 9 steps, 1024×1024, run over SSH from the Mac (`~/i
 
 The pipeline exits after each image, so every call pays the load time. That is the price of running nothing in the
 background on the server.
+
+## A long build: the physics sandbox
+
+One job of an hour or more: an engine, a command-line runner, a browser app, tests and a README from a written
+brief, scored by 25 hidden tests against the runner. With the harness as it was, qwen3.6 passed 1 of 25 in 180
+minutes, and inkling and qwen4 produced no runner. With the six parts described in
+[long-builds.md](long-builds.md), qwen4 passed 13 to 20 of 25 in five of seven one-hour runs, and inkling passed 19
+of 25 in 90 minutes. The tables for every run, and what is still unsolved, are in that document.

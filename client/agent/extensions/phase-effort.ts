@@ -1,0 +1,58 @@
+// phase-effort - sets how much the model thinks, and how long one reply may be, by the phase of the job.
+//
+// Why: measured on three long builds, 45 to 89% of everything the models generated was thinking, and one model spent
+// about 60% of three hours in replies that hit the length limit while still thinking. Planning is where thinking pays;
+// routine edits and tool calls are not. Also: Pi's "off" level sends no reasoning field, and the server then uses the
+// model's default (often "high"), so this extension always sends an explicit value.
+//   plan   until a plan file exists in the working folder (PLAN.md, CHECKLIST.md)   -> plan effort, plan cap
+//   build  afterwards                                                               -> build effort, build cap
+//   debug  while `fails` of the last `window` runs of code failed (looking at files does not count) -> debug effort, debug cap
+// Plan effort is "medium", not "high": at high the first reply of one run was 8,192 tokens of thinking and no plan.
+// Fallback: some models ignore "low" and think until the reply is cut off (one wrote 21,000 characters of thinking and
+// no file, nine times in a row). `pi-team run` counts such replies in phase-effort-state.json; each one lowers every
+// phase one step (medium -> low -> none) for the rest of the job. "none" switches thinking off.
+// Settings: phase-effort.json next to this file, e.g. {"plan":"medium","build":"low","debug":"medium",
+// "planCap":8192,"buildCap":6144,"debugCap":8192,"fails":3}. Every request is appended to phase-effort.log there.
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const cfg = { plan: "medium", build: "low", debug: "medium", planCap: 8192, buildCap: 6144, debugCap: 8192, fails: 3, window: 5, planFiles: ["PLAN.md", "CHECKLIST.md"] };
+try { Object.assign(cfg, JSON.parse(readFileSync(join(here, "phase-effort.json"), "utf8"))); } catch {}
+
+const LEVELS = ["high", "medium", "low", "none"];
+
+export default function (pi: ExtensionAPI) {
+	let recent: boolean[] = []; // the last few test or run commands: did each fail?
+	let n = 0;
+
+	pi.on("tool_result", async (event: any) => {
+		if (event.toolName !== "bash") return;
+		const text = (event.content ?? []).map((c: any) => c?.text ?? "").join("");
+		const cmd = String(event.input?.command ?? "");
+		// Looking at files (sed, grep, cat, ls) says nothing about whether the code works: only runs count.
+		if (cmd && !/\b(node|python3?|pytest|npm|make|cargo|go|deno|bun|sh|bash)\b/.test(cmd)) return;
+		const failed = event.isError || /\b(Error|FAIL|failed|AssertionError|Traceback|not ok)\b/.test(text.slice(-2000));
+		recent = [...recent, !!failed].slice(-cfg.window);
+	});
+
+	pi.on("before_provider_request", async (event: any) => {
+		const p = event.payload as any;
+		if (!p || typeof p !== "object" || !Array.isArray(p.messages)) return;
+		const planned = cfg.planFiles.some((f) => existsSync(join(process.cwd(), f)));
+		let phase = planned ? "build" : "plan";
+		if (planned && recent.filter(Boolean).length >= cfg.fails) phase = "debug"; // stays until the runs start passing
+		let cutoffs = 0;
+		try { cutoffs = Number(JSON.parse(readFileSync(join(here, "phase-effort-state.json"), "utf8")).cutoffs) || 0; } catch {}
+		const at = LEVELS.indexOf((cfg as any)[phase]);
+		const effort = at < 0 ? ((cfg as any)[phase] as string) : LEVELS[Math.min(at + cutoffs, LEVELS.length - 1)];
+		const cap = (cfg as any)[phase + "Cap"] as number;
+		const out = { ...p, reasoning_effort: effort };
+		const field = "max_completion_tokens" in p ? "max_completion_tokens" : "max_tokens";
+		out[field] = Math.min(Number(p[field]) || cap, cap);
+		try { appendFileSync(join(here, "phase-effort.log"), JSON.stringify({ n: ++n, t: Date.now(), phase, effort, cutoffs, cap: out[field], messages: p.messages.length }) + "\n"); } catch {}
+		return out;
+	});
+}
