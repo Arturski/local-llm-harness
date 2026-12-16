@@ -298,3 +298,11 @@ do not rank those changes. What still fails in every run is the hard physics: jo
 - Nothing detects a bug that survives many edits with changing files, and nothing forces the thin end-to-end
   version; the profile only asks for it. Both are described in
   [research/thinking-control.md](research/thinking-control.md) with the evidence for each.
+
+## Found by the challenge suite (December 2026)
+
+Four more jobs of other kinds (an interpreter, an HTTP service, an existing codebase with tickets, a data pipeline) found three gaps the physics build never hit. Each fix is in the decision log with its numbers.
+
+- **The agent killed by its own model.** A brief that says how to start the server (`node server.js`) was on Pi's command line, so the model's `pkill -f "node server.js"` killed the agent. The prompt now goes in on standard input, and an agent that dies is restarted. HTTP service: 14 to 27 of 28.
+- **Re-reading in circles.** Old tool output is hidden to keep the window small. On a 1,500-line codebase a reasoning model read the same four files 18 times and never edited. A file's third and sixth unchanged read now asks for notes in `NOTES.md`, which is never hidden or cut down. Inkling: 6 to 15 of 28.
+- **A whole-file write that never fits.** Ollama sends a tool call only once it is complete, so a write cut off by the reply limit arrives as an empty reply and nothing can be rescued. The model tried the same write 8 times. Each such cut-off now doubles the build reply length, up to 16,384 tokens. Inkling interpreter: 0 to 20 of 28.

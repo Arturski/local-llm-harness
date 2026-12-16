@@ -12,6 +12,10 @@
 //      calls were as large as the results (in one run 208,000 characters of writes against 184,000 of reads), and the
 //      proxy on the server only clears results. The boundary moves in steps, not every call, so the server's prompt
 //      cache is broken once per step and not on every turn.
+//   3. a file read for the third time without a change in between gets a note: write what you need into NOTES.md.
+//      NOTES.md and PLAN.md are never hidden or cut down. Measured: on an existing 1,474-line codebase a reasoning model
+//      read the same four files 18 times in 33 minutes, never edited, and was stopped as a loop. The hidden-output note
+//      used to say "run it again if you need it", which is what it did.
 // LEAN_RECENT (characters kept whole, default 16000), LEAN_STEP (messages the boundary moves by, default 8),
 // LEAN_BASH and LEAN_READ (character caps on one result).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -20,6 +24,17 @@ const RECENT = Number(process.env.LEAN_RECENT) || 16000;
 const STEP = Number(process.env.LEAN_STEP) || 8;
 const CAP: Record<string, number> = { bash: Number(process.env.LEAN_BASH) || 3500, read: Number(process.env.LEAN_READ) || 7000 };
 const SMALL = 500; // results this short are never masked
+const KEEP = /(^|\/)(NOTES|PLAN)\.md$/; // the model's own memory: never hidden
+const reads = new Map<string, number>();
+// the files a call reads: the read tool, or cat / sed / head / tail / nl on a named file
+function readTargets(name: string, args: any): string[] {
+	if (name === "read") return [String(args?.path ?? args?.file_path ?? "")].filter(Boolean);
+	if (name !== "bash") return [];
+	const cmd = String(args?.command ?? "");
+	if (!/\b(cat|sed|head|tail|nl)\b/.test(cmd) || /[^>]>[^>&]|>>|\btee\b/.test(cmd)) return [];
+	return [...cmd.matchAll(/([\w./-]+\.(py|js|ts|mjs|go|rs|java|c|h|json|md|txt|toml|ini|yaml|yml))\b/g)].map((m) => m[1]);
+}
+const base = (f: string) => f.replace(/^.*\//, "");
 
 const textOf = (content: any[]) => (content ?? []).filter((c) => c?.type === "text").map((c) => c.text ?? "").join("");
 
@@ -31,7 +46,7 @@ function describe(name: string, args: any): string {
 
 // An old call's arguments, cut down: file contents and long scripts are replaced by a note saying where they went.
 function slimArgs(name: string, args: any): any {
-	if (!args || typeof args !== "object") return args;
+	if (!args || typeof args !== "object" || KEEP.test(String(args.path ?? ""))) return args;
 	const cut = (v: any, what: string) => (typeof v === "string" && v.length > SMALL ? `[${what}: ${v.split("\n").length} lines, left out to save context]` : v);
 	if (name === "write") return { ...args, content: cut(args.content, "file content, now on disk") };
 	if (name === "edit")
@@ -42,7 +57,14 @@ function slimArgs(name: string, args: any): any {
 
 export default function (pi: ExtensionAPI) {
 	pi.on("tool_result", async (event: any) => {
+		// a change to a file resets its count: reading it again after an edit is checking, not forgetting
+		if ((event.toolName === "edit" || event.toolName === "write") && !event.isError) reads.delete(base(String(event.input?.path ?? "")));
+		const again = event.isError ? [] : readTargets(event.toolName, event.input).map(base).filter((f) => !KEEP.test(f) && (reads.set(f, (reads.get(f) ?? 0) + 1), [3, 6].includes(reads.get(f)!)));  // said twice per file, not on every read after (it fired 165 times in one hour)
+		const note = again.length
+			? `\n\n[You have now read ${again.join(", ")} ${reads.get(again[0])} times without changing it. Old output is hidden to save room, so before you go on, write what you need from it (names, line numbers, what is wrong and where) into NOTES.md, then work from NOTES.md. NOTES.md is never hidden.]`
+			: "";
 		const cap = CAP[event.toolName];
+		if (note && (!cap || textOf(event.content).length <= cap)) return { content: [...(event.content ?? []), { type: "text", text: note }] };
 		if (!cap || event.isError) return;
 		const text = textOf(event.content);
 		if (text.length <= cap) return;
@@ -53,7 +75,7 @@ export default function (pi: ExtensionAPI) {
 				? "Read a line range (offset, limit) or search with grep for the part you need."
 				: "Send long output to a file and look at the part you need (grep, head, tail), or print less.";
 		return {
-			content: [{ type: "text", text: `${head}\n\n[... ${text.length - head.length - tail.length} characters left out. ${how}]\n\n${tail}` }],
+			content: [{ type: "text", text: `${head}\n\n[... ${text.length - head.length - tail.length} characters left out. ${how}]\n\n${tail}${note}` }],
 		};
 	});
 
@@ -87,8 +109,9 @@ export default function (pi: ExtensionAPI) {
 				const text = textOf(m.content);
 				if (text.length <= SMALL) return m;
 				const c = calls.get(m.toolCallId);
+				if (readTargets(c?.name ?? "", c?.args).some((f) => KEEP.test(f))) return m;
 				const lines = text.split("\n").length;
-				return { ...m, content: [{ type: "text", text: `[Old output hidden to save context: ${describe(c?.name ?? m.toolName, c?.args)} (${lines} lines). Run it again if you need it.]` }] };
+				return { ...m, content: [{ type: "text", text: `[Old output hidden to save context: ${describe(c?.name ?? m.toolName, c?.args)} (${lines} lines). If you need it again, read only the lines you need (offset and limit, or grep), or use what you wrote in NOTES.md.]` }] };
 			}),
 		};
 	});

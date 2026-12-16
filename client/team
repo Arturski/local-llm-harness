@@ -162,6 +162,10 @@ First read PLAN.md (or list the files if there is none) to see what is done, the
 Keep every file under 300 lines: split code into modules, and change an existing file with edit instead of writing it again.
 
 """
+SAVED = """The reply that was cut off was writing %s and ran out of room. Its first %d lines were saved to that file; the last of them may be unfinished.
+Look at the end of the file (read with an offset), then add the rest with several edit calls, each adding at most 80 lines. Do not write the whole file again.
+
+"""
 TOO_BIG = """The reply that was cut off was a single file write that was too long to fit in one reply, so nothing was saved.
 Write the next file as a first part of at most %d lines that runs on its own, then add the rest with several edit calls, each adding at most %d lines.
 
@@ -169,6 +173,47 @@ Write the next file as a first part of at most %d lines that runs on its own, th
 
 
 # ------------------------------------------------------------------ one Pi run
+def json_string_at(raw, key):
+    """The value of "key" in a JSON object that may stop part way: decoded up to where the text ends."""
+    m = re.search(r'"%s"\s*:\s*"' % key, raw)
+    if not m: return None
+    out, i, esc = [], m.end(), {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", '"': '"', "\\": "\\", "/": "/"}
+    while i < len(raw):
+        c = raw[i]
+        if c == '"': break
+        if c == "\\":
+            if i + 1 >= len(raw): break
+            n = raw[i + 1]
+            if n == "u":
+                if i + 6 > len(raw): break
+                out.append(chr(int(raw[i + 2:i + 6], 16))); i += 6; continue
+            out.append(esc.get(n, n)); i += 2; continue
+        out.append(c); i += 1
+    return "".join(out)
+
+
+def save_cut_write(partial, cwd):
+    """A reply cut off in the middle of a write call is otherwise lost whole: minutes of output, and the model tends to try
+    the same whole file again (inkling, interpreter: 8 attempts of about five minutes each, 0 lines saved). Keep the
+    complete lines it had streamed, in a new file only, and say so. Returns (path, lines) or None."""
+    try:
+        raw = "".join((partial or {}).get("raw", []))
+        path = json_string_at(raw, "path") or json_string_at(raw, "file_path") or ""
+        text = json_string_at(raw, "content")
+        # the path must be complete: it is followed by more arguments
+        if (partial or {}).get("name") != "write" or not path or not re.search(r'"(file_)?path"\s*:\s*"[^"]*"\s*,', raw) or not text or "\n" not in text: return None
+        full = os.path.realpath(os.path.join(cwd, path))
+        if not full.startswith(os.path.realpath(cwd) + os.sep) or os.path.exists(full): return None
+        text = text[: text.rindex("\n") + 1]
+        if text.count("\n") < 20: return None
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w") as f: f.write(text)
+        return [os.path.relpath(full, os.path.realpath(cwd)), text.count("\n")]
+    except (IndexError, OSError, ValueError, AttributeError):
+        return None
+
+
+
 def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=3600, quiet=False, events=None):
     """Run the prompt to the end and return what happened. Stops the run when it uses up its steps, runs out of time
     or keeps repeating one identical call (tripped = "turns" | "timeout" | "loop")."""
@@ -186,6 +231,7 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
     except OSError: pass
     r = {"turns": 0, "tools": {}, "tool_errors": 0, "final": "", "stop": None, "tripped": None, "tokens_out": 0, "tokens_in": 0, "compactions": 0, "skills_read": []}
     calls, since, log = [], [], open(events, "a") if events else None
+    partial = {}   # the raw arguments streamed so far for the reply's newest tool call, to rescue a write that is cut off
 
     def stop(why):
         r["tripped"] = why
@@ -199,6 +245,12 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
             try: e = json.loads(line)
             except ValueError: continue
             t = e.get("type")
+            if t == "message_update":
+                ev = e.get("assistantMessageEvent") or {}
+                if ev.get("type") == "toolcall_start": partial = {"name": ev.get("toolName"), "raw": []}
+                elif ev.get("type") == "toolcall_delta" and partial: partial["raw"].append(ev.get("delta") or "")
+                continue
+            if t == "message_start": partial = {}
             if log and t not in ("message_update", "message_start", "tool_execution_update"):
                 if t == "agent_end": e = {"type": t}
                 log.write(json.dumps({**e, "_t": round(time.time() - t0, 1)}) + "\n")
@@ -224,6 +276,7 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
                 r["thought_out"] = "toolCall" not in kinds and sum(len(c.get("thinking", "")) for c in m.get("content", [])) > sum(len(c.get("text", "")) for c in m.get("content", []))
                 text = "\n".join(c.get("text", "") for c in m.get("content", []) if c.get("type") == "text")
                 if text.strip(): r["final"] = text
+                if r["stop"] == "length": r["saved"] = save_cut_write(partial, cwd)
                 if r["turns"] >= max_turns and r["stop"] in ("toolUse", "tool_use", "tool_calls"): stop("turns")
             if r["tripped"]: break
     finally:
@@ -690,13 +743,13 @@ def main():
         cut_file, cuts, bigs = os.path.join(env.team, "extensions", "phase-effort-state.json"), 0, 0
         def note_cuts():
             try:
-                with open(cut_file, "w") as f: json.dump({"cutoffs": cuts}, f)
+                with open(cut_file, "w") as f: json.dump({"cutoffs": cuts, "bigs": bigs}, f)
             except OSError: pass
         note_cuts()
         r = run_pi(env, prof, text, cwd, max_turns=a.max_turns, timeout=a.timeout, quiet=a.json, events=a.events)
         resumes, budget = 0, a.max_turns or prof["max_turns"]
         # a reply cut off for length ends the session; the files are the state, so start again from them with a clean context
-        waits = 0
+        waits, saved = 0, []
         while resumes < a.resume and not r["tripped"] and (r["stop"] in ("length", "error", None) or r.get("exit") not in (0, None)) and r["turns"] < budget and r["wall_s"] < a.timeout - 60:
             if r["stop"] == "error" and waits < 20:
                 # the model server could not be reached (a dropped tunnel, a restart): wait for it instead of spending the resumes in seconds
@@ -704,16 +757,17 @@ def main():
             else:
                 resumes += 1
                 if r["stop"] == "length" and r.get("thought_out"): cuts += 1; note_cuts()
-                elif r["stop"] == "length": bigs += 1
+                elif r["stop"] == "length": bigs += 1; note_cuts()
             # cut off while writing, not while thinking: the file was too big for one reply, so name a size that fits
             small = (TOO_BIG % ((150, 150) if bigs == 1 else (80, 80))) if bigs and r["stop"] == "length" and not r.get("thought_out") else ""
+            if r.get("saved"): small = SAVED % tuple(r["saved"]); saved.append(r["saved"])
             n = run_pi(env, prof, RESUME + small + "The job:\n\n" + a.request, cwd, max_turns=budget - r["turns"], timeout=a.timeout - r["wall_s"], quiet=a.json, events=a.events)
             for k in ("turns", "tool_errors", "tokens_out", "tokens_in", "compactions", "wall_s", "repeat_calls"): n[k] += r[k]
             n["tools"] = {k: r["tools"].get(k, 0) + n["tools"].get(k, 0) for k in set(r["tools"]) | set(n["tools"])}
             n["skills_read"] = r["skills_read"] + [x for x in n["skills_read"] if x not in r["skills_read"]]
             if not n["final"]: n["final"] = r["final"]
             r = n
-        r["resumes"] = resumes; r["thinking_cutoffs"] = cuts
+        r["resumes"] = resumes; r["thinking_cutoffs"] = cuts; r["saved_writes"] = saved
         r["skill_given"] = forced
         if a.json: print(json.dumps({"profile": name, **r}))
         else: print("\n[%s, %d steps, %.0fs%s]\n%s" % (name, r["turns"], r["wall_s"], ", stopped: " + r["tripped"] if r["tripped"] else "", r["final"] or r["stderr"]))

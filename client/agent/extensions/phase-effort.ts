@@ -11,6 +11,11 @@
 // Fallback: some models ignore "low" and think until the reply is cut off (one wrote 21,000 characters of thinking and
 // no file, nine times in a row). `pi-team run` counts such replies in phase-effort-state.json; each one lowers every
 // phase one step (medium -> low -> none) for the rest of the job. "none" switches thinking off.
+// Second fallback: a reply cut off in the middle of a tool call (a whole file in one write) is lost whole, because
+// Ollama does not stream a tool call's arguments: it sends the call only once it is complete, so nothing reaches the
+// client to rescue (checked: a cut-off write arrives as an empty reply). Some models then try the same write again and
+// again (one: 8 tries of about five minutes, 0 lines saved). `pi-team run` counts these as "bigs"; each doubles the
+// length of a build or debug reply, up to bigCap, so the write fits. Thinking is already off by then.
 // Settings: phase-effort.json next to this file, e.g. {"plan":"medium","build":"low","debug":"medium",
 // "planCap":8192,"buildCap":6144,"debugCap":8192,"fails":3}. Every request is appended to phase-effort.log there.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
@@ -19,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const cfg = { plan: "medium", build: "low", debug: "medium", planCap: 8192, buildCap: 6144, debugCap: 8192, fails: 3, window: 5, planFiles: ["PLAN.md", "CHECKLIST.md"] };
+const cfg = { plan: "medium", build: "low", debug: "medium", planCap: 8192, buildCap: 6144, debugCap: 8192, fails: 3, window: 5, bigCap: 16384, planFiles: ["PLAN.md", "CHECKLIST.md"] };
 try { Object.assign(cfg, JSON.parse(readFileSync(join(here, "phase-effort.json"), "utf8"))); } catch {}
 
 const LEVELS = ["high", "medium", "low", "none"];
@@ -44,15 +49,19 @@ export default function (pi: ExtensionAPI) {
 		const planned = cfg.planFiles.some((f) => existsSync(join(process.cwd(), f)));
 		let phase = planned ? "build" : "plan";
 		if (planned && recent.filter(Boolean).length >= cfg.fails) phase = "debug"; // stays until the runs start passing
-		let cutoffs = 0;
-		try { cutoffs = Number(JSON.parse(readFileSync(join(here, "phase-effort-state.json"), "utf8")).cutoffs) || 0; } catch {}
+		let cutoffs = 0, bigs = 0;
+		try {
+			const st = JSON.parse(readFileSync(join(here, "phase-effort-state.json"), "utf8"));
+			cutoffs = Number(st.cutoffs) || 0; bigs = Number(st.bigs) || 0;
+		} catch {}
 		const at = LEVELS.indexOf((cfg as any)[phase]);
 		const effort = at < 0 ? ((cfg as any)[phase] as string) : LEVELS[Math.min(at + cutoffs, LEVELS.length - 1)];
-		const cap = (cfg as any)[phase + "Cap"] as number;
+		const base = (cfg as any)[phase + "Cap"] as number;
+		const cap = bigs && phase !== "plan" ? Math.min(base * 2 ** bigs, cfg.bigCap) : base;
 		const out = { ...p, reasoning_effort: effort };
 		const field = "max_completion_tokens" in p ? "max_completion_tokens" : "max_tokens";
-		out[field] = Math.min(Number(p[field]) || cap, cap);
-		try { appendFileSync(join(here, "phase-effort.log"), JSON.stringify({ n: ++n, t: Date.now(), phase, effort, cutoffs, cap: out[field], messages: p.messages.length }) + "\n"); } catch {}
+		out[field] = cap > base ? cap : Math.min(Number(p[field]) || cap, cap); // a raised cap also lifts Pi's own reply limit
+		try { appendFileSync(join(here, "phase-effort.log"), JSON.stringify({ n: ++n, t: Date.now(), phase, effort, cutoffs, bigs, cap: out[field], messages: p.messages.length }) + "\n"); } catch {}
 		return out;
 	});
 }
