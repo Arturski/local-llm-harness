@@ -24,7 +24,7 @@ const RECENT = Number(process.env.LEAN_RECENT) || 16000;
 const STEP = Number(process.env.LEAN_STEP) || 8;
 const CAP: Record<string, number> = { bash: Number(process.env.LEAN_BASH) || 3500, read: Number(process.env.LEAN_READ) || 7000 };
 const SMALL = 500; // results this short are never masked
-const KEEP = /(^|\/)(NOTES|PLAN)\.md$/; // the model's own memory: never hidden
+const KEEP = /(^|\/)(NOTES|PLAN|REQUEST)\.md$/; // the model's own memory: never hidden
 const reads = new Map<string, number>();
 // the files a call reads: the read tool, or cat / sed / head / tail / nl on a named file
 function readTargets(name: string, args: any): string[] {
