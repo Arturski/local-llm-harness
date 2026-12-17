@@ -90,6 +90,16 @@ def main():
     out = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {}
     check("run: the same call three times in a row is stopped as a loop", out.get("tripped") == "loop" and out.get("turns", 99) <= 4, r.stdout + r.stderr)
 
+    # 5b. a model that says it is done with most of its time left is started once more with the audit, and only once
+    w = fresh("p5b"); r, reqs = team(w, [("say", "All done."), ("say", "Checked, all done."), ("say", "unused")],
+                                      "run", "-p", "developer", "--json", "--done-gate", "1", "--timeout", "3600", "fix the two bugs")
+    out = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {}
+    gate_sent = any("CHECKLIST.md" in exttest.text_of(m) for q in reqs for m in q["messages"] if m["role"] == "user")
+    check("run: done with time left gets one audit session, then stops", out.get("done_gates") == 1 and len(reqs) == 2 and gate_sent, r.stdout + r.stderr)
+    w = fresh("p5c"); r, reqs = team(w, [("say", "All done."), ("say", "unused")], "run", "-p", "developer", "--json", "fix the two bugs")
+    out = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {}
+    check("run: without --done-gate a finished run is not started again", out.get("done_gates") == 0 and len(reqs) == 1, r.stdout + r.stderr)
+
     # 6. plan: intake questions get their defaults with --yes, the task list is normalised; go refuses until approved
     w = fresh("p6")
     intake = {"goal": "g", "deliverables": ["out.txt"], "constraints": [], "unknowns": [{"question": "Upper or lower case?", "why": "changes the file", "default": "lower"}]}
