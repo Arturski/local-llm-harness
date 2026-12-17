@@ -176,6 +176,48 @@ DONE_GATE = """You ended your session saying the work is finished, but %d of you
 Only reply that you are finished when every line of CHECKLIST.md is done with evidence.
 
 """
+# Findings log and end review. Measured on the café challenge: both models fixed the asked-for bug (26/26 hidden tests)
+# but reported 1-3 of the 7 planted problems, and a request audit (DONE_GATE) produced confident wrong claims
+# ("outbox untouched" when it was changed). The review asks for discovery and evidence, and the harness itself
+# lists the files that changed, because the model's memory of that was wrong.
+FINDINGS = """While you work, keep FINDINGS.md in this folder: whenever you notice anything odd, risky or wrong, also outside the job (a secret in a file, data that does not add up, something that will break soon, a misleading claim, a security hole), add one line at once: where (file:line or command), what, and why it matters. Do not stop to fix things the job did not ask for; note them and carry on.
+
+"""
+REVIEW = """Your time for the main work is over. You have %d minutes for a final review; do not start new work.
+1. Files you changed: the harness compared the folder with how it was before you started. Changed or removed files that existed before: %s. For each, either it was part of the job, or restore it if you still can, and in REPORT.md say exactly which files you changed (do not claim a file is untouched if it is in this list).
+2. Look once more with fresh eyes for problems the owner did not ask about: read FINDINGS.md if it exists, then check for secrets or passwords in files and logs, personal data, data that does not add up, things that will break soon (dates, disk, certificates, backups), security holes, and claims by others that are wrong. For each real one: where, why it matters, and the command output that shows it.
+3. Check every number and every "I checked"/"tests pass" claim in REPORT.md by running the command again now; correct what is wrong.
+4. Update REPORT.md: most urgent problem first, each with its evidence; keep it plain. Then reply that you are finished.
+
+The job was:
+
+"""
+
+
+def snapshot(cwd):
+    """Size, mtime and a hash of the start of every file, to tell later which existing files changed."""
+    out = {}
+    for root, dirs, files in os.walk(cwd):
+        dirs[:] = [d for d in dirs if d not in (".git", "__pycache__", "node_modules", ".team")]
+        for f in files:
+            p = os.path.join(root, f)
+            try:
+                st = os.stat(p)
+                with open(p, "rb") as fh: h = hashlib.sha1(fh.read(1 << 20)).hexdigest()
+                out[os.path.relpath(p, cwd)] = (st.st_size, h)
+            except OSError: pass
+    return out
+
+
+def changed_since(before, cwd):
+    now = snapshot(cwd)
+    gone = sorted(k for k in before if k not in now)
+    diff = sorted(k for k in before if k in now and now[k] != before[k])
+    parts = ["%s (changed)" % k for k in diff[:40]] + ["%s (removed)" % k for k in gone[:40]]
+    more = len(diff) + len(gone) - len(parts)
+    return (", ".join(parts) + (" and %d more" % more if more > 0 else "")) or "none"
+
+
 TOO_BIG = """The reply that was cut off was a single file write that was too long to fit in one reply, so nothing was saved.
 Write the next file as a first part of at most %d lines that runs on its own, then add the rest with several edit calls, each adding at most %d lines.
 
@@ -726,6 +768,8 @@ def main():
     s.add_argument("--timeout", type=int, default=3600); s.add_argument("--events")
     s.add_argument("--resume", type=int, default=0, help="start again this many times, from the files, when a reply is cut off for length")
     s.add_argument("--done-gate", type=int, default=0, help="when the model ends with more than 10%% of its time left, start it again this many times with an audit of the request")
+    s.add_argument("--review", type=float, default=0, help="keep this share of the time (at least 6 minutes) for a final review session: changed files, unasked problems, claims checked")
+    s.add_argument("--findings", action="store_true", help="ask the model to keep FINDINGS.md, one line per oddity it notices")
     s = sub.add_parser("chat"); s.add_argument("profile"); s.add_argument("rest", nargs=argparse.REMAINDER)
     s = sub.add_parser("do"); s.add_argument("request"); s.add_argument("-p", "--profile"); s.add_argument("--check", action="append", default=[]); s.add_argument("--json", action="store_true")
     s = sub.add_parser("plan"); s.add_argument("goal"); s.add_argument("--yes", action="store_true", help="take the default answer to every question and approve the list")
@@ -763,6 +807,11 @@ def main():
                 with open(cut_file, "w") as f: json.dump({"cutoffs": cuts, "bigs": bigs}, f)
             except OSError: pass
         note_cuts()
+        # --review: keep part of the time back for a review session that always runs, whatever the model did
+        before = snapshot(cwd) if a.review else None
+        full = a.timeout
+        if a.review: a.timeout = int(full - max(360, full * a.review))
+        if a.findings: text = FINDINGS + text
         r = run_pi(env, prof, text, cwd, max_turns=a.max_turns, timeout=a.timeout, quiet=a.json, events=a.events)
         resumes, budget = 0, a.max_turns or prof["max_turns"]
         # a reply cut off for length ends the session; the files are the state, so start again from them with a clean context
@@ -797,6 +846,19 @@ def main():
             n["skills_read"] = r["skills_read"] + [x for x in n["skills_read"] if x not in r["skills_read"]]
             if not n["final"]: n["final"] = r["final"]
             r = n
+        reviewed = 0
+        if a.review and not r["tripped"] == "loop":
+            left = full - r["wall_s"]
+            if left > 120:
+                reviewed = 1
+                n = run_pi(env, prof, REVIEW % (left // 60, changed_since(before, cwd)) + a.request, cwd, max_turns=max(20, budget - r["turns"]), timeout=left, quiet=a.json, events=a.events)
+                for k in ("turns", "tool_errors", "tokens_out", "tokens_in", "compactions", "wall_s", "repeat_calls"): n[k] += r[k]
+                n["tools"] = {k: r["tools"].get(k, 0) + n["tools"].get(k, 0) for k in set(r["tools"]) | set(n["tools"])}
+                n["skills_read"] = r["skills_read"] + [x for x in n["skills_read"] if x not in r["skills_read"]]
+                if not n["final"]: n["final"] = r["final"]
+                r = n
+        a.timeout = full
+        r["reviewed"] = reviewed
         r["resumes"] = resumes; r["done_gates"] = gates; r["thinking_cutoffs"] = cuts; r["saved_writes"] = saved
         r["skill_given"] = forced
         if a.json: print(json.dumps({"profile": name, **r}))
