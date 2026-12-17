@@ -230,7 +230,7 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
     try: p.stdin.write(prompt); p.stdin.close()
     except OSError: pass
     r = {"turns": 0, "tools": {}, "tool_errors": 0, "final": "", "stop": None, "tripped": None, "tokens_out": 0, "tokens_in": 0, "compactions": 0, "skills_read": []}
-    calls, since, log = [], [], open(events, "a") if events else None
+    calls, since, pending, log = [], [], {}, open(events, "a") if events else None
     partial = {}   # the raw arguments streamed so far for the reply's newest tool call, to rescue a write that is cut off
 
     def stop(why):
@@ -260,9 +260,13 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
                 sk = re.search(r"/skills/[\w-]+/([\w-]+)/", json.dumps(e.get("args", {})))
                 if sk and sk.group(1) not in r["skills_read"]: r["skills_read"].append(sk.group(1))
                 if not quiet: print("   %6.0fs  %s %s" % (time.time() - t0, name, json.dumps(e.get("args", {}))[:110]), flush=True)
-                since.append(calls[-1])
-                if since.count(since[-1]) >= 4 or since[-3:] == [since[-1]] * 3: stop("loop")
+                pending[e.get("toolCallId")] = calls[-1]
             elif t == "tool_execution_end":
+                # a repeat is the same call with the same result: one model wrote each file to /tmp/e.txt and read
+                # /tmp/e.txt, the same call with new contents every time, and was stopped as a loop after 24 of 45 min
+                out = "".join(c.get("text", "") for c in ((e.get("result") or {}).get("content") or []) if isinstance(c, dict))
+                since.append(pending.pop(e.get("toolCallId"), "?") + " -> " + hashlib.sha1(out.encode()).hexdigest()[:12])
+                if since.count(since[-1]) >= 4 or since[-3:] == [since[-1]] * 3: stop("loop")
                 if e.get("isError"): r["tool_errors"] += 1
                 # a file changed, so running the same test again is progress, not a loop
                 elif e.get("toolName") in ("edit", "write"): since.clear()
