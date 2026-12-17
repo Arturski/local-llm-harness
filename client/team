@@ -255,6 +255,8 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
             try: e = json.loads(line)
             except ValueError: continue
             t = e.get("type")
+            # the alarm does not count time the computer sleeps; a run that slept 8 hours went on after waking
+            if time.time() - t0 > timeout: stop("timeout"); break
             if t == "message_update":
                 ev = e.get("assistantMessageEvent") or {}
                 if ev.get("type") == "toolcall_start": partial = {"name": ev.get("toolName"), "raw": []}
