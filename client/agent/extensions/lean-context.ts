@@ -19,6 +19,8 @@
 // LEAN_RECENT (characters kept whole, default 16000), LEAN_STEP (messages the boundary moves by, default 8),
 // LEAN_BASH and LEAN_READ (character caps on one result).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 const RECENT = Number(process.env.LEAN_RECENT) || 16000;
 const STEP = Number(process.env.LEAN_STEP) || 8;
@@ -30,9 +32,31 @@ const reads = new Map<string, number>();
 function readTargets(name: string, args: any): string[] {
 	if (name === "read") return [String(args?.path ?? args?.file_path ?? "")].filter(Boolean);
 	if (name !== "bash") return [];
-	const cmd = String(args?.command ?? "");
-	if (!/\b(cat|sed|head|tail|nl)\b/.test(cmd) || /[^>]>[^>&]|>>|\btee\b/.test(cmd)) return [];
-	return [...cmd.matchAll(/([\w./-]+\.(py|js|ts|mjs|go|rs|java|c|h|json|md|txt|toml|ini|yaml|yml))\b/g)].map((m) => m[1]);
+	// Only a command whose own verb is a reader counts, and only the files named in that command. Measured: running the
+	// tests ("python3 -m py_compile parser.py && ... | tail -5") was counted as reading parser.py, and the note sent a
+	// model to write NOTES.md 15 times in 20 minutes instead of fixing the bug it had found.
+	let cmd = String(args?.command ?? "");
+	const doc = cmd.indexOf("<<");
+	const nl = doc >= 0 ? cmd.indexOf("\n", doc) : -1;
+	if (nl >= 0) cmd = cmd.slice(0, nl); // a heredoc body is data, not commands
+	const out: string[] = [];
+	for (const seg of cmd.split(/&&|\|\||[;|\n]/)) {
+		const words = seg.trim().split(/\s+/);
+		if (!/^(cat|sed|head|tail|nl)$/.test(words[0] ?? "")) continue;
+		if (words[0] === "sed" && words.some((w) => /^-i/.test(w))) continue; // sed -i edits
+		if (/[^>]>[^>&]|>>/.test(seg)) continue; // writes a file
+		for (const m of seg.matchAll(/([\w./-]+\.(py|js|ts|mjs|go|rs|java|c|h|json|md|txt|toml|ini|yaml|yml))\b/g)) out.push(m[1]);
+	}
+	return out;
+}
+// A file changed on disk since it was last counted starts over: edits made with sed -i or a python script count too.
+const lastText = new Map<string, string>();
+function changedOnDisk(path: string): boolean {
+	let text = "";
+	try { text = readFileSync(resolve(process.cwd(), path), "utf8"); } catch { return false; }
+	const key = base(path), before = lastText.get(key);
+	lastText.set(key, text);
+	return before !== undefined && before !== text;
 }
 const base = (f: string) => f.replace(/^.*\//, "");
 
@@ -59,10 +83,16 @@ export default function (pi: ExtensionAPI) {
 	pi.on("tool_result", async (event: any) => {
 		// a change to a file resets its count: reading it again after an edit is checking, not forgetting
 		if ((event.toolName === "edit" || event.toolName === "write") && !event.isError) reads.delete(base(String(event.input?.path ?? "")));
-		const again = event.isError ? [] : readTargets(event.toolName, event.input).map(base).filter((f) => !KEEP.test(f) && (reads.set(f, (reads.get(f) ?? 0) + 1), [3, 6].includes(reads.get(f)!)));  // said twice per file, not on every read after (it fired 165 times in one hour)
-		const note = again.length
-			? `\n\n[You have now read ${again.join(", ")} ${reads.get(again[0])} times without changing it. Old output is hidden to save room, so before you go on, write what you need from it (names, line numbers, what is wrong and where) into NOTES.md, then work from NOTES.md. NOTES.md is never hidden.]`
-			: "";
+		const targets = event.isError ? [] : readTargets(event.toolName, event.input);
+		for (const t of targets) if (changedOnDisk(t)) reads.delete(base(t));
+		const again = targets.map(base).filter((f) => !KEEP.test(f) && (reads.set(f, (reads.get(f) ?? 0) + 1), [3, 6].includes(reads.get(f)!)));  // said twice per file, not on every read after (it fired 165 times in one hour)
+		// The second note asks for the change, not more notes: one model answered the first note by appending to NOTES.md
+		// on every turn for 20 minutes while the fix it had already found stayed unmade.
+		const note = !again.length
+			? ""
+			: reads.get(again[0])! < 6
+				? `\n\n[You have now read ${again.join(", ")} ${reads.get(again[0])} times without changing it. Old output is hidden to save room, so before you go on, write what you need from it (names, line numbers, what is wrong and where) into NOTES.md, then work from NOTES.md. NOTES.md is never hidden.]`
+				: `\n\n[You have now read ${again.join(", ")} ${reads.get(again[0])} times without changing it. Reading it again will not tell you more. Make the change you have in NOTES.md now and run the test; if you cannot, write the item in NOTES.md as open and go on with the next one.]`;
 		const cap = CAP[event.toolName];
 		if (note && (!cap || textOf(event.content).length <= cap)) return { content: [...(event.content ?? []), { type: "text", text: note }] };
 		if (!cap || event.isError) return;
