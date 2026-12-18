@@ -194,6 +194,29 @@ The job was:
 """
 
 
+# Measured: inkling given the review above with no REPORT.md yet spent all 9 minutes re-reading the code (25 reads,
+# no write), as it had the 51 before. With no report, the review hands it its own notes and asks for the write first.
+REVIEW_EMPTY = """Your time for the main work is over and there is no REPORT.md yet. You have %d minutes left.
+Your FIRST tool call must write REPORT.md. Do not read any file before that: this is a new session, so write from your notes below; where they say nothing, say what you do not know. Write it plainly for the owner: what was wrong, what you changed (changed or removed files that existed before, measured by the harness: %s), how you checked it, and anything else they should know, most urgent first. Say what you did not finish.
+After REPORT.md is written, use any time left to check its numbers with a command and correct them.
+
+Your notes so far:
+%s
+
+The job was:
+
+"""
+
+
+def own_notes(cwd, cap=6000):
+    out = []
+    for f in ("NOTES.md", "FINDINGS.md", "PLAN.md"):
+        try: t = open(os.path.join(cwd, f), errors="replace").read().strip()
+        except OSError: continue
+        if t: out.append("--- %s ---\n%s" % (f, t[:cap // 2]))
+    return "\n\n".join(out)[:cap] or "(none written)"
+
+
 def snapshot(cwd):
     """Size, mtime and a hash of the start of every file, to tell later which existing files changed."""
     out = {}
@@ -851,7 +874,9 @@ def main():
             left = full - r["wall_s"]
             if left > 120:
                 reviewed = 1
-                n = run_pi(env, prof, REVIEW % (left // 60, changed_since(before, cwd)) + a.request, cwd, max_turns=max(20, budget - r["turns"]), timeout=left, quiet=a.json, events=a.events)
+                if os.path.exists(os.path.join(cwd, "REPORT.md")): first = REVIEW % (left // 60, changed_since(before, cwd))
+                else: first = REVIEW_EMPTY % (left // 60, changed_since(before, cwd), own_notes(cwd)); reviewed = 2
+                n = run_pi(env, prof, first + a.request, cwd, max_turns=max(20, budget - r["turns"]), timeout=left, quiet=a.json, events=a.events)
                 for k in ("turns", "tool_errors", "tokens_out", "tokens_in", "compactions", "wall_s", "repeat_calls"): n[k] += r[k]
                 n["tools"] = {k: r["tools"].get(k, 0) + n["tools"].get(k, 0) for k in set(r["tools"]) | set(n["tools"])}
                 n["skills_read"] = r["skills_read"] + [x for x in n["skills_read"] if x not in r["skills_read"]]
