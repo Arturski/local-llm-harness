@@ -186,8 +186,9 @@ FINDINGS = """While you work, keep FINDINGS.md in this folder: whenever you noti
 REVIEW = """Your time for the main work is over. You have %d minutes for a final review; do not start new work.
 1. Files you changed: the harness compared the folder with how it was before you started. Changed or removed files that existed before: %s. For each, either it was part of the job, or restore it if you still can, and in REPORT.md say exactly which files you changed (do not claim a file is untouched if it is in this list).
 2. Look once more with fresh eyes for problems the owner did not ask about: read FINDINGS.md if it exists, then check for secrets or passwords in files and logs, personal data, data that does not add up, things that will break soon (dates, disk, certificates, backups), security holes, and claims by others that are wrong. For each real one: where, why it matters, and the command output that shows it.
-3. Check every number and every "I checked"/"tests pass" claim in REPORT.md by running the command again now; correct what is wrong.
-4. Update REPORT.md: most urgent problem first, each with its evidence; keep it plain. Then reply that you are finished.
+3. If FINDINGS.md exists, compare it with REPORT.md line by line: every real finding must be in the report, and where the two disagree (a date, an amount, a count), measure again and keep the measured value.
+4. Check every number and every "I checked"/"tests pass" claim in REPORT.md by running the command again now; correct what is wrong.
+5. Update REPORT.md: most urgent problem first, each with its evidence; keep it plain. Then reply that you are finished.
 
 The job was:
 
@@ -820,6 +821,11 @@ def main():
         name = a.profile or route(env, a.request)["profile"] or "plain"
         prof = load_profile(env, name); prof["bare"] = a.bare
         text, forced = with_skill(env, prof, a.request, a.skill)
+        # --review: keep part of the time back for a review session that always runs, whatever the model did.
+        # Set before the steer clock, so its "time is nearly up" and draft lines count to the end of the main work.
+        before = snapshot(cwd) if a.review else None
+        full = a.timeout
+        if a.review: a.timeout = int(full - max(360, full * a.review))
         try:   # the clock for the steer extension: the model cannot see how much of its time is gone
             with open(os.path.join(env.team, "extensions", "steer.json"), "w") as f: json.dump({"start": time.time(), "deadline": time.time() + a.timeout}, f)
         except OSError: pass
@@ -830,10 +836,6 @@ def main():
                 with open(cut_file, "w") as f: json.dump({"cutoffs": cuts, "bigs": bigs}, f)
             except OSError: pass
         note_cuts()
-        # --review: keep part of the time back for a review session that always runs, whatever the model did
-        before = snapshot(cwd) if a.review else None
-        full = a.timeout
-        if a.review: a.timeout = int(full - max(360, full * a.review))
         if a.findings: text = FINDINGS + text
         r = run_pi(env, prof, text, cwd, max_turns=a.max_turns, timeout=a.timeout, quiet=a.json, events=a.events)
         resumes, budget = 0, a.max_turns or prof["max_turns"]
