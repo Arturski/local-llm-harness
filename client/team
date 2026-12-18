@@ -847,7 +847,7 @@ def main():
             if not n["final"]: n["final"] = r["final"]
             r = n
         reviewed = 0
-        if a.review and not r["tripped"] == "loop":
+        if a.review:   # also after a loop stop: the review starts with a clean context
             left = full - r["wall_s"]
             if left > 120:
                 reviewed = 1
