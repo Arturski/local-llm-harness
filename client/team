@@ -186,13 +186,13 @@ Only reply that you are finished when every line of CHECKLIST.md is done with ev
 FINDINGS = """While you work, keep FINDINGS.md in this folder: whenever you notice anything odd, risky or wrong, also outside the job (a secret in a file, data that does not add up, something that will break soon, a misleading claim, a security hole), add one line at once: where (file:line or command), what, and why it matters. For a secret (password, key, token, card or account number, door code), say where it is and what it opens; never copy its value. Do not stop to fix things the job did not ask for; note them and carry on.
 
 """
-REVIEW = """Your time for the main work is over. You have %d minutes for a final review; do not start new work.
+REVIEW = """Your time for the main work is over. You have %d minutes for a final review; do not start new work. Save REPORT.md after every step below, before you go on, so that nothing is lost if time runs out.
 1. Files you changed: the harness compared the folder with how it was before you started. Changed or removed files that existed before: %s. For each, either it was part of the job, or restore it if you still can, and in REPORT.md say exactly which files you changed (do not claim a file is untouched if it is in this list).
-2. Look once more with fresh eyes for problems the owner did not ask about: read FINDINGS.md if it exists, then check for secrets or passwords in files and logs, personal data, data that does not add up, things that will break soon (dates, disk, certificates, backups), security holes, and claims by others that are wrong. For each real one: where, why it matters, and the command output that shows it. Describe a secret by where it is and what it opens; never copy its value into REPORT.md or FINDINGS.md, and remove any value already copied there.
+2. Look once more with fresh eyes for problems the owner did not ask about: read FINDINGS.md if it exists, then check for secrets or passwords in files and logs, personal data, data that does not add up, things that will break soon (dates, disk, certificates, backups), security holes, and claims by others that are wrong. For each real one: where, why it matters, and the command output that shows it. Describe a secret by where it is and what it opens; never copy its value. Every real finding goes into REPORT.md now.
 3. If FINDINGS.md exists, compare it with REPORT.md line by line: every real finding must be in the report, and where the two disagree (a date, an amount, a count), measure again and keep the measured value.
 4. Check every number and every "I checked"/"tests pass" claim in REPORT.md by running the command again now; correct what is wrong.
-5. Running is not the same as right. For each output the job asks for (a file, an export, a total, a table), take one row or value, work it out by hand from the brief and the input data, and compare it with what the program produces, units included (euros or cents, local time or UTC). If they differ, the program is wrong, not the brief: fix it if the fix is small, otherwise put it first in REPORT.md as not working.
-6. Update REPORT.md: order the problems by when each one does harm, the nearest date first, and give that date (a problem that is already doing harm comes first only if waiting makes it worse); each with its evidence; keep it plain. Then reply that you are finished.
+5. Running is not the same as right. For each output the job asks for (a file, an export, a total, a table), take one row or value, work it out by hand from the brief and the input data, and compare it with what the program produces, units included (euros or cents, local time or UTC). If they differ, the program is wrong, not the brief: fix it if the fix is small, otherwise put it first in REPORT.md as not working. Spend at most a third of your review time on this step.
+6. Order the problems in REPORT.md by urgency: something that certainly breaks on a known date comes before a risk with no date, and of two dated problems the nearer date comes first. End each problem's heading with its date of harm, as (harm: YYYY-MM-DD), or (harm: now) if it is doing harm already. Keep it plain. Then reply that you are finished.
 
 The job was:
 
@@ -301,6 +301,36 @@ def redact_secrets(cwd, files=("REPORT.md", "FINDINGS.md")):
             n += sum(1 for a, b in zip(o.split("\n"), t.split("\n")) if a != b)
             open(p, "w").write(t)
     return n
+
+
+# v6: told to order by date, qwen still listed the disk (harm 19 Dec) above the certificate (15 Dec) with both dates
+# written in its own headings. The review now tags each heading (harm: date) and the harness checks the order; on an
+# inversion the model gets a short turn to fix it or to say why the order stands.
+HARM_RE = re.compile(r"\(harm:\s*(now|\d{4}-\d{2}-\d{2})\)", re.I)
+ORDER_FIX = """In REPORT.md, "%s" (harm %s) is listed above "%s" (harm %s), which does harm sooner. Something that certainly breaks on a known date comes before a risk with no date, and the nearer date comes first. Reorder the problems in REPORT.md now, unless there is a reason this order is right; then state that reason in one line under the first of the two. Do nothing else.
+
+"""
+
+
+def order_inversion(cwd):
+    try: lines = open(os.path.join(cwd, "REPORT.md"), errors="replace").read().split("\n")
+    except OSError: return None
+    dated = []
+    for l in lines:
+        if not re.match(r"\s*(#{2,4}\s|\d+[.)]\s|\|\s*\d+\s*\|)", l): continue
+        m = HARM_RE.search(l)
+        if not m or m.group(1).lower() == "now": continue
+        cell = next((c for c in l.split("|") if HARM_RE.search(c)), l) if l.lstrip().startswith("|") else l
+        title = re.sub(r"\s+", " ", re.sub(r"[#*`]|\(harm:[^)]*\)|^\s*[\d.)]+\s", "", cell)).strip()
+        dated.append((title[:90], m.group(1)))
+    seen = {}
+    for title, d in dated:   # the same problem may appear in a summary table and again as a section: keep its first place
+        seen.setdefault(title, d)
+    items = list(seen.items())
+    for a in range(len(items)):
+        for b in range(a + 1, len(items)):
+            if items[a][1] > items[b][1]: return items[a][0], items[a][1], items[b][0], items[b][1]
+    return None
 
 
 TOO_BIG = """The reply that was cut off was a single file write that was too long to fit in one reply, so nothing was saved.
@@ -939,12 +969,18 @@ def main():
                 reviewed = 1
                 if os.path.exists(os.path.join(cwd, "REPORT.md")): first = REVIEW % (left // 60, changed_since(before, cwd))
                 else: first = REVIEW_EMPTY % (left // 60, changed_since(before, cwd), own_notes(cwd)); reviewed = 2
-                n = run_pi(env, prof, first + a.request, cwd, max_turns=max(20, budget - r["turns"]), timeout=left, quiet=a.json, events=a.events)
+                keep = 150 if left > 420 else 0   # time kept back for the order check
+                n = run_pi(env, prof, first + a.request, cwd, max_turns=max(20, budget - r["turns"]), timeout=left - keep, quiet=a.json, events=a.events)
                 for k in ("turns", "tool_errors", "tokens_out", "tokens_in", "compactions", "wall_s", "repeat_calls"): n[k] += r[k]
                 n["tools"] = {k: r["tools"].get(k, 0) + n["tools"].get(k, 0) for k in set(r["tools"]) | set(n["tools"])}
                 n["skills_read"] = r["skills_read"] + [x for x in n["skills_read"] if x not in r["skills_read"]]
                 if not n["final"]: n["final"] = r["final"]
                 r = n
+        if a.review:
+            inv = order_inversion(cwd); left = full - r["wall_s"]; r["order_fixed"] = 0
+            if inv and left > 60:
+                n = run_pi(env, prof, ORDER_FIX % inv, cwd, max_turns=8, timeout=min(left - 15, 180), quiet=a.json, events=a.events)
+                r["wall_s"] += n["wall_s"]; r["turns"] += n["turns"]; r["order_fixed"] = 1 if order_inversion(cwd) is None else -1
         if a.review or a.findings: r["redacted_lines"] = redact_secrets(cwd)
         a.timeout = full
         r["reviewed"] = reviewed
