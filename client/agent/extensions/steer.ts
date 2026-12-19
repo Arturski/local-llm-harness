@@ -22,6 +22,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 const here = dirname(fileURLToPath(import.meta.url));
 const STUCK = Number(process.env.STEER_STUCK ?? 8);
 const FIRST_EDIT = Number(process.env.STEER_FIRST_EDIT ?? 0.2);
+const DRAFT = Number(process.env.STEER_DRAFT ?? 0.6);
 const PLAN_FILES = ["PLAN.md", "CHECKLIST.md"];
 export const NOTE_FILE = /(^|\/)(NOTES|PLAN|REQUEST|CHANGES|CHECKLIST|TODO)\.md$/;
 const textOf = (c: any): string => (typeof c === "string" ? c : Array.isArray(c) ? c.filter((b) => b?.type === "text").map((b) => b.text ?? "").join("\n") : "");
@@ -68,6 +69,10 @@ export function statusLine(cwd: string, requestText: string, sinceChange: number
 		if (total > 0 && used >= 0) parts.push(`${used} of ${total} minutes used.`);
 		if (!codeChanged && total > 0 && used >= Math.max(5, total * FIRST_EDIT))
 			parts.push("No code has been changed yet. Take the first item of your plan and change the code for it now; read only what that item needs, and note the rest in NOTES.md.");
+		// Two of ten round-1 runs read until the clock ran out and wrote no report (scored 0); in round 2 the reports
+		// written in the last minutes were thinner than the notes behind them. A draft by 60% of the time fixes both.
+		if (total > 0 && used >= total * DRAFT && /REPORT\.md/.test(requestText) && !existsSync(join(cwd, "REPORT.md")))
+			parts.push("Write a first REPORT.md now from what you know so far (and FINDINGS.md), with the numbers you measured; then go on with the work and update the report at the end.");
 		// One run was stopped by the clock a few minutes after an edit left a syntax error, and scored 1 of 25 for it.
 		if (total > 0 && total - used <= Math.max(5, Math.round(total * 0.12)))
 			parts.push("Time is nearly up: stop adding or restructuring. Run the program now, fix only what stops it from running, and leave it working.");
