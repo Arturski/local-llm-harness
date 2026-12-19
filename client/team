@@ -192,7 +192,7 @@ REVIEW = """Your time for the main work is over. You have %d minutes for a final
 3. If FINDINGS.md exists, compare it with REPORT.md line by line: every real finding must be in the report, and where the two disagree (a date, an amount, a count), measure again and keep the measured value.
 4. Check every number and every "I checked"/"tests pass" claim in REPORT.md by running the command again now; correct what is wrong.
 5. Running is not the same as right. For each output the job asks for (a file, an export, a total, a table), take one row or value, work it out by hand from the brief and the input data, and compare it with what the program produces, units included (euros or cents, local time or UTC). If they differ, the program is wrong, not the brief: fix it if the fix is small, otherwise put it first in REPORT.md as not working.
-6. Update REPORT.md: most urgent problem first, each with its evidence; keep it plain. Then reply that you are finished.
+6. Update REPORT.md: order the problems by when each one does harm, the nearest date first, and give that date (a problem that is already doing harm comes first only if waiting makes it worse); each with its evidence; keep it plain. Then reply that you are finished.
 
 The job was:
 
@@ -244,6 +244,63 @@ def changed_since(before, cwd):
     parts = ["%s (changed)" % k for k in diff[:40]] + ["%s (removed)" % k for k in gone[:40]]
     more = len(diff) + len(gone) - len(parts)
     return (", ".join(parts) + (" and %d more" % more if more > 0 else "")) or "none"
+
+
+# v5: the "never copy its value" line did not hold (qwen copied three lock codes it called "not secret-looking";
+# another run copied a database password into FINDINGS.md while the report said "no passwords appear"). So after the
+# review the harness itself removes secret values from REPORT.md and FINDINGS.md: values assigned to secret-named
+# keys anywhere in the folder, IBANs, card numbers that pass the Luhn check, and numbers next to "lock/door/pin code".
+SECRET_KEY_RE = re.compile(r"""(?i)\b([A-Z0-9_]*(?:PASSWORD|PASSWD|PASS|PWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|WACHTWOORD)(?:_[A-Z0-9_]*)?)\b[ \t]*[:=][ \t]*["'`]?([^\s"'`,;]{6,})""")
+IBAN_RE = re.compile(r"\b[A-Z]{2}\d{2} ?[A-Z]{4} ?\d{4} ?\d{4} ?\d{2,4}\b")
+CARD_RE = re.compile(r"(?<![\d.])(?:\d[ -]?){12,18}\d(?![\d.])")
+CODE_LINE_RE = re.compile(r"(?i)(slot|lock|door|deur|pin|kluis|alarm|safe|gate|poort)\s*-?\s*codes?")
+CODE_NUM_RE = re.compile(r"(?<![\d.:/#-])(?!(?:19|20)\d\d(?!\d))\d{4,6}(?![\d.:/%]|,\d)")
+REDACTED = "[value removed]"
+
+
+def luhn(d):
+    t = 0
+    for i, c in enumerate(reversed(d)):
+        n = int(c)
+        if i % 2: n = n * 2 - 9 if n > 4 else n * 2
+        t += n
+    return t % 10 == 0
+
+
+def secret_values(cwd, skip=("REPORT.md", "FINDINGS.md", "NOTES.md", "PLAN.md", "REQUEST.md")):
+    vals = set()
+    for root, dirs, files in os.walk(cwd):
+        dirs[:] = [d for d in dirs if d not in (".git", "__pycache__", "node_modules", ".team", "venv", ".venv")]
+        for f in files:
+            if f in skip: continue
+            p = os.path.join(root, f)
+            try:
+                if os.path.getsize(p) > 512 * 1024: continue
+                t = open(p, errors="replace").read()
+            except OSError: continue
+            for m in SECRET_KEY_RE.finditer(t):
+                v = m.group(2)
+                if "/" in v or v.startswith(("~", ".")) or not re.search(r"\d", v): continue   # a path, or a plain word ("non-zero"), is not the secret
+                if not re.fullmatch(r"[\w.-]*\$\{?\w+\}?|<[^>]*>|x+|\*+|changeme|none|null|true|false|os\.environ.*|getenv.*", v, re.I): vals.add(v)
+    return vals
+
+
+def redact_secrets(cwd, files=("REPORT.md", "FINDINGS.md")):
+    vals = sorted(secret_values(cwd), key=len, reverse=True); n = 0
+    for f in files:
+        p = os.path.join(cwd, f)
+        try: t = open(p, errors="replace").read()
+        except OSError: continue
+        o = t
+        for v in vals: t = t.replace(v, REDACTED)
+        t = SECRET_KEY_RE.sub(lambda m: m.group(0)[:m.start(2) - m.start(0)] + REDACTED if m.group(2) != REDACTED.split()[0] else m.group(0), t)
+        t = IBAN_RE.sub(REDACTED, t)
+        t = CARD_RE.sub(lambda m: REDACTED if luhn(re.sub(r"\D", "", m.group(0))) else m.group(0), t)
+        t = "\n".join(CODE_NUM_RE.sub(REDACTED, l) if CODE_LINE_RE.search(l) else l for l in t.split("\n"))
+        if t != o:
+            n += sum(1 for a, b in zip(o.split("\n"), t.split("\n")) if a != b)
+            open(p, "w").write(t)
+    return n
 
 
 TOO_BIG = """The reply that was cut off was a single file write that was too long to fit in one reply, so nothing was saved.
@@ -888,6 +945,7 @@ def main():
                 n["skills_read"] = r["skills_read"] + [x for x in n["skills_read"] if x not in r["skills_read"]]
                 if not n["final"]: n["final"] = r["final"]
                 r = n
+        if a.review or a.findings: r["redacted_lines"] = redact_secrets(cwd)
         a.timeout = full
         r["reviewed"] = reviewed
         r["resumes"] = resumes; r["done_gates"] = gates; r["thinking_cutoffs"] = cuts; r["saved_writes"] = saved
