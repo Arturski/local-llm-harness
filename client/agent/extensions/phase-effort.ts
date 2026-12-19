@@ -16,6 +16,10 @@
 // client to rescue (checked: a cut-off write arrives as an empty reply). Some models then try the same write again and
 // again (one: 8 tries of about five minutes, 0 lines saved). `pi-team run` counts these as "bigs"; each doubles the
 // length of a build or debug reply, up to bigCap, so the write fits. Thinking is already off by then.
+// Plan ends early: the plan phase used to last until a plan file existed, and in 10 of 13 one-hour jobs Inkling never
+// wrote one, so it thought at plan effort for the whole hour (83-94% of output thinking); its six worst runs (no code
+// changed, 10-17 hidden tests) were all of that kind. The plan phase now also ends at the first edit of a non-note
+// file, or once `planShare` of the time on steer.json's clock has passed, whichever comes first.
 // Settings: phase-effort.json next to this file, e.g. {"plan":"medium","build":"low","debug":"medium",
 // "planCap":8192,"buildCap":6144,"debugCap":8192,"fails":3}. Every request is appended to phase-effort.log there.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
@@ -24,16 +28,18 @@ import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const cfg = { plan: "medium", build: "low", debug: "medium", planCap: 8192, buildCap: 6144, debugCap: 8192, fails: 3, window: 5, bigCap: 16384, planFiles: ["PLAN.md", "CHECKLIST.md"] };
+const cfg = { planShare: 0.2, plan: "medium", build: "low", debug: "medium", planCap: 8192, buildCap: 6144, debugCap: 8192, fails: 3, window: 5, bigCap: 16384, planFiles: ["PLAN.md", "CHECKLIST.md"] };
 try { Object.assign(cfg, JSON.parse(readFileSync(join(here, "phase-effort.json"), "utf8"))); } catch {}
 
 const LEVELS = ["high", "medium", "low", "none"];
 
 export default function (pi: ExtensionAPI) {
 	let recent: boolean[] = []; // the last few test or run commands: did each fail?
+	let edited = false; // a file other than a note (.md) has been written or edited
 	let n = 0;
 
 	pi.on("tool_result", async (event: any) => {
+		if ((event.toolName === "edit" || event.toolName === "write") && !event.isError && !/\.md$/i.test(String(event.input?.path ?? ""))) edited = true;
 		if (event.toolName !== "bash") return;
 		const text = (event.content ?? []).map((c: any) => c?.text ?? "").join("");
 		const cmd = String(event.input?.command ?? "");
@@ -47,8 +53,14 @@ export default function (pi: ExtensionAPI) {
 		const p = event.payload as any;
 		if (!p || typeof p !== "object" || !Array.isArray(p.messages)) return;
 		const planned = cfg.planFiles.some((f) => existsSync(join(process.cwd(), f)));
-		let phase = planned ? "build" : "plan";
-		if (planned && recent.filter(Boolean).length >= cfg.fails) phase = "debug"; // stays until the runs start passing
+		let late = false;
+		try {
+			const c = JSON.parse(readFileSync(join(here, "steer.json"), "utf8"));
+			late = c.deadline > c.start && Date.now() / 1000 - c.start >= cfg.planShare * (c.deadline - c.start);
+		} catch {}
+		const planDone = planned || edited || late;
+		let phase = planDone ? "build" : "plan";
+		if (planDone && recent.filter(Boolean).length >= cfg.fails) phase = "debug"; // stays until the runs start passing
 		let cutoffs = 0, bigs = 0;
 		try {
 			const st = JSON.parse(readFileSync(join(here, "phase-effort-state.json"), "utf8"));
