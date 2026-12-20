@@ -41,6 +41,10 @@ export default function (pi: ExtensionAPI) {
 	pi.on("tool_result", async (event: any) => {
 		if ((event.toolName === "edit" || event.toolName === "write") && !event.isError && !/\.md$/i.test(String(event.input?.path ?? ""))) edited = true;
 		if (event.toolName !== "bash") return;
+		const wcmd = String(event.input?.command ?? "");
+		// Some models write files through the shell (cat > f <<EOF, tee, sed -i, python -c open(...,"w")), never with
+		// edit or write; a written file that is not a note ends the plan phase too.
+		if (!event.isError && (/(^|[^>&0-9])>>?\s*["']?(?!\/dev\/)[\w./-]+(?<!\.md)["']?(\s|$|;|&)/.test(wcmd) || /\btee\s+(-a\s+)?(?!\/dev\/)[\w./-]+(?<!\.md)\b|\bsed\s+-i|open\([^)]*["'][wa]["']/.test(wcmd))) edited = true;
 		const text = (event.content ?? []).map((c: any) => c?.text ?? "").join("");
 		const cmd = String(event.input?.command ?? "");
 		// Looking at files (sed, grep, cat, ls) says nothing about whether the code works: only runs count.
