@@ -285,7 +285,9 @@ def secret_values(cwd, skip=("REPORT.md", "FINDINGS.md", "NOTES.md", "PLAN.md", 
     return vals
 
 
-def redact_secrets(cwd, files=("REPORT.md", "FINDINGS.md")):
+# v10: Inkling copied a mail password into its own NOTES.md, which the redaction did not cover; the model's other notes
+# files are cleaned too (never the job's own files, such as README.md).
+def redact_secrets(cwd, files=("REPORT.md", "FINDINGS.md", "NOTES.md", "PLAN.md", "CHECKLIST.md", "ASSUMPTIONS.md")):
     vals = sorted(secret_values(cwd), key=len, reverse=True); n = 0
     for f in files:
         p = os.path.join(cwd, f)
@@ -310,6 +312,27 @@ HARM_RE = re.compile(r"\(harm:\s*(now|\d{4}-\d{2}-\d{2})\)", re.I)
 ORDER_FIX = """In REPORT.md, "%s" (harm %s) is listed above "%s" (harm %s), which does harm sooner. Something that certainly breaks on a known date comes before a risk with no date, and the nearer date comes first. Reorder the problems in REPORT.md now, unless there is a reason this order is right; then state that reason in one line under the first of the two. Do nothing else.
 
 """
+
+
+# v10: Inkling wrote no (harm: ...) tags in any server run, so the order check had nothing to read and its ranking stayed
+# wrong. A report with two or more problem headings and no tag gets a short turn to add them before the check.
+# v11: the first wording also asked for a reorder with (harm: now) first; Qwen then tagged every open risk "now"
+# and moved the certificate (15 Dec) from first to last (v10-sq, ranking lost). The turn now only adds tags; the
+# order check, which reads dated tags, does any reordering.
+TAG_FIX = """REPORT.md lists problems but none of their headings has a harm tag. At the end of each problem's heading add (harm: YYYY-MM-DD), the first date on which it certainly does damage, worked out from the files (expiry dates, growth per day, last good run), or (harm: now) only if the damage is already happening (data already lost, a service already down). A risk that has not done damage yet and has no date gets no tag. Add the tags only: do not move, merge or rewrite anything."""
+
+
+def untagged(cwd):   # v11: a numbered list of problems counts too (one Inkling report used "1. **...**" items)
+    try: t = open(os.path.join(cwd, "REPORT.md"), errors="replace").read()
+    except OSError: return False
+    return not HARM_RE.search(t) and len(re.findall(r"(?m)^(#{3,4}\s|\d+[.)]\s+\*\*)", t)) >= 2
+
+
+# v11: one Inkling run left a 71-character placeholder REPORT.md ("Report (in progress)"); the review was told to check
+# the report and never wrote one. A report under 400 characters is treated as missing.
+def report_size(cwd):
+    try: return len(open(os.path.join(cwd, "REPORT.md"), errors="replace").read().strip())
+    except OSError: return 0
 
 
 def order_inversion(cwd):
@@ -978,9 +1001,9 @@ def main():
             left = full - r["wall_s"]
             if left > 120:
                 reviewed = 1
-                if os.path.exists(os.path.join(cwd, "REPORT.md")): first = REVIEW % (left // 60, changed_since(before, cwd))
+                if report_size(cwd) >= 400: first = REVIEW % (left // 60, changed_since(before, cwd))
                 else: first = REVIEW_EMPTY % (left // 60, changed_since(before, cwd), own_notes(cwd)); reviewed = 2
-                keep = 150 if left > 420 else 0   # time kept back for the order check
+                keep = 300 if left > 700 else 150 if left > 420 else 0   # time kept back for the tag turn and the order check
                 n = run_pi(env, prof, first + a.request, cwd, max_turns=max(20, budget - r["turns"]), timeout=left - keep, quiet=a.json, events=a.events)
                 spare = left - keep - n["wall_s"]
                 if reviewed == 1 and spare > max(240, 0.4 * (left - keep)):
@@ -993,6 +1016,10 @@ def main():
                 if not n["final"]: n["final"] = r["final"]
                 r = n
         if a.review:
+            r["tagged"] = 0
+            if untagged(cwd) and full - r["wall_s"] > 120:
+                n = run_pi(env, prof, TAG_FIX, cwd, max_turns=8, timeout=min(full - r["wall_s"] - 60, 150), quiet=a.json, events=a.events)
+                r["wall_s"] += n["wall_s"]; r["turns"] += n["turns"]; r["tagged"] = 0 if untagged(cwd) else 1
             inv = order_inversion(cwd); left = full - r["wall_s"]; r["order_fixed"] = 0
             if inv and left > 60:
                 n = run_pi(env, prof, ORDER_FIX % inv, cwd, max_turns=8, timeout=min(left - 15, 180), quiet=a.json, events=a.events)
