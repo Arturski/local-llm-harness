@@ -316,7 +316,10 @@ ORDER_FIX = """In REPORT.md, "%s" (harm %s) is listed above "%s" (harm %s), whic
 
 # v10: Inkling wrote no (harm: ...) tags in any server run, so the order check had nothing to read and its ranking stayed
 # wrong. A report with two or more problem headings and no tag gets a short turn to add them before the check.
-TAG_FIX = """REPORT.md lists problems but none of their headings has a harm tag. At the end of each problem's heading add (harm: YYYY-MM-DD), the first date on which it does real damage, or (harm: now) if it already does; work the date out from the files (expiry dates, growth per day, last good run), not a guess. Then put the problems in order of that date, (harm: now) first. Change nothing else."""
+# v11: the first wording also asked for a reorder with (harm: now) first; Qwen then tagged every open risk "now"
+# and moved the certificate (15 Dec) from first to last (v10-sq, ranking lost). The turn now only adds tags; the
+# order check, which reads dated tags, does any reordering.
+TAG_FIX = """REPORT.md lists problems but none of their headings has a harm tag. At the end of each problem's heading add (harm: YYYY-MM-DD), the first date on which it certainly does damage, worked out from the files (expiry dates, growth per day, last good run), or (harm: now) only if the damage is already happening (data already lost, a service already down). A risk that has not done damage yet and has no date gets no tag. Add the tags only: do not move, merge or rewrite anything."""
 
 
 def untagged(cwd):   # v11: a numbered list of problems counts too (one Inkling report used "1. **...**" items)
