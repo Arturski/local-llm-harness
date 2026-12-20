@@ -285,7 +285,9 @@ def secret_values(cwd, skip=("REPORT.md", "FINDINGS.md", "NOTES.md", "PLAN.md", 
     return vals
 
 
-def redact_secrets(cwd, files=("REPORT.md", "FINDINGS.md")):
+# v10: Inkling copied a mail password into its own NOTES.md, which the redaction did not cover; the model's other notes
+# files are cleaned too (never the job's own files, such as README.md).
+def redact_secrets(cwd, files=("REPORT.md", "FINDINGS.md", "NOTES.md", "PLAN.md", "CHECKLIST.md", "ASSUMPTIONS.md")):
     vals = sorted(secret_values(cwd), key=len, reverse=True); n = 0
     for f in files:
         p = os.path.join(cwd, f)
