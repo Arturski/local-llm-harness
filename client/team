@@ -319,10 +319,17 @@ ORDER_FIX = """In REPORT.md, "%s" (harm %s) is listed above "%s" (harm %s), whic
 TAG_FIX = """REPORT.md lists problems but none of their headings has a harm tag. At the end of each problem's heading add (harm: YYYY-MM-DD), the first date on which it does real damage, or (harm: now) if it already does; work the date out from the files (expiry dates, growth per day, last good run), not a guess. Then put the problems in order of that date, (harm: now) first. Change nothing else."""
 
 
-def untagged(cwd):
+def untagged(cwd):   # v11: a numbered list of problems counts too (one Inkling report used "1. **...**" items)
     try: t = open(os.path.join(cwd, "REPORT.md"), errors="replace").read()
     except OSError: return False
-    return not HARM_RE.search(t) and len(re.findall(r"(?m)^#{3,4}\s", t)) >= 2
+    return not HARM_RE.search(t) and len(re.findall(r"(?m)^(#{3,4}\s|\d+[.)]\s+\*\*)", t)) >= 2
+
+
+# v11: one Inkling run left a 71-character placeholder REPORT.md ("Report (in progress)"); the review was told to check
+# the report and never wrote one. A report under 400 characters is treated as missing.
+def report_size(cwd):
+    try: return len(open(os.path.join(cwd, "REPORT.md"), errors="replace").read().strip())
+    except OSError: return 0
 
 
 def order_inversion(cwd):
@@ -991,7 +998,7 @@ def main():
             left = full - r["wall_s"]
             if left > 120:
                 reviewed = 1
-                if os.path.exists(os.path.join(cwd, "REPORT.md")): first = REVIEW % (left // 60, changed_since(before, cwd))
+                if report_size(cwd) >= 400: first = REVIEW % (left // 60, changed_since(before, cwd))
                 else: first = REVIEW_EMPTY % (left // 60, changed_since(before, cwd), own_notes(cwd)); reviewed = 2
                 keep = 300 if left > 700 else 150 if left > 420 else 0   # time kept back for the tag turn and the order check
                 n = run_pi(env, prof, first + a.request, cwd, max_turns=max(20, budget - r["turns"]), timeout=left - keep, quiet=a.json, events=a.events)
