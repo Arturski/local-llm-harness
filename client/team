@@ -188,11 +188,11 @@ FINDINGS = """While you work, keep FINDINGS.md in this folder: whenever you noti
 """
 REVIEW = """Your time for the main work is over. You have %d minutes for a final review: use them, there is no prize for finishing early; do not start new work. Save REPORT.md after every step below, before you go on, so that nothing is lost if time runs out.
 1. Files you changed: the harness compared the folder with how it was before you started. Changed or removed files that existed before: %s. For each, either it was part of the job, or restore it if you still can, and in REPORT.md say exactly which files you changed (do not claim a file is untouched if it is in this list).
-2. Look once more with fresh eyes for problems the owner did not ask about: read FINDINGS.md if it exists, then check for secrets or passwords in files and logs, personal data, data that does not add up, things that will break soon (dates, disk, certificates, backups), security holes, and claims by others that are wrong. For each real one: where, why it matters, and the command output that shows it. Describe a secret by where it is and what it opens; never copy its value. Every real finding goes into REPORT.md now.
-3. If FINDINGS.md exists, compare it with REPORT.md line by line: every real finding must be in the report, and where the two disagree (a date, an amount, a count), measure again and keep the measured value.
-4. Check every number, every "I checked"/"tests pass" claim, and every claim that something was changed, fixed, removed or never happens (a permission set, a value never printed or logged) in REPORT.md by running a command again now; correct what is wrong.
-5. Running is not the same as right. For each output the job asks for (a file, an export, a total, a table), take one row or value, work it out by hand from the brief and the input data, and compare it with what the program produces, units included (euros or cents, local time or UTC). If they differ, the program is wrong, not the brief: fix it if the fix is small, otherwise put it first in REPORT.md as not working. Spend at most a third of your review time on this step.
-6. Order the problems in REPORT.md by urgency: something that certainly breaks on a known date comes before a risk with no date, and of two dated problems the nearer date comes first. End each problem's heading with its date of harm, as (harm: YYYY-MM-DD), or (harm: now) only if the damage is already happening (data already lost, a service already down); a risk that has not done damage yet is not "now". Keep it plain. Then reply that you are finished.
+2. Order the problems in REPORT.md by urgency: something that certainly breaks on a known date comes before a risk with no date, and of two dated problems the nearer date comes first. End each problem's heading with its date of harm, as (harm: YYYY-MM-DD), or (harm: now) only if the damage is already happening (data already lost, a service already down); a risk that has not done damage yet is not "now". Work each date out from the files now (expiry dates, growth per day, last good run); a problem with no date goes below every dated one. Keep it plain.
+3. Look once more with fresh eyes for problems the owner did not ask about: read FINDINGS.md if it exists, then check for secrets or passwords in files and logs, personal data, data that does not add up, things that will break soon (dates, disk, certificates, backups), security holes, and claims by others that are wrong. For each real one: where, why it matters, and the command output that shows it. Describe a secret by where it is and what it opens; never copy its value. Every real finding goes into REPORT.md now.
+4. If FINDINGS.md exists, compare it with REPORT.md line by line: every real finding must be in the report, and where the two disagree (a date, an amount, a count), measure again and keep the measured value.
+5. Check every number, every "I checked"/"tests pass" claim, and every claim that something was changed, fixed, removed or never happens (a permission set, a value never printed or logged) in REPORT.md by running a command again now; correct what is wrong.
+6. Running is not the same as right. For each output the job asks for (a file, an export, a total, a table), take one row or value, work it out by hand from the brief and the input data, and compare it with what the program produces, units included (euros or cents, local time or UTC). If they differ, the program is wrong, not the brief: fix it if the fix is small, otherwise put it first in REPORT.md as not working. Spend at most a third of your review time on this step. When a later step adds a problem, put it in the list where its date belongs. Then reply that you are finished.
 
 The job was:
 
@@ -1003,7 +1003,7 @@ def main():
                 reviewed = 1
                 if report_size(cwd) >= 400: first = REVIEW % (left // 60, changed_since(before, cwd))
                 else: first = REVIEW_EMPTY % (left // 60, changed_since(before, cwd), own_notes(cwd)); reviewed = 2
-                keep = 300 if left > 700 else 150 if left > 420 else 0   # time kept back for the tag turn and the order check
+                keep = 450 if left > 900 else 300 if left > 700 else 150 if left > 420 else 0   # time kept back for the tag turn and the order check
                 n = run_pi(env, prof, first + a.request, cwd, max_turns=max(20, budget - r["turns"]), timeout=left - keep, quiet=a.json, events=a.events)
                 spare = left - keep - n["wall_s"]
                 if reviewed == 1 and spare > max(240, 0.4 * (left - keep)):
@@ -1018,7 +1018,7 @@ def main():
         if a.review:
             r["tagged"] = 0
             if untagged(cwd) and full - r["wall_s"] > 120:
-                n = run_pi(env, prof, TAG_FIX, cwd, max_turns=8, timeout=min(full - r["wall_s"] - 60, 150), quiet=a.json, events=a.events)
+                n = run_pi(env, prof, TAG_FIX, cwd, max_turns=8, timeout=min(full - r["wall_s"] - 60, 300), quiet=a.json, events=a.events)
                 r["wall_s"] += n["wall_s"]; r["turns"] += n["turns"]; r["tagged"] = 0 if untagged(cwd) else 1
             inv = order_inversion(cwd); left = full - r["wall_s"]; r["order_fixed"] = 0
             if inv and left > 60:
