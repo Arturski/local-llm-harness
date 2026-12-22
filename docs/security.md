@@ -72,6 +72,14 @@ The optional extensions ([extensions.md](extensions.md)) write plain files in Pi
   proposals, and any that name a file that does not exist are dropped. Nothing is merged, archived or deleted
   until you apply a proposal yourself.
 
+## The harness service (`server/harness/`)
+
+It listens on `127.0.0.1` and the Tailscale address, port 11437, and wants a key on every call but `/health`. Its jobs
+get less than `pi` does: no route to the internet, the LAN or the server itself, only the model proxy and the offline
+library through a relay, and a memory limit. Checked from inside: internet, router, SSH, the service itself, Langfuse
+and Ollama's own port are all unreachable. It installs every commit of `main` that passes its tests, and those run as
+your user, outside any sandbox: whoever can merge to `main` can run code on the server.
+
 ## `pi-host`: no boundary
 
 `pi-host` runs as you. Use it when the task needs the whole machine and you are watching. It also loads skills

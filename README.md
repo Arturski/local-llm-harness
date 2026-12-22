@@ -67,6 +67,8 @@ Settings live in `~/.pi/agent` (pi-host) and `~/.pi/sandbox-agent` (pi). The pro
 | `server/` | Model server setup: Ollama, model, shell shortcuts, optional image generation |
 | `proxy/` | `ctx-proxy`, its installer, Langfuse setup and the 7-day retention job |
 | `client/` | Mac setup: SSH tunnel, Pi, the sandbox image, `pi` and `pi-host`, `pagecheck`, Pi extensions |
+| `server/harness/` | The harness as a service for an app over Tailscale: a job queue with a sandbox per job, kept on the newest tested commit of `main` |
+| `docs/assistant-api.md` | Integration guide for that service: tool definitions, endpoints, example code, and notes for the owner |
 | `docs/request-flow.html` | Interactive diagram: one request followed from the terminal to the GPU and back, how `pi-team` routes a request to an expert, and a recorded plan-and-go run with its checks (open it in a browser) |
 | `docs/context-proxy.html` | Interactive: the proxy's six stages, why it counts tokens rather than characters, and a simulator of its clearing policy (open it in a browser) |
 | `docs/architecture.md` | How the parts fit, what the proxy does and why, what is planned |
