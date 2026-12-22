@@ -431,7 +431,7 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
     try: p.stdin.write(prompt); p.stdin.close()
     except OSError: pass
     r = {"turns": 0, "tools": {}, "tool_errors": 0, "final": "", "stop": None, "tripped": None, "tokens_out": 0, "tokens_in": 0, "compactions": 0, "skills_read": []}
-    calls, since, pending, log = [], [], {}, open(events, "a") if events else None
+    calls, since, pending, log = [], [], {}, open(events, "a", buffering=1) if events else None   # line by line: harness-api shows it live
     partial = {}   # the raw arguments streamed so far for the reply's newest tool call, to rescue a write that is cut off
 
     def stop(why):
