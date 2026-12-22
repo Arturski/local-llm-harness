@@ -1,0 +1,19 @@
+{
+  "pi_version": "1.9.0",
+  "model": "qwen4:35b-a3b",
+  "models": ["qwen4:35b-a3b", "inkling-2-mini:nodraft"],
+  "context": 32768,
+  "reply_cap": 8192,
+  "modes": {
+    "quick": {
+      "about": "a question or a small task; the profile is picked from the request",
+      "minutes": 15, "max_minutes": 30, "profile": null, "extensions": "",
+      "args": ["--resume", "2"]
+    },
+    "deep": {
+      "about": "a real job on files: the tuned setup the harness is measured with, ending in a review and REPORT.md",
+      "minutes": 60, "max_minutes": 120, "profile": "developer", "extensions": "lean-context,phase-effort,state-card,steer",
+      "args": ["--resume", "8", "--max-turns", "600", "--skill", "listed", "--review", "0.15", "--findings"]
+    }
+  }
+}

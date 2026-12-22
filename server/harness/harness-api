@@ -1,0 +1,547 @@
+#!/usr/bin/env python3
+"""harness-api - the agent harness as a service: send a job, follow it, read the answer. Python, no dependencies.
+
+    your app's backend ──Tailscale, Bearer key──> harness-api :11437 ──> one job at a time ──> client/team run ...
+                                                                                     (Pi in Docker, no internet)
+
+  harness-api                 serve (systemd runs this)
+  harness-api --new-key NAME  add a key for one caller; it is written to the keys file, not printed
+  harness-api --smoke         run one tiny real job from this checkout and exit 0 if it answered (used before an update)
+
+API (docs/assistant-api.md): POST /v1/jobs, GET /v1/jobs/ID[?wait=S], GET /v1/jobs/ID/events, POST /v1/jobs/ID/cancel,
+GET /v1/chats/ID, GET /v1/chats/ID/files/PATH, DELETE /v1/chats/ID, GET /v1/info, GET /health.
+
+A chat is a folder of files plus its earlier questions and answers; every job belongs to one. Jobs run in order, one
+at a time (there is one GPU). The queue is on disk, so it survives a restart; a job cut off by one is marked failed.
+
+What contains a job:
+- the model's commands run in the `pi` container: only the chat's folder, a network without a route to the internet or
+  the LAN, relayed ports for the models and the offline library, no extra privileges, your user id, a memory limit;
+- the runner itself (client/team) runs under bubblewrap without the home folder, because it opens files by name in a
+  folder the model writes to, and a link there could otherwise point it at a private file;
+- this program never follows links when it reads or writes in a chat's folder.
+
+Data: ~/harness-service (HARNESS_HOME). Settings: ~/.config/harness-api/config.json, optional:
+{"listen": ["127.0.0.1:11437", "tailscale:11437"], "model": "...", "queue": 20}. Keys: ~/.config/harness-api/keys.
+"""
+import base64, datetime, hashlib, hmac, http.server, json, os, re, secrets, shutil, signal, socket, socketserver, stat, subprocess, sys, threading, time, urllib.parse
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+RELEASE = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import relay
+
+HOME = os.path.expanduser("~")
+DATA = os.path.realpath(os.environ.get("HARNESS_HOME") or os.path.join(HOME, "harness-service"))
+CONF = os.environ.get("HARNESS_CONF") or os.path.join(HOME, ".config", "harness-api")
+FAKE = os.environ.get("HARNESS_FAKE_TEAM")          # tests: a stand-in for client/team, run without any sandbox
+NET, RELAY, SUBNET, RELAY_IP = "harness-net", "harness-relay", "10.231.78.0/24", "10.231.78.2"
+PORTS = (11435, 8090, 8091)                         # context proxy (models), offline library, its PDF index
+MAX_BODY, MAX_FILES, MAX_FILE, MAX_TEXT = 30 << 20, 200, 20 << 20, 90000
+OWN = {"REPORT.md", "FINDINGS.md", "NOTES.md", "PLAN.md", "REQUEST.md", "CHECKLIST.md", "ASSUMPTIONS.md"}
+SKIP = {".git", ".team", "node_modules", "__pycache__", ".research", ".venv", "venv"}
+ID = re.compile(r"^[a-z]_[a-z0-9]{16}$")
+PRESET = json.load(open(os.path.join(HERE, "preset.json")))
+
+
+class Bad(Exception):
+    def __init__(self, status, code, message): super().__init__(message); self.status, self.code = status, code
+
+
+def settings():
+    c = {"listen": ["127.0.0.1:11437", "tailscale:11437"], "queue": 20, "model": PRESET["model"]}
+    try: c.update(json.load(open(os.path.join(CONF, "config.json"))))
+    except (OSError, ValueError): pass
+    return c
+
+
+def keys():
+    out = {}
+    try:
+        for line in open(os.path.join(CONF, "keys")):
+            p = line.split()
+            if len(p) == 2 and not p[0].startswith("#"): out[p[1]] = p[0]
+    except OSError: pass
+    return out
+
+
+def new_id(kind): return kind + "_" + "".join(secrets.choice("abcdefghijkmnpqrstuvwxyz23456789") for _ in range(16))
+def now(): return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def save(path, doc):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = "%s.%s.tmp" % (path, secrets.token_hex(4))
+    with open(tmp, "w") as f: json.dump(doc, f, indent=1)
+    os.replace(tmp, path)
+
+
+def commit():
+    try: return open(os.path.join(RELEASE, "COMMIT")).read().strip()
+    except OSError: return "dev"
+
+
+# ------------------------------------------------------------------ files in a chat's folder, never through a link
+def parts(path):
+    p = str(path).replace("\\", "/").split("/")
+    if not path or str(path).startswith("/") or any(x in ("", ".", "..") for x in p) or "\0" in str(path) or len(str(path)) > 400 or p[0] in (".team", ".git"):
+        raise Bad(400, "bad_path", "file paths must be relative, without . or .. parts: %r" % str(path)[:80])
+    return p
+
+
+def open_dir(root, names, make=False):
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    for n in names:
+        try:
+            if make:
+                try: os.mkdir(n, 0o755, dir_fd=fd)
+                except FileExistsError: pass
+            nxt = os.open(n, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+        finally: os.close(fd)
+        fd = nxt
+    return fd
+
+
+def put_file(root, path, data):
+    p = parts(path)
+    try:
+        d = open_dir(root, p[:-1], make=True)
+        try: fd = os.open(p[-1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644, dir_fd=d)
+        finally: os.close(d)
+    except OSError as e: raise Bad(400, "bad_path", "cannot write %s: %s" % (path, e.strerror))
+    with os.fdopen(fd, "wb") as f: f.write(data)
+
+
+def get_file(root, path, limit=None):
+    """The file's bytes, or None when it is not there, is not a regular file, or is behind a link."""
+    p = parts(path)
+    try:
+        d = open_dir(root, p[:-1])
+        try: fd = os.open(p[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=d)
+        finally: os.close(d)
+    except OSError: return None
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode): return None
+        return f.read(limit) if limit else f.read()
+
+
+def list_files(root, cap=1000):
+    out = []
+    for d, dirs, files in os.walk(root):
+        dirs[:] = sorted(x for x in dirs if x not in SKIP and not os.path.islink(os.path.join(d, x)))
+        for f in sorted(files):
+            p = os.path.join(d, f)
+            try: s = os.lstat(p)
+            except OSError: continue
+            if stat.S_ISREG(s.st_mode): out.append({"path": os.path.relpath(p, root), "bytes": s.st_size, "_m": s.st_mtime_ns})
+            if len(out) >= cap: return out
+    return out
+
+
+# ------------------------------------------------------------------ jobs
+class Store:
+    def __init__(self):
+        self.cv = threading.Condition(); self.jobs = {}; self.queue = []; self.running = None; self.proc = None
+        for d in ("jobs", "chats", "runs", "sockets"): os.makedirs(os.path.join(DATA, d), exist_ok=True)
+        for f in os.listdir(os.path.join(DATA, "jobs")):
+            if not f.endswith(".json"): continue
+            try: j = json.load(open(os.path.join(DATA, "jobs", f)))
+            except (OSError, ValueError): continue
+            if j["status"] == "running":
+                j.update(status="failed", error={"code": "interrupted", "message": "the service restarted while this job ran; send it again"}, finished=now()); save(self.path(j["id"]), j)
+            self.jobs[j["id"]] = j
+        self.queue = [j["id"] for j in sorted(self.jobs.values(), key=lambda j: j["n"]) if j["status"] == "queued"]
+        self.n = max([j["n"] for j in self.jobs.values()] or [0])
+
+    def path(self, jid): return os.path.join(DATA, "jobs", jid + ".json")
+
+    def update(self, j, **kw):
+        with self.cv: j.update(kw); save(self.path(j["id"]), j); self.cv.notify_all()
+
+    def chat(self, cid, who):
+        if not ID.match(cid or "") or cid[0] != "c": raise Bad(404, "no_such_chat", "no such chat")
+        try: c = json.load(open(os.path.join(DATA, "chats", cid, "chat.json")))
+        except (OSError, ValueError): raise Bad(404, "no_such_chat", "no such chat")
+        if c["who"] != who: raise Bad(404, "no_such_chat", "no such chat")
+        return c
+
+    def job(self, jid, who):
+        j = self.jobs.get(jid)
+        if not j or j["who"] != who: raise Bad(404, "no_such_job", "no such job")
+        return j
+
+    def active(self, cid): return [j for j in self.jobs.values() if j["chat_id"] == cid and j["status"] in ("queued", "running")]
+
+    def add(self, who, body, idem):
+        if not isinstance(body, dict): raise Bad(400, "bad_request", "send a JSON object")
+        known = {"message", "chat_id", "mode", "profile", "model", "minutes", "files"}
+        if set(body) - known: raise Bad(400, "bad_request", "unknown field: %s (known: %s)" % (", ".join(sorted(set(body) - known)), ", ".join(sorted(known))))
+        msg = body.get("message")
+        if not isinstance(msg, str) or not msg.strip(): raise Bad(400, "bad_request", "message is required")
+        if "\0" in msg or len(msg.encode("utf-8", "replace")) > MAX_TEXT: raise Bad(400, "bad_request", "message is over %d bytes; send long material as a file" % MAX_TEXT)
+        mode = body.get("mode") or "quick"
+        if mode not in PRESET["modes"]: raise Bad(400, "bad_request", "mode must be one of: " + ", ".join(PRESET["modes"]))
+        m = PRESET["modes"][mode]
+        prof = body.get("profile")
+        if prof is not None and prof not in profiles(): raise Bad(400, "bad_request", "no such profile; GET /v1/info lists them")
+        model = body.get("model")
+        if model is not None and model not in PRESET["models"]: raise Bad(400, "bad_request", "model must be one of: " + ", ".join(PRESET["models"]))
+        mins = body.get("minutes", m["minutes"])
+        if isinstance(mins, bool) or not isinstance(mins, (int, float)) or not 1 <= mins <= m["max_minutes"]: raise Bad(400, "bad_request", "minutes must be 1 to %d for %s" % (m["max_minutes"], mode))
+        files = body.get("files") or []
+        if not isinstance(files, list) or len(files) > MAX_FILES: raise Bad(400, "bad_request", "files must be a list of at most %d" % MAX_FILES)
+        ready = []
+        for f in files:
+            if not isinstance(f, dict): raise Bad(400, "bad_request", "each file needs path and text or base64")
+            parts(f.get("path"))
+            if isinstance(f.get("text"), str): data = f["text"].encode()
+            elif isinstance(f.get("base64"), str):
+                try: data = base64.b64decode(f["base64"], validate=True)
+                except ValueError: raise Bad(400, "bad_request", "%s is not valid base64" % f["path"])
+            else: raise Bad(400, "bad_request", "each file needs path and text or base64")
+            if len(data) > MAX_FILE: raise Bad(413, "too_large", "%s is over %d MB" % (f["path"], MAX_FILE >> 20))
+            ready.append((f["path"], data))
+        with self.cv:
+            if idem:
+                old = next((j for j in self.jobs.values() if j["who"] == who and j.get("idem") == idem), None)
+                if old: return old, False
+            if len(self.queue) >= int(settings()["queue"]): raise Bad(429, "queue_full", "too many jobs are waiting; try again later")
+            cid = body.get("chat_id")
+            if cid:
+                self.chat(cid, who)
+                if self.active(cid): raise Bad(409, "chat_busy", "this chat already has a job waiting or running")
+            else:
+                cid = new_id("c"); os.makedirs(os.path.join(DATA, "chats", cid, "work"))
+                save(os.path.join(DATA, "chats", cid, "chat.json"), {"id": cid, "who": who, "created": now(), "turns": []})
+            for path, data in ready: put_file(os.path.join(DATA, "chats", cid, "work"), path, data)
+            self.n += 1
+            j = {"id": new_id("j"), "n": self.n, "who": who, "chat_id": cid, "status": "queued", "mode": mode, "profile": prof, "model": model,
+                 "minutes": mins, "message": msg, "idem": idem, "created": now(), "started": None, "finished": None, "answer": None, "report": None, "files": [], "error": None}
+            self.jobs[j["id"]] = j; self.queue.append(j["id"]); save(self.path(j["id"]), j); self.cv.notify_all()
+        return j, True
+
+    def cancel(self, j):
+        with self.cv:
+            if j["status"] == "queued":
+                self.queue.remove(j["id"]); j.update(status="cancelled", finished=now()); save(self.path(j["id"]), j); self.cv.notify_all()
+            elif j["status"] == "running": j["cancel"] = True; stop_job(j, self.proc)
+
+    def drop_chat(self, cid, who):
+        with self.cv:
+            self.chat(cid, who)
+            if self.active(cid): raise Bad(409, "chat_busy", "cancel this chat's job first")
+            for j in [j for j in self.jobs.values() if j["chat_id"] == cid]:
+                del self.jobs[j["id"]]; os.unlink(self.path(j["id"])); shutil.rmtree(os.path.join(DATA, "runs", j["id"]), ignore_errors=True)
+            shutil.rmtree(os.path.join(DATA, "chats", cid))
+
+    def view(self, j):
+        out = {k: j[k] for k in ("id", "chat_id", "status", "mode", "profile", "model", "created", "started", "finished", "answer", "report", "files", "error")}
+        with self.cv: out["position"] = self.queue.index(j["id"]) + 1 if j["id"] in self.queue else 0
+        steps = events(j["id"]); out["steps"] = len(steps); out["last_step"] = steps[-1]["text"] if steps else None
+        return out
+
+
+def profiles():
+    d = os.path.join(RELEASE, "client", "agent", "team", "agents"); out = {}
+    for f in sorted(os.listdir(d)):
+        if not f.endswith(".md") or f.startswith("_"): continue
+        m = re.search(r"(?m)^description:\s*(.+)$", open(os.path.join(d, f)).read()); out[f[:-3]] = m.group(1).strip() if m else ""
+    return out
+
+
+def events(jid):
+    """The run's log as short lines a person can read: what the agent did, in order."""
+    out = []
+    try: f = open(os.path.join(DATA, "runs", jid, "events.jsonl"), errors="replace")
+    except OSError: return out
+    with f:
+        for line in f:
+            if '"tool_execution_start"' not in line[:60]: continue
+            try: e = json.loads(line)
+            except ValueError: continue
+            a = e.get("args") or {}; name = e.get("toolName", "?")
+            what = a.get("command") or a.get("path") or a.get("query") or a.get("url") or ""
+            out.append({"n": len(out) + 1, "at_s": e.get("_t"), "tool": name, "text": (name + ": " + re.sub(r"\s+", " ", str(what)))[:160]})
+    return out
+
+
+# ------------------------------------------------------------------ running one
+def prompt(chat, message, cap=6000):
+    """Each run starts with a clean context, so a follow-up carries the end of the conversation with it."""
+    if not chat["turns"]: return message
+    lines, used = [], 0
+    for t in reversed(chat["turns"][-8:]):
+        part = "User: %s\nYou: %s" % (t["message"][:1200], (t["answer"] or "(no answer)")[:1800])
+        if used + len(part) > cap: break
+        lines.insert(0, part); used += len(part)
+    return ("Earlier in this conversation (the files from it are in this folder):\n\n%s\n\nThe user now says:\n\n%s" % ("\n\n".join(lines), message)) if lines else message
+
+
+def agent_dir(path, model):
+    os.makedirs(path)
+    save(os.path.join(path, "models.json"), {"providers": {"local": {
+        "baseUrl": "http://host.docker.internal:11435/v1", "api": "openai-completions", "apiKey": "local",
+        "compat": {"supportsDeveloperRole": False, "supportsStore": False, "supportsReasoningEffort": True, "maxTokensField": "max_tokens"},
+        "models": [{"id": model, "name": model, "reasoning": True, "input": ["text"], "contextWindow": PRESET["context"], "maxTokens": PRESET["reply_cap"],
+                    "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}]}}})
+    save(os.path.join(path, "settings.json"), {"defaultProvider": "local", "defaultModel": model, "defaultThinkingLevel": "medium", "enableAnalytics": False,
+        "httpIdleTimeoutMs": 1800000, "compaction": {"enabled": True, "reserveTokens": 8192, "keepRecentTokens": 8000}})
+    shutil.copytree(os.path.join(RELEASE, "client", "agent", "team"), os.path.join(path, "team"))
+    shutil.copytree(os.path.join(RELEASE, "client", "agent", "extensions"), os.path.join(path, "team", "extensions"))
+    save(os.path.join(path, "team", "research.json"), {"web": False})     # the sandbox has no internet: the offline library only
+
+
+def image():
+    want = hashlib.sha256(PRESET["pi_version"].encode() + b"".join(open(os.path.join(RELEASE, "client", f), "rb").read() for f in ("Dockerfile.pi", "pagecheck"))).hexdigest()[:12]
+    return "pi-sandbox:h-" + want
+
+
+def command(job, run, work):
+    m = PRESET["modes"][job["mode"]]; prof = job["profile"] or m["profile"]
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": "/tmp", "PI_SANDBOX_AGENT_DIR": os.path.join(run, "agent"), "PI_SANDBOX_IMAGE": image(),
+           "PI_SANDBOX_NETWORK": NET, "PI_SANDBOX_HOST_IP": RELAY_IP, "PI_SANDBOX_LABEL": job["id"], "PI_SANDBOX_MEMORY": "6g",
+           "DOCKER_HOST": "unix:///run/docker.sock", "TEAM_EXTENSIONS": m["extensions"]}
+    team = [FAKE] if FAKE else ["/usr/bin/python3", os.path.join(RELEASE, "client", "team")]
+    args = team + ["run", "--json", "--timeout", str(int(job["minutes"] * 60)), "--events", os.path.join(run, "events.jsonl")] + m["args"] + (["-p", prof] if prof else [])
+    if FAKE: return args, {**os.environ, **env, "PATH": os.environ["PATH"]}
+    box = ["/usr/bin/bwrap", "--unshare-pid", "--unshare-ipc", "--die-with-parent", "--new-session", "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin",
+           "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--ro-bind", "/etc", "/etc", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+           "--bind", "/run/docker.sock", "/run/docker.sock", "--ro-bind", RELEASE, RELEASE, "--bind", run, run, "--bind", work, work, "--chdir", work, "--"]
+    return box + args, env
+
+
+def stop_job(job, proc):
+    if proc and proc.poll() is None:
+        try: os.killpg(proc.pid, signal.SIGKILL)
+        except OSError: pass
+    if FAKE: return
+    for _ in range(3):              # a container can be starting at this moment
+        ids = subprocess.run(["docker", "ps", "-q", "--filter", "label=harness-job=" + job["id"]], capture_output=True, text=True).stdout.split()
+        if ids: subprocess.run(["docker", "kill"] + ids, capture_output=True)
+        time.sleep(0.5)
+
+
+def run_job(store, job):
+    chatdir = os.path.join(DATA, "chats", job["chat_id"]); work = os.path.join(chatdir, "work"); run = os.path.join(DATA, "runs", job["id"])
+    chat = json.load(open(os.path.join(chatdir, "chat.json")))
+    before = {f["path"]: (f["bytes"], f["_m"]) for f in list_files(work)}
+    result, err = {}, ""
+    try:
+        if not FAKE: network()
+        shutil.rmtree(run, ignore_errors=True); os.makedirs(run)
+        agent_dir(os.path.join(run, "agent"), job["model"] or settings()["model"])
+        cmd, env = command(job, run, work)
+        with store.cv:
+            if job.get("cancel"): raise RuntimeError("cancelled")
+            p = store.proc = subprocess.Popen(cmd + ["--", prompt(chat, job["message"])], cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        try: out, err = p.communicate(timeout=job["minutes"] * 60 + 300)
+        except subprocess.TimeoutExpired: stop_job(job, p); out, err = p.communicate()
+        try: result = json.loads(out.strip().splitlines()[-1])
+        except (ValueError, IndexError): pass
+    except Exception as e: err = "%s: %s" % (type(e).__name__, e)
+    finally: store.proc = None
+    after = list_files(work)
+    changed = [{"path": f["path"], "bytes": f["bytes"]} for f in after if before.get(f["path"]) != (f["bytes"], f["_m"])]
+    report = get_file(work, "REPORT.md", 200000) if any(f["path"] == "REPORT.md" for f in changed) else None
+    done = {"finished": now(), "answer": (result.get("final") or "").strip() or None, "report": report.decode(errors="replace") if report else None,
+            "files": changed, "profile": result.get("profile") or job["profile"]}
+    trip = result.get("tripped")
+    if job.get("cancel"): done.update(status="cancelled")
+    elif done["answer"] or done["report"]:
+        done.update(status="done")
+        if trip: done["error"] = {"code": "stopped_early", "message": {"timeout": "it ran out of time", "turns": "it used up its steps", "loop": "it repeated itself and was stopped"}.get(trip, trip) + "; the answer is what it had so far"}
+    else:
+        if err or result.get("stderr"): print("job %s: %s" % (job["id"], (err or result["stderr"])[-600:]), file=sys.stderr, flush=True)
+        done.update(status="failed", error={"code": trip or "no_answer", "message": "the agent ended without an answer" + (" (%s)" % trip if trip else "")})
+    chat["turns"].append({"job": job["id"], "at": done["finished"], "message": job["message"], "answer": done["answer"] or done["report"], "status": done["status"]})
+    save(os.path.join(chatdir, "chat.json"), chat)
+    shutil.rmtree(os.path.join(run, "agent"), ignore_errors=True)
+    return done
+
+
+def worker(store):
+    flag = os.path.join(DATA, "restart-wanted")
+    while True:
+        if os.path.exists(flag):            # a new version is ready and nothing is running: leave, systemd starts it
+            time.sleep(3)                   # callers waiting for the job that just ended get their reply first
+            with store.cv: os.unlink(flag); print("restarting into the new version", flush=True); os._exit(0)
+        with store.cv:
+            if not store.queue: store.cv.wait(2); continue
+            j = store.jobs[store.queue.pop(0)]; store.running = j["id"]
+        store.update(j, status="running", started=now())
+        try: done = run_job(store, j)
+        except Exception as e:
+            print("job %s: %r" % (j["id"], e), file=sys.stderr, flush=True)
+            done = {"status": "failed", "finished": now(), "error": {"code": "internal", "message": "the service could not run this job"}}
+        with store.cv: store.running = None
+        store.update(j, **done)
+
+
+# ------------------------------------------------------------------ the sandbox's network
+def network():
+    """The network without a way out, and the relay on it. Made when missing; a no-op otherwise."""
+    d = lambda *a: subprocess.run(["docker"] + list(a), capture_output=True, text=True)
+    if d("network", "inspect", NET).returncode:
+        r = d("network", "create", "--internal", "--subnet", SUBNET, "-o", "com.docker.network.bridge.gateway_mode_ipv4=isolated", NET)
+        if r.returncode: raise RuntimeError("network: " + r.stderr[-200:])
+    want = image() + ":" + hashlib.sha256(open(os.path.join(HERE, "relay.py"), "rb").read()).hexdigest()[:12]
+    s = d("inspect", "-f", '{{.State.Running}} {{index .Config.Labels "relay"}}', RELAY)
+    if s.returncode == 0 and s.stdout.strip() == "true " + want: return
+    d("rm", "-f", RELAY)
+    r = d("run", "-d", "--restart", "unless-stopped", "--name", RELAY, "--label", "relay=" + want, "--network", NET, "--ip", RELAY_IP, "--read-only", "--cap-drop", "ALL",
+          "--security-opt", "no-new-privileges", "--user", "%d:%d" % (os.getuid(), os.getgid()), "--memory", "256m", "-v", os.path.join(DATA, "sockets") + ":/sockets",
+          "--entrypoint", "python3", image(), "-c", open(os.path.join(HERE, "relay.py")).read(), "/sockets", *map(str, PORTS))
+    if r.returncode: raise RuntimeError("relay: " + r.stderr[-200:])
+    time.sleep(1)
+
+
+def sockets():
+    os.chmod(os.path.join(DATA, "sockets"), 0o700)
+    for p in PORTS:
+        path = os.path.join(DATA, "sockets", "%d.sock" % p)
+        if os.path.exists(path): os.unlink(path)
+        s = socket.socket(socket.AF_UNIX); s.bind(path); s.listen(64)
+        threading.Thread(target=relay.forward, args=(s, lambda p=p: socket.create_connection(("127.0.0.1", p))), daemon=True).start()
+
+
+# ------------------------------------------------------------------ HTTP
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"; timeout = 120; server_version = "harness-api"; sys_version = ""
+    store = None
+
+    def log_message(self, *a): pass
+
+    def reply(self, status, doc, extra=()):
+        b = json.dumps(doc).encode(); self.raw(status, b, "application/json", extra)
+
+    def raw(self, status, b, kind, extra=()):
+        self.send_response(status); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(b))); self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in extra: self.send_header(k, v)
+        self.end_headers(); self.wfile.write(b)
+
+    def body(self):
+        try: n = int(self.headers.get("Content-Length") or 0)
+        except ValueError: n = -1
+        if n < 0 or self.headers.get("Transfer-Encoding"): self.close_connection = True; raise Bad(411, "bad_request", "send a Content-Length")
+        if n > MAX_BODY: self.close_connection = True; raise Bad(413, "too_large", "the request is over %d MB" % (MAX_BODY >> 20))
+        return self.rfile.read(n)
+
+    def handle_one(self):
+        try: self.route()
+        except Bad as e: self.reply(e.status, {"error": {"code": e.code, "message": str(e)}})
+        except (BrokenPipeError, ConnectionResetError, TimeoutError): self.close_connection = True
+        except Exception as e:
+            print("request: %r" % e, file=sys.stderr, flush=True); self.close_connection = True
+            try: self.reply(500, {"error": {"code": "internal", "message": "internal error"}})
+            except OSError: pass
+
+    def route(self):
+        u = urllib.parse.urlsplit(self.path); q = dict(urllib.parse.parse_qsl(u.query)); path = [urllib.parse.unquote(x) for x in u.path.strip("/").split("/")]; st = self.store; me = self.command
+        if me == "GET" and path == ["health"]: return self.reply(200, {"ok": True, "version": commit()[:12]})
+        auth = (self.headers.get("Authorization") or "").removeprefix("Bearer ").strip().encode(); who = None
+        for k, name in keys().items():
+            if auth and hmac.compare_digest(k.encode(), auth): who = name
+        if not who: self.close_connection = True; raise Bad(401, "unauthorized", "missing or unknown key (Authorization: Bearer KEY)")
+        data = self.body()
+        if path[:1] != ["v1"]: raise Bad(404, "not_found", "no such address")
+        path = path[1:]
+        if me == "GET" and path == ["info"]:
+            up = {}
+            try: up = json.load(open(os.path.join(DATA, "update.json")))
+            except (OSError, ValueError): pass
+            return self.reply(200, {"version": commit(), "update": up, "model": settings()["model"], "models": PRESET["models"], "profiles": profiles(),
+                                    "modes": {k: {x: v[x] for x in ("about", "minutes", "max_minutes")} for k, v in PRESET["modes"].items()}, "busy": bool(st.running), "waiting": len(st.queue)})
+        if me == "POST" and path == ["jobs"]:
+            try: b = json.loads(data)
+            except ValueError: raise Bad(400, "bad_request", "the body is not valid JSON")
+            j, new = st.add(who, b, (self.headers.get("Idempotency-Key") or "")[:200] or None)
+            return self.reply(202 if new else 200, st.view(j))
+        if len(path) >= 2 and path[0] == "jobs":
+            j = st.job(path[1], who)
+            if me == "GET" and len(path) == 2:
+                try: end = time.time() + max(0, min(60, float(q.get("wait", 0))))
+                except ValueError: raise Bad(400, "bad_request", "wait is a number of seconds")
+                with st.cv:
+                    while j["status"] in ("queued", "running") and time.time() < end: st.cv.wait(min(1, max(0.01, end - time.time())))
+                return self.reply(200, st.view(j))
+            if me == "GET" and path[2:] == ["events"]: return self.stream(j, q)
+            if me == "POST" and path[2:] == ["cancel"]: st.cancel(j); return self.reply(202, st.view(j))
+        if len(path) >= 2 and path[0] == "chats":
+            c = st.chat(path[1], who); work = os.path.join(DATA, "chats", c["id"], "work")
+            if me == "GET" and len(path) == 2: return self.reply(200, {"id": c["id"], "created": c["created"], "turns": c["turns"], "files": [{"path": f["path"], "bytes": f["bytes"]} for f in list_files(work)]})
+            if me == "GET" and path[2] == "files" and len(path) > 3:
+                b = get_file(work, "/".join(path[3:]))
+                if b is None: raise Bad(404, "no_such_file", "no such file")
+                return self.raw(200, b, "application/octet-stream", [("Content-Disposition", "attachment")])
+            if me == "DELETE" and len(path) == 2: st.drop_chat(c["id"], who); return self.reply(200, {"deleted": c["id"]})
+        raise Bad(404, "not_found", "no such address")
+
+    def stream(self, j, q):
+        """Server-sent events: one `step` per action, `status` on a change, `done` with the finished job at the end."""
+        try: seen = int(self.headers.get("Last-Event-ID") or q.get("after") or 0)
+        except ValueError: seen = 0
+        self.close_connection = True
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Cache-Control", "no-cache"); self.send_header("Connection", "close"); self.end_headers()
+        def send(kind, doc, n=None): self.wfile.write((("id: %d\n" % n if n else "") + "event: %s\ndata: %s\n\n" % (kind, json.dumps(doc))).encode()); self.wfile.flush()
+        last, beat = None, time.time()
+        while True:
+            state = j["status"]
+            v = {k: x for k, x in self.store.view(j).items() if k in ("status", "position")}
+            if v != last: send("status", v); last = v
+            for e in events(j["id"])[seen:]: send("step", e, e["n"]); seen = e["n"]; beat = time.time()
+            if state not in ("queued", "running"): return send("done", self.store.view(j))
+            if time.time() - beat > 15: self.wfile.write(b": waiting\n\n"); self.wfile.flush(); beat = time.time()
+            with self.store.cv: self.store.cv.wait(1)
+
+    do_GET = do_POST = do_DELETE = do_PUT = do_PATCH = handle_one
+
+
+class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True; allow_reuse_address = True
+
+
+def address(spec):
+    host, _, port = spec.rpartition(":")
+    if host == "tailscale": host = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=20).stdout.split()[0]
+    return host, int(port)
+
+
+def smoke():
+    """One small job through the real sandbox and model, in a throwaway folder, with every extension the deep mode loads."""
+    global DATA
+    DATA = os.path.join(DATA, "smoke"); shutil.rmtree(DATA, ignore_errors=True)
+    store = Store()
+    PRESET["modes"]["quick"].update(extensions=PRESET["modes"]["deep"]["extensions"], profile="developer")
+    globals()["network"] = lambda: None          # the running service owns the network and the relay
+    j, _ = store.add("smoke", {"message": "Write the word READY to a file called ok.txt with the bash tool, then reply with exactly: OK", "minutes": 8}, None)
+    done = run_job(store, j); wrote = get_file(os.path.join(DATA, "chats", j["chat_id"], "work"), "ok.txt") or b""
+    good = done["status"] == "done" and b"READY" in wrote
+    print("smoke: %s, file %s" % (done["status"], "written" if wrote else "missing")); shutil.rmtree(DATA, ignore_errors=True)
+    return 0 if good else 1
+
+
+def main():
+    if sys.argv[1:2] == ["--new-key"]:
+        name = (sys.argv[2:3] or ["app"])[0]
+        if not re.fullmatch(r"[\w-]{1,40}", name): sys.exit("a name of letters, digits, - and _")
+        os.makedirs(CONF, mode=0o700, exist_ok=True); f = os.path.join(CONF, "keys")
+        with os.fdopen(os.open(f, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a") as h: h.write("%s harness-%s\n" % (name, secrets.token_urlsafe(32)))
+        return print("key for %s added to %s" % (name, f))
+    if sys.argv[1:2] == ["--image"]: return print(image())
+    if sys.argv[1:2] == ["--network"]: return network()
+    if sys.argv[1:2] == ["--smoke"]: sys.exit(smoke())
+    os.umask(0o077); os.makedirs(DATA, exist_ok=True); Handler.store = store = Store()
+    if not FAKE: sockets()
+    servers = []
+    for spec in settings()["listen"]:
+        for attempt in range(30):               # Tailscale may come up after us at boot
+            try: servers.append(Server(address(spec), Handler)); break
+            except (OSError, IndexError, subprocess.SubprocessError) as e:
+                if attempt == 29: sys.exit("harness-api: cannot listen on %s: %s" % (spec, e))
+                time.sleep(2)
+    for s in servers: threading.Thread(target=s.serve_forever, daemon=True).start()
+    print("harness-api %s: %d address(es), port %s" % (commit()[:12], len(servers), servers[0].server_address[1]), flush=True)
+    threading.Thread(target=worker, args=(store,), daemon=False).start(); threading.Event().wait()
+
+
+if __name__ == "__main__": main()

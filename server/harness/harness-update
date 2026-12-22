@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""harness-update - keep the harness service on the newest commit of its branch. A systemd timer runs it every 5 minutes.
+
+A new commit is unpacked beside the running one, then has to pass: the service's own tests, the profile lint, and, when
+the harness itself changed, one small real job. Only then does `current` point at it. The service finishes the job it is
+running and restarts into the new version; jobs that wait stay queued. A commit that fails is tried three times, then
+left alone until a newer one arrives, and the running version stays. If the service does not come back after a switch,
+the previous version is put back. What happened last is in ~/harness-service/update.json and GET /v1/info.
+
+  harness-update            check now        harness-update --force   try a commit again that failed three times
+Settings: "repo" and "branch" in ~/.config/harness-api/config.json.
+"""
+import datetime, fcntl, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
+
+HOME = os.path.expanduser("~")
+DATA = os.path.realpath(os.environ.get("HARNESS_HOME") or os.path.join(HOME, "harness-service"))
+CONF = os.environ.get("HARNESS_CONF") or os.path.join(HOME, ".config", "harness-api")
+REPO, RELEASES, CURRENT, STATE = (os.path.join(DATA, x) for x in ("repo.git", "releases", "current", "update.json"))
+WANTED = ["client", "server", "proxy", "bench/pirun.py"]
+MATTERS = ["client", "server/harness"]           # a change here gets the real test job
+
+
+class Failed(Exception): pass
+
+
+def sh(*a, timeout=900, env=None, cwd=None):
+    try: r = subprocess.run(a, capture_output=True, text=True, timeout=timeout, env={**os.environ, **(env or {})}, cwd=cwd)
+    except subprocess.TimeoutExpired: raise Failed("%s: no end after %ds" % (os.path.basename(a[0]), timeout))
+    if r.returncode: raise Failed("%s: %s" % (" ".join(os.path.basename(x) for x in a[:3]), (r.stderr + r.stdout).strip()[-600:]))
+    return r.stdout.strip()
+
+
+def git(*a, **k): return sh("git", "-C", REPO, *a, **k)
+def now(): return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def load(path, default):
+    try: return json.load(open(path))
+    except (OSError, ValueError): return default
+
+
+def note(**kw):
+    s = load(STATE, {}); s.update(checked=now(), **kw); tmp = STATE + ".tmp"
+    with open(tmp, "w") as f: json.dump(s, f, indent=1)
+    os.replace(tmp, STATE); return s
+
+
+def point(release):
+    tmp = CURRENT + ".new"
+    if os.path.lexists(tmp): os.unlink(tmp)
+    os.symlink(release, tmp); os.replace(tmp, CURRENT)
+
+
+def running():
+    try: return json.load(urllib.request.urlopen("http://127.0.0.1:11437/health", timeout=5)).get("version")
+    except Exception: return None
+
+
+def restart(sha, wait=60):
+    """Ask the service to restart when it is idle. If it is not up at all, start it, and say whether it came back."""
+    open(os.path.join(DATA, "restart-wanted"), "w").close()
+    if running() is None: sh("systemctl", "--user", "restart", "harness-api")
+    end = time.time() + wait
+    while time.time() < end:
+        v = running()
+        if v == sha[:12]: return True
+        time.sleep(2)
+    return running() is not None         # still up with the old version: it is busy with a job and will switch after it
+
+
+def unpack(sha):
+    rel = os.path.join(RELEASES, sha[:12])
+    if os.path.exists(os.path.join(rel, "COMMIT")): return rel
+    shutil.rmtree(rel, ignore_errors=True); os.makedirs(rel)
+    have = [w for w in WANTED if git("ls-tree", "--name-only", sha, w)]
+    tar = os.path.join(rel, "a.tar"); git("archive", "-o", tar, sha, *have); sh("tar", "-xf", tar, "-C", rel); os.unlink(tar)
+    with open(os.path.join(rel, "COMMIT"), "w") as f: f.write(sha + "\n")
+    return rel
+
+
+def build(rel):
+    """The sandbox image for this version, built only when the Dockerfile, the page checker or the Pi version changed."""
+    api = os.path.join(rel, "server", "harness", "harness-api"); tag = sh(sys.executable, api, "--image")
+    if subprocess.run(["docker", "image", "inspect", tag], capture_output=True).returncode:
+        ver = json.load(open(os.path.join(rel, "server", "harness", "preset.json")))["pi_version"]
+        sh("docker", "build", "-q", "-t", tag, "--build-arg", "PI_VERSION=" + ver, "-f", os.path.join(rel, "client", "Dockerfile.pi"), os.path.join(rel, "client"), timeout=3600)
+
+
+def verify(rel, real):
+    h = os.path.join(rel, "server", "harness"); quiet = {"PYTHONDONTWRITEBYTECODE": "1"}
+    sh(sys.executable, os.path.join(h, "test_harness_api.py"), timeout=300, env=quiet)
+    with tempfile.TemporaryDirectory() as d:         # lint wants an agent folder to look in
+        shutil.copytree(os.path.join(rel, "client", "agent", "team"), os.path.join(d, "team"))
+        os.makedirs(os.path.join(d, "team", "extensions"))
+        sh(sys.executable, os.path.join(rel, "client", "team"), "lint", env={**quiet, "PI_SANDBOX_AGENT_DIR": d})
+    build(rel)
+    if real: sh(sys.executable, os.path.join(h, "harness-api"), "--smoke", timeout=3600, env=quiet)
+
+
+def main():
+    os.makedirs(RELEASES, exist_ok=True)
+    lock = open(os.path.join(DATA, "update.lock"), "w")
+    try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: return print("another update is running")
+    cfg = {"repo": "https://github.com/Arturski/local-llm-harness.git", "branch": "main", **load(os.path.join(CONF, "config.json"), {})}
+    state = load(STATE, {}); cur = os.path.realpath(CURRENT) if os.path.islink(CURRENT) else None
+    if cur and running() is None and os.path.isdir(state.get("previous") or "/nonexistent") and state.get("switched"):
+        time.sleep(20)
+        if running() is None:
+            bad = open(os.path.join(cur, "COMMIT")).read().strip(); point(state["previous"]); restart(os.path.basename(state["previous"]))
+            note(result="rolled back", error="the service did not run with " + bad[:12], failed=bad, tries=3, version=os.path.basename(state["previous"]), previous=None); return 1
+    try:
+        if not os.path.isdir(REPO): sh("git", "clone", "-q", "--bare", "--single-branch", "--branch", cfg["branch"], cfg["repo"], REPO)
+        git("fetch", "-q", cfg["repo"], "+refs/heads/%s:refs/heads/%s" % (cfg["branch"], cfg["branch"])); sha = git("rev-parse", "refs/heads/" + cfg["branch"])
+    except Failed as e: note(result="could not reach the repository", error=str(e)); return 1
+    have = open(os.path.join(cur, "COMMIT")).read().strip() if cur else None
+    if sha == have: note(result="up to date", error=None, version=sha[:12]); return 0
+    tries = state.get("tries", 0) if state.get("failed") == sha and "--force" not in sys.argv else 0
+    if tries >= 3: note(result="staying on the old version: the new one fails its tests"); return 0
+    try:
+        rel = unpack(sha); same = have and not subprocess.run(["git", "-C", REPO, "diff", "--quiet", have, sha, "--"] + MATTERS).returncode
+        verify(rel, real=bool(have) and not same)
+    except (Failed, OSError, ValueError) as e:
+        note(result="new version rejected", error=str(e)[-800:], failed=sha, tries=tries + 1); print("rejected %s: %s" % (sha[:12], e), file=sys.stderr); return 1
+    point(rel); note(result="updated", error=None, failed=None, tries=0, version=sha[:12], previous=cur, switched=now())
+    shutil.copy2(os.path.join(rel, "server", "harness", "harness-update"), os.path.join(DATA, "bin", "harness-update.new")); os.replace(os.path.join(DATA, "bin", "harness-update.new"), os.path.join(DATA, "bin", "harness-update"))
+    if have and not restart(sha): print("the service is not answering; the next run puts the previous version back", file=sys.stderr); return 1
+    keep = {rel, cur}
+    for d in sorted((os.path.join(RELEASES, x) for x in os.listdir(RELEASES)), key=os.path.getmtime, reverse=True)[3:]:
+        if d not in keep: shutil.rmtree(d, ignore_errors=True)
+    print("updated to " + sha[:12]); return 0
+
+
+if __name__ == "__main__": sys.exit(main())
