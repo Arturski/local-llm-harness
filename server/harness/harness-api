@@ -362,9 +362,10 @@ def run_job(store, job):
 def worker(store):
     flag = os.path.join(DATA, "restart-wanted")
     while True:
+        if os.path.exists(flag):            # a new version is ready and nothing is running: leave, systemd starts it
+            time.sleep(3)                   # callers waiting for the job that just ended get their reply first
+            with store.cv: os.unlink(flag); print("restarting into the new version", flush=True); os._exit(0)
         with store.cv:
-            if os.path.exists(flag):        # a new version is ready and nothing is running: leave, systemd starts it
-                os.unlink(flag); print("restarting into the new version", flush=True); os._exit(0)
             if not store.queue: store.cv.wait(2); continue
             j = store.jobs[store.queue.pop(0)]; store.running = j["id"]
         store.update(j, status="running", started=now())

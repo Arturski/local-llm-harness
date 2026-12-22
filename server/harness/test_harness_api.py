@@ -115,6 +115,7 @@ class Api(unittest.TestCase):
         self.assertEqual(self.call("GET", "/v1/jobs/" + a["id"])[1]["error"]["code"], "interrupted"); self.assertEqual(self.call("GET", "/v1/jobs/%s?wait=30" % b["id"])[1]["status"], "done")
         # an update waits for the running job, then the service leaves
         c = self.call("POST", "/v1/jobs", {"message": "wait"})[1]; time.sleep(0.5); open(self.tmp.name + "/data/restart-wanted", "w").close()
+        self.assertEqual(self.call("GET", "/v1/jobs/%s?wait=30" % c["id"])[1]["status"], "done")      # a waiting caller is not cut off
         self.assertEqual(self.p.wait(timeout=20), 0); type(self).start(); self.assertEqual(self.call("GET", "/v1/jobs/" + c["id"])[1]["status"], "done")
 
 
