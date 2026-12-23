@@ -25,7 +25,7 @@ saying "done" is recorded as a claim; a claim the checks contradict is logged as
 Runs in the Docker sandbox (the `pi` command) unless --host is given (the `pi-host` command, your whole account).
 Routing uses the small decision model Laya when the model server has it, and keyword rules otherwise.
 """
-import argparse, datetime, hashlib, json, math, os, re, shutil, signal, subprocess, sys, time, urllib.request
+import argparse, datetime, difflib, hashlib, json, math, os, re, shutil, signal, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DECIDE_URL = os.environ.get("PI_TEAM_DECIDE_URL", "http://127.0.0.1:11435/v1/systemone")
@@ -235,6 +235,54 @@ def snapshot(cwd):
                 out[os.path.relpath(p, cwd)] = (st.st_size, h)
             except OSError: pass
     return out
+
+
+# v16: the review starts with a clean context and was told only the names of changed files. In a real job the main session
+# fixed a refund bug, and the review, which saw only the fixed file, told the owner that the bug had never been there.
+# It now gets the change itself, measured by the harness, and the main session's closing words.
+def originals(cwd, each=200 * 1024, total=20 << 20):
+    """The text of every small text file before the work starts, to show later what changed."""
+    out, used = {}, 0
+    for root, dirs, files in os.walk(cwd):
+        dirs[:] = [d for d in dirs if d not in (".git", "__pycache__", "node_modules", ".team", "venv", ".venv")]
+        for f in files:
+            p = os.path.join(root, f)
+            try:
+                if os.path.getsize(p) > each or used > total or not os.path.isfile(p): continue
+                b = open(p, "rb").read()
+            except OSError: continue
+            if b"\0" in b[:4096]: continue
+            used += len(b); out[os.path.relpath(p, cwd)] = b.decode(errors="replace")
+    return out
+
+
+def work_done(old, cwd, final, cap=5000):
+    """What the main session did, for a session that starts without its memory: its closing words and the real changes."""
+    parts, used = [], 0
+    for k in sorted(old, key=lambda k: (not k.endswith((".py", ".js", ".ts", ".sh", ".html", ".go", ".rs", ".sql")), k)):
+        try: now_ = open(os.path.join(cwd, k), errors="replace").read()
+        except OSError: now_ = ""
+        if now_ == old[k]: continue
+        d = [l[:200] for l in difflib.unified_diff(old[k].splitlines(), now_.splitlines(), "before/" + k, "now/" + k, n=1, lineterm="")]
+        if len(d) > 60: d = d[:60] + ["(%d more changed lines in %s)" % (len(d) - 60, k)]
+        t = "\n".join(d)
+        if used + len(t) > cap: parts.append("(%s changed too; not shown)" % k); continue
+        parts.append(t); used += len(t)
+    return WORK_DONE % ("\n".join(parts) or "(no file that existed before was changed)", (final or "").strip()[-1500:] or "(none)")
+
+
+WORK_DONE = """What was done before this session (you do not remember it, so do not guess):
+
+The changes to files that existed before, measured by the harness ("-" lines were there at the start, "+" lines are there now):
+%s
+
+The closing words of the main session (a claim, not proof):
+%s
+
+The files in this folder are the result of that work, not the starting point. A fault that the changes above removed was real: report it as found and fixed, never as "not there" or "already correct".
+Your last reply is what the owner reads first: in a few sentences, what was wrong, what you changed, and the most urgent problem left.
+
+"""
 
 
 def changed_since(before, cwd):
@@ -949,6 +997,7 @@ def main():
         # --review: keep part of the time back for a review session that always runs, whatever the model did.
         # Set before the steer clock, so its "time is nearly up" and draft lines count to the end of the main work.
         before = snapshot(cwd) if a.review else None
+        old = originals(cwd) if a.review else {}
         full = a.timeout
         if a.review: a.timeout = int(full - max(360, full * a.review))
         try:   # the clock for the steer extension: the model cannot see how much of its time is gone
@@ -1003,11 +1052,13 @@ def main():
                 reviewed = 1
                 if report_size(cwd) >= 400: first = REVIEW % (left // 60, changed_since(before, cwd))
                 else: first = REVIEW_EMPTY % (left // 60, changed_since(before, cwd), own_notes(cwd)); reviewed = 2
+                context = work_done(old, cwd, r["final"])
+                first = first[:first.rindex("The job was:")] + context + "The job was:\n\n"
                 keep = 450 if left > 900 else 300 if left > 700 else 150 if left > 420 else 0   # time kept back for the tag turn and the order check
                 n = run_pi(env, prof, first + a.request, cwd, max_turns=max(20, budget - r["turns"]), timeout=left - keep, quiet=a.json, events=a.events)
                 spare = left - keep - n["wall_s"]
                 if reviewed == 1 and spare > max(240, 0.4 * (left - keep)):
-                    m = run_pi(env, prof, REVIEW_MORE % (spare // 60) + "The job was:\n\n" + a.request, cwd, max_turns=40, timeout=spare - 20, quiet=a.json, events=a.events)
+                    m = run_pi(env, prof, REVIEW_MORE % (spare // 60) + context + "The job was:\n\n" + a.request, cwd, max_turns=40, timeout=spare - 20, quiet=a.json, events=a.events)
                     for k in ("turns", "tool_errors", "tokens_out", "tokens_in", "compactions", "wall_s", "repeat_calls"): n[k] += m[k]
                     reviewed = 3
                 for k in ("turns", "tool_errors", "tokens_out", "tokens_in", "compactions", "wall_s", "repeat_calls"): n[k] += r[k]
