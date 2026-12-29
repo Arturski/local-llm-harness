@@ -12,9 +12,9 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CONF="$HOME/.config/local-llm"; BIN="$HOME/.local/bin"; PREFIX="$HOME/.local/share/pi-host"
 LABEL="local.llm.tunnel"; PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-# Which of client/agent/extensions to switch on. Each adds 300 to 400 tokens to every prompt.
-#   PI_EXTENSIONS="check-page tasks notes memory playbook" ./client/install.sh      to choose; re-run to change
-EXTENSIONS="${PI_EXTENSIONS:-check-page tasks connection-safety}"
+# Which client extensions to switch on. Tool extensions add prompt text; lean-context trims old conversation content.
+#   PI_EXTENSIONS="check-page tasks connection-safety lean-context notes" ./client/install.sh   to choose; re-run to change
+EXTENSIONS="${PI_EXTENSIONS:-check-page tasks connection-safety lean-context}"
 step() { printf '\n==> %s\n' "$*"; }
 
 mkdir -p "$CONF" "$BIN" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"

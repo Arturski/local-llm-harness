@@ -113,6 +113,12 @@ def main():
     check("an oversized note is refused", any("limit" in t for t in tool_msgs), tool_msgs[-1:] )
     check("the earlier note survives the refusal", len(reqs) > 2 and "keep this" in text_of(reqs[2]["messages"][-1]))
 
+    # many substantial tool outputs: old results should be replaced before they crowd out current work
+    script = [("call", "bash", {"command": "python3 -c \"print('x' * 3000)\""}) for _ in range(10)] + [("say", "done")]
+    r, reqs = pi("long context task", script)
+    hidden = any("Old output hidden to save context" in text_of(m) for request in reqs for m in request.get("messages", []))
+    check("lean-context masks old tool output in a long session", r.returncode == 0 and hidden, r.stderr or "no masked result reached the model")
+
     shutil.rmtree(home, ignore_errors=True)
     print("\n%d of %d checks passed" % (sum(results), len(results)))
     sys.exit(0 if all(results) else 1)

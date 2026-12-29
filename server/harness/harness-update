@@ -68,6 +68,17 @@ def restart(sha, wait=60):
     return running() is not None         # still up with the old version: it is busy with a job and will switch after it
 
 
+def confirmation(sha, state, version):
+    """State changes to persist once the new release answers health."""
+    if version != sha[:12] or not state.get("switched"): return None
+    return dict(result="updated", error=None, failed=None, tries=0, version=sha[:12], previous=None, switched=None, confirmed=now())
+
+
+def rollback_candidate(current, state, version):
+    """Only roll back a release that has never answered health after its switch."""
+    return bool(current and version is None and state.get("previous") and state.get("switched"))
+
+
 def unpack(sha):
     rel = os.path.join(RELEASES, sha[:12])
     if os.path.exists(os.path.join(rel, "COMMIT")): return rel
@@ -88,6 +99,7 @@ def build(rel):
 
 def verify(rel, real):
     h = os.path.join(rel, "server", "harness"); quiet = {"PYTHONDONTWRITEBYTECODE": "1"}
+    sh(sys.executable, os.path.join(h, "test_harness_update.py"), timeout=300, env=quiet)
     sh(sys.executable, os.path.join(h, "test_harness_api.py"), timeout=300, env=quiet)
     with tempfile.TemporaryDirectory() as d:         # lint wants an agent folder to look in
         shutil.copytree(os.path.join(rel, "client", "agent", "team"), os.path.join(d, "team"))
@@ -104,7 +116,11 @@ def main():
     except OSError: return print("another update is running")
     cfg = {"repo": "https://github.com/Arturski/local-llm-harness.git", "branch": "main", **load(os.path.join(CONF, "config.json"), {})}
     state = load(STATE, {}); cur = os.path.realpath(CURRENT) if os.path.islink(CURRENT) else None
-    if cur and running() is None and os.path.isdir(state.get("previous") or "/nonexistent") and state.get("switched"):
+    live = running()
+    if cur and state.get("switched") and live == os.path.basename(cur):
+        note(**confirmation(os.path.basename(cur), state, live))
+        state = load(STATE, state)
+    if rollback_candidate(cur, state, live) and os.path.isdir(state.get("previous") or "/nonexistent"):
         time.sleep(20)
         if running() is None:
             bad = open(os.path.join(cur, "COMMIT")).read().strip(); point(state["previous"]); restart(os.path.basename(state["previous"]))
@@ -125,6 +141,9 @@ def main():
     point(rel); note(result="updated", error=None, failed=None, tries=0, version=sha[:12], previous=cur, switched=now())
     shutil.copy2(os.path.join(rel, "server", "harness", "harness-update"), os.path.join(DATA, "bin", "harness-update.new")); os.replace(os.path.join(DATA, "bin", "harness-update.new"), os.path.join(DATA, "bin", "harness-update"))
     if have and not restart(sha): print("the service is not answering; the next run puts the previous version back", file=sys.stderr); return 1
+    if have:
+        fields = confirmation(sha, load(STATE, {}), running())
+        if fields: note(**fields)
     keep = {rel, cur}
     for d in sorted((os.path.join(RELEASES, x) for x in os.listdir(RELEASES)), key=os.path.getmtime, reverse=True)[3:]:
         if d not in keep: shutil.rmtree(d, ignore_errors=True)

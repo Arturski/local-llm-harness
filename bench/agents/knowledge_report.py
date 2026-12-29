@@ -5,6 +5,7 @@
 """
 import json, math, os, statistics as S, sys
 from collections import defaultdict
+from knowledge_test import questions, verdict
 
 ARMS = ("model", "library", "library-bare")
 LABEL = {"library": "the full researcher with the library", "library-bare": "the same bare agent with the library"}
@@ -25,14 +26,26 @@ def med(xs):
     return S.median(xs) if xs else 0
 
 
+def rescore(rows, patterns):
+    for r in rows:
+        answer = r.get("final") or r.get("said")
+        if r.get("q") in patterns and answer:
+            r["verdict"] = verdict(answer, patterns[r["q"]])
+    return rows
+
+
 def main(d):
     rows = [json.loads(l) for l in open(os.path.join(d, "results.jsonl"))]
+    patterns = {q["id"]: q["patterns"] for q in questions()}
+    rows = rescore(rows, patterns)
     by = {(r["model"], r["q"], r["arm"]): r for r in rows}
     models = list(dict.fromkeys(r["model"] for r in rows))
     L = []; w = L.append
     w("# Library knowledge against model knowledge\n")
     w("%d models; each question answered by the model alone, by the full researcher with the offline library, and by the "
-      "same bare agent with the library; sandbox with no internet.\n" % len(models))
+      "same bare agent with the library; sandbox with no internet. Verdicts are recomputed from the runner's final answer "
+      "(or the last assistant text when absent), not all intermediate assistant messages. Matching answer-key regexes is "
+      "a mechanical score, not semantic adjudication.\n" % len(models))
     for arm in ("library", "library-bare"):
         pairs = [(by[(m, q, "model")], by[(m, q, arm)]) for (m, q, a) in by if a == "model" and (m, q, arm) in by]
         if pairs: compare(w, models, pairs, arm)

@@ -1,21 +1,25 @@
 # Pi extensions
 
-Small TypeScript files in `client/agent/extensions/`. Five add tools to Pi; five add no tool and instead change what Pi sends or accepts on a long job (see [Extensions without tools](#extensions-without-tools)). `client/install.sh` copies the ones
-you choose into `~/.pi/agent/extensions` (pi-host) and `~/.pi/sandbox-agent/extensions` (pi):
+Small TypeScript files in `client/agent/extensions/`. Five add tools to Pi; five add no tool and instead change what Pi sends or accepts on a long job (see [Extensions without tools](#extensions-without-tools)). `client/install.sh` copies enabled extensions
+into `~/.pi/agent/extensions` (pi-host) and `~/.pi/sandbox-agent/extensions` (pi):
 
 ```bash
 PI_EXTENSIONS="check-page tasks notes memory playbook" ./client/install.sh     # choose; re-run to change
 ```
 
-Each one costs prompt space on every request, so they are switched on one by one, and only after a test shows
-a gain. `check-page` is on by default: with it the 35B went from none to two working builds out of three in
-the [flight-sim test](flight-sim-benchmark.md#second-pass-the-model-can-look-at-its-page). The other three are
-off by default. Their tests are in [benchmarks.md](benchmarks.md#does-the-harness-help-four-tests-on-the-35b):
+`check-page`, `tasks`, `connection-safety` and `lean-context` are enabled by default. `lean-context` is enabled
+because a live Pi session reached a 30k-token prompt and then repeatedly requested one output token; it reduces
+retained old tool output and calls before they reach the model. Tool extensions add prompt text, while
+`lean-context` changes which old conversation content Pi sends. The remaining extensions are opt-in. The earlier
+measurements are in [benchmarks.md](benchmarks.md#does-the-harness-help-four-tests-on-the-35b):
 
 - `memory` earned its place: 3 to 4 of 5 facts from earlier sessions were acted on, against none without it.
   Switch it on if you want facts to carry over.
 - `notes` showed no consistent gain on a long reading task.
 - `playbook` did not rescue the 9B, and gave the 35B about what `check-page` already does.
+
+`lean-context` is installed in both ordinary Pi modes by default. The `developer` expert profile also enables it
+when run through `pi-team`.
 
 | Extension | Tools it adds | Added to every prompt | What it is for |
 |---|---|---|---|

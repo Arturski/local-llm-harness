@@ -17,7 +17,7 @@ Overheads per run: wall time, steps, tokens written and read, tool calls.
     python3 bench/agents/knowledge_test.py --out DIR [--models a,b] [--arms model,library] [--books x,y] [--kinds k] [--limit N]
     python3 bench/agents/knowledge_report.py DIR
 """
-import argparse, glob, json, os, re, shutil, subprocess, sys, time
+import argparse, glob, hashlib, json, os, re, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE)
@@ -38,8 +38,8 @@ def questions():
     return qs
 
 
-def replies(events):
-    """Everything the model said to the user in a run (not its thinking): an answer can come before the last message."""
+def last_reply(events):
+    """The last nonempty assistant text, used only when the runner omitted its final field."""
     out = []
     try:
         for line in open(events):
@@ -48,7 +48,7 @@ def replies(events):
                 c = e["message"].get("content")
                 out += [x.get("text") or "" for x in c if x.get("type") == "text"] if isinstance(c, list) else [str(c or "")]
     except (OSError, ValueError): pass
-    return "\n".join(t for t in out if t.strip())
+    return next((t for t in reversed(out) if t.strip()), "")
 
 
 def verdict(final, patterns):
@@ -64,11 +64,21 @@ def main():
     a = ap.parse_args(); out = os.path.abspath(a.out); os.makedirs(out, exist_ok=True)
     qs = [q for q in questions() if (not a.books or q["book"] in a.books.split(",")) and (not a.kinds or q["kind"] in a.kinds.split(","))]
     if a.limit: qs = qs[:a.limit]
+    qhash = hashlib.sha256(json.dumps(qs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    try: revision = subprocess.check_output(["git", "-C", REPO, "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.CalledProcessError): revision = None
     net = offline_net.up()
     if not offline_net.check(): sys.exit("the offline network is not offline, or cannot reach the models and library")
     res_path = os.path.join(out, "results.jsonl")
-    have = {(r["model"], r["q"], r["arm"]) for r in map(json.loads, open(res_path))} if os.path.exists(res_path) else set()
+    have = {(r["model"], r["q"], r["arm"]) for r in map(json.loads, open(res_path))
+            if r.get("final") and not r.get("error")} if os.path.exists(res_path) else set()
     arms = a.arms.split(",")
+    manifest_path = os.path.join(out, "manifest.json")
+    manifest = json.load(open(manifest_path)) if os.path.exists(manifest_path) else {"schema": 1, "legacy_rows_unverified": bool(have), "runs": []}
+    manifest["runs"].append({"started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "repo_commit": revision,
+                             "question_set_sha256": qhash, "questions": len(qs), "models": a.models.split(","),
+                             "arms": arms, "base_url": a.base_url, "timeout_s": a.timeout})
+    with open(manifest_path, "w") as f: json.dump(manifest, f, indent=2); f.write("\n")
     print("%d questions x %d arms x %d models" % (len(qs), len(arms), len(a.models.split(","))), flush=True)
     for model in a.models.split(","):                                   # one model at a time: no swapping between runs
         mtag = re.sub(r"[^\w.-]", "_", model)
@@ -93,12 +103,12 @@ def main():
                 try: r = json.loads(p.stdout.strip().splitlines()[-1])
                 except (ValueError, IndexError): r = {"final": "", "error": (p.stderr or p.stdout)[-400:]}
                 final = r.get("final") or ""; tools = r.get("tools") or {}
-                said = replies(events) or final
+                answer = final.strip() or last_reply(events)
                 row = {"model": model, "q": q["id"], "book": q["book"], "kind": q["kind"], "area": q.get("area"), "arm": arm,
-                       "verdict": verdict(said, q["patterns"]), "wall_s": round(time.time() - t0, 1), "turns": r.get("turns"),
+                       "verdict": verdict(answer, q["patterns"]), "wall_s": round(time.time() - t0, 1), "turns": r.get("turns"),
                        "tokens_out": r.get("tokens_out"), "tokens_in": r.get("tokens_in"), "tools": tools,
                        "library_calls": sum(tools.get(t, 0) for t in ("web_search", "read_page")), "tripped": r.get("tripped"),
-                       "final": final[-2000:], "said": said[-4000:], "error": r.get("error") or (None if r.get("turns") else (r.get("stderr") or "")[-300:])}
+                       "final": final[-2000:], "said": answer[-4000:], "error": r.get("error") or (None if r.get("turns") else (r.get("stderr") or "")[-300:])}
                 open(res_path, "a").write(json.dumps(row) + "\n")
                 print("   %-9s %4.0fs  %s" % (row["verdict"], row["wall_s"], re.sub(r"\s+", " ", final)[:100]), flush=True)
     print("done; report: python3 bench/agents/knowledge_report.py " + a.out)
