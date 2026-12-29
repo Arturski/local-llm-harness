@@ -8,7 +8,7 @@
   harness-api --new-key NAME  add a key for one caller; it is written to the keys file, not printed
   harness-api --smoke         run one tiny real job from this checkout and exit 0 if it answered (used before an update)
 
-API (docs/assistant-api.md): POST /v1/jobs, GET /v1/jobs/ID[?wait=S], GET /v1/jobs/ID/events, POST /v1/jobs/ID/cancel,
+API (docs/assistant-api.md): POST /v1/jobs, GET /v1/jobs/ID[?wait=S], GET /v1/jobs/ID/events, POST /v1/jobs/ID/cancel or /resume,
 GET /v1/chats/ID, GET /v1/chats/ID/files/PATH, DELETE /v1/chats/ID, GET /v1/info, GET /health.
 
 A chat is a folder of files plus its earlier questions and answers; every job belongs to one. Jobs run in order, one
@@ -189,7 +189,7 @@ class Store:
 
     def active(self, cid): return [j for j in self.jobs.values() if j["chat_id"] == cid and j["status"] in ("queued", "running")]
 
-    def add(self, who, body, idem):
+    def add(self, who, body, idem, resumed_from=None):
         if not isinstance(body, dict): raise Bad(400, "bad_request", "send a JSON object")
         known = {"message", "chat_id", "mode", "profile", "model", "minutes", "files"}
         if set(body) - known: raise Bad(400, "bad_request", "unknown field: %s (known: %s)" % (", ".join(sorted(set(body) - known)), ", ".join(sorted(known))))
@@ -219,6 +219,9 @@ class Store:
             if len(data) > MAX_FILE: raise Bad(413, "too_large", "%s is over %d MB" % (f["path"], MAX_FILE >> 20))
             ready.append((f["path"], data))
         with self.cv:
+            if resumed_from:
+                old = next((j for j in self.jobs.values() if j["who"] == who and j.get("resumed_from") == resumed_from), None)
+                if old: return old, False
             if idem:
                 old = next((j for j in self.jobs.values() if j["who"] == who and j.get("idem") == idem), None)
                 if old: return old, False
@@ -234,6 +237,7 @@ class Store:
             self.n += 1
             j = {"id": new_id("j"), "n": self.n, "who": who, "chat_id": cid, "status": "queued", "mode": mode, "profile": prof, "model": model,
                  "minutes": mins, "message": msg, "idem": idem, "created": now(), "started": None, "finished": None, "answer": None, "report": None, "files": [], "error": None}
+            if resumed_from: j["resumed_from"] = resumed_from
             self.jobs[j["id"]] = j; self.queue.append(j["id"]); save(self.path(j["id"]), j); self.cv.notify_all()
         return j, True
 
@@ -257,6 +261,7 @@ class Store:
         steps = events(j["id"]); out["steps"] = len(steps); out["last_step"] = steps[-1]["text"] if steps else None
         out["effective_model"] = j.get("effective_model")
         out["model_selection"] = j.get("model_selection")
+        out["resumed_from"] = j.get("resumed_from")
         try:
             with open(os.path.join(DATA, "runs", j["id"], "checkpoint.json")) as source:
                 out["checkpoint"] = json.load(source)
@@ -351,6 +356,9 @@ def run_job(store, job):
     before = {f["path"]: (f["bytes"], f["_m"]) for f in list_files(work)}
     result, err = {}, ""
     try:
+        if job.get("resumed_from"):
+            stop_job({"id": job["resumed_from"]}, None)
+            before = {f["path"]: (f["bytes"], f["_m"]) for f in list_files(work)}
         if not FAKE: network()
         shutil.rmtree(run, ignore_errors=True); os.makedirs(run)
         model, why = select_model(job)
@@ -359,7 +367,12 @@ def run_job(store, job):
         cmd, env = command(job, run, work)
         with store.cv:
             if job.get("cancel"): raise RuntimeError("cancelled")
-            p = store.proc = subprocess.Popen(cmd + ["--", prompt(chat, job["message"])], cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+            message = job["message"]
+            if job.get("resumed_from"):
+                message = ("Continue the interrupted request below. Inspect existing project files and any progress notes first. "
+                           "Preserve completed work, check what is still missing, and avoid repeating actions whose effects already exist.\n\n"
+                           + message)
+            p = store.proc = subprocess.Popen(cmd + ["--", prompt(chat, message)], cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
         try: out, err = p.communicate(timeout=job["minutes"] * 60 + 300)
         except subprocess.TimeoutExpired: stop_job(job, p); out, err = p.communicate()
         try: result = json.loads(out.strip().splitlines()[-1])
@@ -492,6 +505,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.reply(200, st.view(j))
             if me == "GET" and path[2:] == ["events"]: return self.stream(j, q)
             if me == "POST" and path[2:] == ["cancel"]: st.cancel(j); return self.reply(202, st.view(j))
+            if me == "POST" and path[2:] == ["resume"]:
+                if j["status"] != "failed" and (j.get("error") or {}).get("code") != "stopped_early":
+                    raise Bad(409, "cannot_resume", "only a failed or stopped-early job can be resumed")
+                body = {k: j[k] for k in ("chat_id", "message", "mode", "profile", "model", "minutes")}
+                continued, created = st.add(who, body, None, resumed_from=j["id"])
+                return self.reply(202 if created else 200, st.view(continued))
         if len(path) >= 2 and path[0] == "chats":
             c = st.chat(path[1], who); work = os.path.join(DATA, "chats", c["id"], "work")
             if me == "GET" and len(path) == 2: return self.reply(200, {"id": c["id"], "created": c["created"], "turns": c["turns"], "files": [{"path": f["path"], "bytes": f["bytes"]} for f in list_files(work)]})
@@ -541,8 +560,10 @@ def smoke():
     globals()["network"] = lambda: None          # the running service owns the network and the relay
     j, _ = store.add("smoke", {"message": "Write the word READY to a file called ok.txt with the bash tool, then reply with exactly: OK", "minutes": 8}, None)
     done = run_job(store, j); wrote = get_file(os.path.join(DATA, "chats", j["chat_id"], "work"), "ok.txt") or b""
-    good = done["status"] == "done" and b"READY" in wrote
-    print("smoke: %s, file %s" % (done["status"], "written" if wrote else "missing")); shutil.rmtree(DATA, ignore_errors=True)
+    checkpoint = store.view(j)["checkpoint"]
+    saved = bool(checkpoint and checkpoint.get("state") == "attempt_finished" and checkpoint.get("turns"))
+    good = done["status"] == "done" and b"READY" in wrote and saved
+    print("smoke: %s, file %s, checkpoint %s" % (done["status"], "written" if wrote else "missing", "saved" if saved else "missing")); shutil.rmtree(DATA, ignore_errors=True)
     return 0 if good else 1
 
 

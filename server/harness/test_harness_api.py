@@ -104,6 +104,20 @@ class Api(unittest.TestCase):
         j = self.run_job("crash"); self.assertEqual((j["status"], j["error"]["code"]), ("failed", "no_answer"))
         j = self.run_job("late"); self.assertEqual((j["status"], j["error"]["code"]), ("done", "stopped_early"))
 
+    def test_resume_reuses_workspace_and_is_idempotent(self):
+        j = self.run_job("crash while processing fixture", files=[{"path": "fixture.txt", "text": "preserve"}])
+        target = "/v1/jobs/%s/resume" % j["id"]
+        self.assertEqual(self.call("POST", target, key="KEY-B")[0], 404)
+        status, resumed = self.call("POST", target)
+        self.assertEqual((status, resumed["chat_id"], resumed["resumed_from"]), (202, j["chat_id"], j["id"]))
+        status, replay = self.call("POST", target)
+        self.assertEqual((status, replay["id"]), (200, resumed["id"]))
+        done = self.call("GET", "/v1/jobs/%s?wait=30" % resumed["id"])[1]
+        self.assertIn("Continue the interrupted request below", done["answer"])
+        self.assertIn("crash while processing fixture", done["answer"])
+        self.assertEqual(self.call("GET", "/v1/chats/%s/files/fixture.txt" % j["chat_id"], raw=True), (200, b"preserve"))
+        self.assertEqual(self.call("POST", "/v1/jobs/%s/resume" % resumed["id"])[0], 409)
+
     def test_same_request_twice(self):
         h = {"Idempotency-Key": "abc"}; a = self.call("POST", "/v1/jobs", {"message": "x"}, head=h); b = self.call("POST", "/v1/jobs", {"message": "x"}, head=h)
         self.assertEqual((a[0], b[0], a[1]["id"]), (202, 200, b[1]["id"])); self.call("GET", "/v1/jobs/%s?wait=30" % a[1]["id"])
@@ -120,7 +134,14 @@ class Api(unittest.TestCase):
     def test_zz_restart(self):
         a = self.call("POST", "/v1/jobs", {"message": "slow"})[1]; b = self.call("POST", "/v1/jobs", {"message": "after"})[1]; time.sleep(1)
         self.p.kill(); self.p.wait(); type(self).start()
-        self.assertEqual(self.call("GET", "/v1/jobs/" + a["id"])[1]["error"]["code"], "interrupted"); self.assertEqual(self.call("GET", "/v1/jobs/%s?wait=30" % b["id"])[1]["status"], "done")
+        interrupted = self.call("GET", "/v1/jobs/" + a["id"])[1]
+        self.assertEqual(interrupted["error"]["code"], "interrupted")
+        self.assertEqual(interrupted["checkpoint"]["turns"], 1)
+        self.assertEqual(self.call("GET", "/v1/jobs/%s?wait=30" % b["id"])[1]["status"], "done")
+        status, resumed = self.call("POST", "/v1/jobs/" + a["id"] + "/resume")
+        self.assertEqual((status, resumed["chat_id"]), (202, a["chat_id"]))
+        self.assertIn("Continue the interrupted request below",
+                      self.call("GET", "/v1/jobs/%s?wait=30" % resumed["id"])[1]["answer"])
         # an update waits for the running job, then the service leaves
         c = self.call("POST", "/v1/jobs", {"message": "wait"})[1]; time.sleep(0.5); open(self.tmp.name + "/data/restart-wanted", "w").close()
         self.assertEqual(self.call("GET", "/v1/jobs/%s?wait=30" % c["id"])[1]["status"], "done")      # a waiting caller is not cut off

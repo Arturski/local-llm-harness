@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 AGENTS = Path.home() / ".pi"
 EXTENSIONS = ("check-page", "tasks", "connection-safety", "lean-context", "code-lookup", "memory")
 BOB_STATUS = r"""
-import hashlib, json, pathlib, urllib.request
+import hashlib, json, pathlib, subprocess, urllib.request
 from collections import defaultdict, deque
 from statistics import median
 def health(port, path):
@@ -21,6 +21,15 @@ def health(port, path):
 root = pathlib.Path.home()
 proxy = root / 'ctx-proxy'
 config = json.loads((proxy / 'config.json').read_text())
+release = json.loads((root / 'harness-service/update.json').read_text())
+gpu = None
+try:
+    probe = subprocess.run(
+        ['nvidia-smi', '--query-gpu=name,memory.total,memory.used,temperature.gpu',
+         '--format=csv,noheader,nounits'], capture_output=True, text=True, check=True, timeout=5)
+    name, total, used, temperature = (value.strip() for value in probe.stdout.splitlines()[0].split(','))
+    gpu = {'name': name, 'total_mib': int(total), 'used_mib': int(used), 'temperature_c': float(temperature)}
+except (OSError, ValueError, IndexError, subprocess.SubprocessError): pass
 by_model = defaultdict(list)
 log = proxy / 'logs/ctx-proxy.log'
 if log.is_file():
@@ -50,7 +59,9 @@ print(json.dumps({
     'proxy_sha256': hashlib.sha256((proxy / 'ctx-proxy').read_bytes()).hexdigest(),
     'context_tokens': config.get('context_tokens', 0),
     'reply_cap': config.get('reply_cap', 16384),
-    'update': json.loads((root / 'harness-service/update.json').read_text()).get('result'),
+    'update': release.get('result'),
+    'verification': release.get('verification'),
+    'gpu': gpu,
     'metrics': metrics,
 }))
 """
@@ -78,6 +89,16 @@ def write_dashboard(path, report):
     issues = "".join(f"<li>{html.escape(issue)}</li>" for issue in report["issues"])
     issues = f"<ul>{issues}</ul>" if issues else "<p>No drift detected by doctor.</p>"
     version = html.escape(bob.get("api", {}).get("version", "Unavailable"))
+    gpu = bob.get("gpu")
+    hardware = ""
+    if gpu:
+        hardware = (f"<p>{html.escape(gpu['name'])} · {gpu['used_mib']:,} / {gpu['total_mib']:,} MiB in use"
+                    f" · {gpu['temperature_c']:g} °C at snapshot</p>")
+    verification = bob.get("verification")
+    verified = ""
+    if verification and verification.get("version") == bob.get("api", {}).get("version"):
+        smoke = verification.get("sandbox_smoke") or "No runtime change in this release."
+        verified = f"<h2>Release verification</h2><p>{html.escape(smoke)}</p>"
     content = f"""<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bob inference</title>
@@ -86,7 +107,7 @@ body {{font: 16px/1.5 system-ui; margin: 3rem auto; max-width: 76rem; padding: 0
 table {{border-collapse: collapse; width: 100%; background: white}} th,td {{text-align: left; padding: .8rem; border-bottom: 1px solid #d5deeb}}
 th {{background:#203952; color:white}} meter {{width: 4rem}} .scroll {{overflow:auto}}
 </style>
-<h1>Bob inference</h1><p>Harness release <code>{version}</code></p>{issues}
+<h1>Bob inference</h1><p>Harness release <code>{version}</code></p>{hardware}{issues}{verified}
 <h2>Recent proxy traffic</h2><p>Up to 500 log rows. Finish counts include calls with a recorded finish reason.</p>
 <div class="scroll"><table><thead><tr><th>Model</th><th>Calls</th><th>Median first token</th><th>Cached tokens</th>
 <th>Budget raises</th><th>Length stops</th><th>One-token stops</th></tr></thead><tbody>{''.join(cells)}</tbody></table></div>

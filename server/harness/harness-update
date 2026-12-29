@@ -8,6 +8,7 @@ left alone until a newer one arrives, and the running version stays. If the serv
 the previous version is put back. What happened last is in ~/harness-service/update.json and GET /v1/info.
 
   harness-update            check now        harness-update --force   try a commit again that failed three times
+  harness-update --verify-current            run the full suite against the active release without switching it
 Settings: "repo" and "branch" in ~/.config/harness-api/config.json.
 """
 import datetime, fcntl, json, os, shutil, subprocess, sys, tempfile, time, urllib.request
@@ -97,16 +98,20 @@ def build(rel):
         sh("docker", "build", "-q", "-t", tag, "--build-arg", "PI_VERSION=" + ver, "-f", os.path.join(rel, "client", "Dockerfile.pi"), os.path.join(rel, "client"), timeout=3600)
 
 
-def verify(rel, real):
+def verify(rel, real, check_proxy=False):
     h = os.path.join(rel, "server", "harness"); quiet = {"PYTHONDONTWRITEBYTECODE": "1"}
     sh(sys.executable, os.path.join(h, "test_harness_update.py"), timeout=300, env=quiet)
     sh(sys.executable, os.path.join(h, "test_harness_api.py"), timeout=300, env=quiet)
+    if check_proxy:
+        sh(sys.executable, os.path.join(rel, "proxy", "test_ctx_proxy.py"), timeout=180, env=quiet)
     with tempfile.TemporaryDirectory() as d:         # lint wants an agent folder to look in
         shutil.copytree(os.path.join(rel, "client", "agent", "team"), os.path.join(d, "team"))
         os.makedirs(os.path.join(d, "team", "extensions"))
         sh(sys.executable, os.path.join(rel, "client", "team"), "lint", env={**quiet, "PI_SANDBOX_AGENT_DIR": d})
     build(rel)
-    if real: sh(sys.executable, os.path.join(h, "harness-api"), "--smoke", timeout=3600, env=quiet)
+    smoke_result = sh(sys.executable, os.path.join(h, "harness-api"), "--smoke", timeout=3600, env=quiet) if real else None
+    return {"api_tests": "passed", "updater_tests": "passed", "profile_lint": "passed",
+            "proxy_tests": "passed" if check_proxy else "unchanged", "sandbox_smoke": smoke_result}
 
 
 def main():
@@ -117,6 +122,17 @@ def main():
     cfg = {"repo": "https://github.com/Arturski/local-llm-harness.git", "branch": "main", **load(os.path.join(CONF, "config.json"), {})}
     state = load(STATE, {}); cur = os.path.realpath(CURRENT) if os.path.islink(CURRENT) else None
     live = running()
+    if "--verify-current" in sys.argv:
+        if not cur or live != os.path.basename(cur):
+            return print("the release at current is not the live service", file=sys.stderr) or 1
+        try:
+            verification = verify(cur, real=True, check_proxy=True)
+        except (Failed, OSError, ValueError) as error:
+            print(f"verification failed: {error}", file=sys.stderr)
+            return 1
+        note(verification={"version": live, **verification})
+        print(json.dumps(verification))
+        return 0
     if cur and state.get("switched") and live == os.path.basename(cur):
         note(**confirmation(os.path.basename(cur), state, live))
         state = load(STATE, state)
@@ -135,10 +151,13 @@ def main():
     if tries >= 3: note(result="staying on the old version: the new one fails its tests"); return 0
     try:
         rel = unpack(sha); same = have and not subprocess.run(["git", "-C", REPO, "diff", "--quiet", have, sha, "--"] + MATTERS).returncode
-        verify(rel, real=bool(have) and not same)
+        proxy_changed = not have or subprocess.run(
+            ["git", "-C", REPO, "diff", "--quiet", have, sha, "--", "proxy"]).returncode != 0
+        verification = verify(rel, real=bool(have) and not same, check_proxy=proxy_changed)
     except (Failed, OSError, ValueError) as e:
         note(result="new version rejected", error=str(e)[-800:], failed=sha, tries=tries + 1); print("rejected %s: %s" % (sha[:12], e), file=sys.stderr); return 1
-    point(rel); note(result="updated", error=None, failed=None, tries=0, version=sha[:12], previous=cur, switched=now())
+    point(rel); note(result="updated", error=None, failed=None, tries=0, version=sha[:12], previous=cur,
+                     switched=now(), verification={"version": sha[:12], **verification})
     shutil.copy2(os.path.join(rel, "server", "harness", "harness-update"), os.path.join(DATA, "bin", "harness-update.new")); os.replace(os.path.join(DATA, "bin", "harness-update.new"), os.path.join(DATA, "bin", "harness-update"))
     if have and not restart(sha): print("the service is not answering; the next run puts the previous version back", file=sys.stderr); return 1
     if have:

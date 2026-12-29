@@ -466,14 +466,22 @@ def save_cut_write(partial, cwd):
 def save_checkpoint(path, profile, result, state):
     if not path: return
     fields = ("turns", "tool_errors", "tokens_in", "tokens_out", "compactions", "stop", "tripped")
+    pending = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", dir=os.path.dirname(os.path.abspath(path)), delete=False) as target:
             pending = target.name
             json.dump({"state": state, "profile": profile, "updated": now(),
                        **{field: result.get(field) for field in fields}}, target)
+            target.flush()
+            os.fsync(target.fileno())
         os.replace(pending, path)
+        pending = None
     except OSError as error:
         print(f"checkpoint: {error}", file=sys.stderr)
+    finally:
+        if pending:
+            try: os.unlink(pending)
+            except OSError: pass
 
 
 def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=3600, quiet=False, events=None):

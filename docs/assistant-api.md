@@ -133,6 +133,7 @@ The reply (202) is the job.
 | `GET /v1/jobs/ID?wait=50` | The job. With `wait` (at most 60 seconds) the reply comes as soon as it ends, or after that time. Set your HTTP client's timeout above it. |
 | `GET /v1/jobs/ID/events` | Server-sent events: `status` (`status`, `position`), `step` (`n`, `at_s`, `tool`, `text`), and `done` with the whole job, after which the stream closes. To pick up after a break, send `Last-Event-ID` or `?after=N`. |
 | `POST /v1/jobs/ID/cancel` | Stops it. Files made so far stay in the chat. |
+| `POST /v1/jobs/ID/resume` | Starts a new job in the same workspace with the original request after a failure or early stop. Send an empty body. Repeating the request returns the same resumed job. |
 
 ### Chats and files
 

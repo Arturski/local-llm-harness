@@ -80,6 +80,7 @@ function slimArgs(name: string, args: any): any {
 }
 
 export default function (pi: ExtensionAPI) {
+	let trimmed = false;
 	pi.on("tool_result", async (event: any) => {
 		// a change to a file resets its count: reading it again after an edit is checking, not forgetting
 		if ((event.toolName === "edit" || event.toolName === "write") && !event.isError) reads.delete(base(String(event.input?.path ?? "")));
@@ -111,6 +112,7 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("context", async (event: any) => {
 		const messages: any[] = event.messages;
+		trimmed = false;
 		const calls = new Map<string, { name: string; args: any }>();
 		for (const m of messages)
 			if (m.role === "assistant")
@@ -133,6 +135,7 @@ export default function (pi: ExtensionAPI) {
 					const content = (m.content ?? [])
 						.filter((b: any) => b?.type !== "thinking")
 						.map((b: any) => (b?.type === "toolCall" && oldCalls.has(b.id) ? { ...b, arguments: slimArgs(b.name, b.arguments) } : b));
+					if (content.length && JSON.stringify(content).length < JSON.stringify(m.content).length) trimmed = true;
 					return content.length ? { ...m, content } : m;
 				}
 				if (m.role !== "toolResult" || i >= boundary || m.isError) return m;
@@ -141,8 +144,22 @@ export default function (pi: ExtensionAPI) {
 				const c = calls.get(m.toolCallId);
 				if (readTargets(c?.name ?? "", c?.args).some((f) => KEEP.test(f))) return m;
 				const lines = text.split("\n").length;
+				trimmed = true;
 				return { ...m, content: [{ type: "text", text: `[Old output hidden to save context: ${describe(c?.name ?? m.toolName, c?.args)} (${lines} lines). If you need it again, read only the lines you need (offset and limit, or grep), or use what you wrote in NOTES.md.]` }] };
 			}),
 		};
+	});
+
+	pi.on("before_provider_request", async (event: any, ctx) => {
+		if (!trimmed || ctx.model?.provider !== "local" || ctx.model.maxTokens < 256) return;
+		const payload = event.payload;
+		if (!payload || !Array.isArray(payload.messages)) return;
+		const field = "max_completion_tokens" in payload ? "max_completion_tokens" : "max_tokens";
+		if (payload[field] !== 1) return;
+		const bytes = Buffer.byteLength(JSON.stringify([payload.messages, payload.tools ?? []]));
+		const window = Math.min(ctx.model.contextWindow, 32768);
+		const room = window - Math.ceil(bytes * 0.6) - 2048;
+		const limit = Math.min(room, 8192, ctx.model.maxTokens);
+		if (limit >= 256) return { ...payload, [field]: limit };
 	});
 }

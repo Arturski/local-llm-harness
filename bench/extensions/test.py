@@ -136,6 +136,15 @@ def main():
     hidden = any("Old output hidden to save context" in text_of(m) for request in reqs for m in request.get("messages", []))
     check("lean-context masks old tool output in a long session", r.returncode == 0 and hidden, r.stderr or "no masked result reached the model")
 
+    fixture = os.path.join(agent, "extensions", "00-starved-budget.ts")
+    with open(fixture, "w") as f:
+        f.write('export default (pi: any) => { pi.on("before_provider_request", async (e: any) => ({...e.payload, max_tokens: 1})); };')
+    r, reqs = pi("simulated truncated budget", script)
+    restored = [request["max_tokens"] for request in reqs if any(
+        "Old output hidden to save context" in text_of(m) for m in request.get("messages", []))]
+    check("local Pi restores a starved budget after trimming", r.returncode == 0 and reqs and reqs[0].get("max_tokens") == 1
+          and any(256 <= limit <= 8192 for limit in restored), restored)
+
     shutil.rmtree(home, ignore_errors=True)
     print("\n%d of %d checks passed" % (sum(results), len(results)))
     sys.exit(0 if all(results) else 1)
