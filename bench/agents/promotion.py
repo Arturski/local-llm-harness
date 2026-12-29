@@ -34,9 +34,14 @@ def compare(baseline, candidate, minimum):
     if len(keys) < minimum:
         reasons.append(f"need at least {minimum} matched runs")
     regressions = []
+    invalid = []
     ratios = []
     for key in keys:
         left, right = before[key], after[key]
+        if any(not row.get("turns") or str(row.get("detail")).startswith(("hidden tests did not run", "check crashed"))
+               for row in (left, right)):
+            invalid.append(key)
+            continue
         if right.get("slept_s", 0) >= 30 or left.get("slept_s", 0) >= 30:
             reasons.append(f"host suspended during {key}")
         if right.get("error") or right.get("tripped") or right.get("stop") in ("error", "length"):
@@ -48,6 +53,8 @@ def compare(baseline, candidate, minimum):
     ratio = round(median(ratios), 3) if ratios else None
     if regressions:
         reasons.append("candidate regressed or stopped early")
+    if invalid:
+        reasons.append("some runs did not execute the agent or evaluator")
     if ratio is None or len(ratios) != len(keys):
         reasons.append("matched timings are incomplete")
     improved = sum(after[k]["score"] > before[k]["score"] for k in keys)
@@ -55,7 +62,8 @@ def compare(baseline, candidate, minimum):
         reasons.append("candidate showed no correctness or median runtime improvement")
     return {"eligible": not reasons, "matched_runs": len(keys), "improved_scores": improved,
             "baseline_digest": bm["model_digest"], "candidate_digest": cm["model_digest"],
-            "median_candidate_to_baseline_wall_ratio": ratio, "regressions": regressions, "reasons": reasons}
+            "median_candidate_to_baseline_wall_ratio": ratio, "regressions": regressions,
+            "invalid_runs": invalid, "reasons": reasons}
 
 
 def main():

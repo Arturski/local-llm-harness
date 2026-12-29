@@ -112,6 +112,11 @@ def main():
     _, reqs = pi("another project", [("call", "recall", {"query": "staging server"}), ("say", "done")], cwd=other)
     check("project memory is hidden in another directory", len(reqs) == 2 and
           all("heron" not in text_of(m) for request in reqs for m in request["messages"]))
+    with open(os.path.join(mem, "porter-fixture.md"), "w") as fixture:
+        fixture.write(f"---\nscope: {os.path.realpath(work)}\ntitle: Build steps\n---\nThe runner runs checks.\n")
+    _, reqs = pi("find how the build works", [("call", "recall", {"query": "running"}), ("say", "done")])
+    tool_msgs = [text_of(m) for m in reqs[1]["messages"] if m.get("role") == "tool"] if len(reqs) > 1 else []
+    check("SQLite full-text search matches inflected words", any("runs checks" in t for t in tool_msgs), tool_msgs)
 
     with open(os.path.join(work, "example.py"), "w") as fixture:
         fixture.write("def compute_total():\n    return 7\n\ncompute_total()\n")

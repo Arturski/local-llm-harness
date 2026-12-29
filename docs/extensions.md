@@ -7,14 +7,13 @@ into `~/.pi/agent/extensions` (pi-host) and `~/.pi/sandbox-agent/extensions` (pi
 PI_EXTENSIONS="check-page tasks notes memory playbook" ./client/install.sh     # choose; re-run to change
 ```
 
-`check-page`, `tasks`, `connection-safety` and `lean-context` are enabled by default. `lean-context` is enabled
+`check-page`, `tasks`, `connection-safety`, `lean-context`, `code-lookup` and `memory` are enabled by default. `lean-context` is enabled
 because a live Pi session reached a 30k-token prompt and then repeatedly requested one output token; it reduces
 retained old tool output and calls before they reach the model. Tool extensions add prompt text, while
 `lean-context` changes which old conversation content Pi sends. The remaining extensions are opt-in. The earlier
 measurements are in [benchmarks.md](benchmarks.md#does-the-harness-help-four-tests-on-the-35b):
 
-- `memory` earned its place: 3 to 4 of 5 facts from earlier sessions were acted on, against none without it.
-  Switch it on if you want facts to carry over.
+- `memory` acted on 3 to 4 of 5 facts from earlier sessions in the earlier benchmark. Entries are saved when you ask Pi to remember a lasting fact.
 - `notes` showed no consistent gain on a long reading task.
 - `playbook` did not rescue the 9B, and gave the 35B about what `check-page` already does.
 

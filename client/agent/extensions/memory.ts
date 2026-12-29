@@ -1,4 +1,4 @@
-// memory - long-term memory as dated plain files, searched by words. No vector store, no graph.
+// memory - dated plain files with a scoped SQLite full-text index and optional local semantic search.
 //
 //   <agent folder>/memory/2026-12-11-staging-server.md      one fact per file: date, scope, title, text
 //
@@ -19,6 +19,7 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 
 const dir = process.env.PI_MEMORY_DIR ?? join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent"), "memory");
+const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
 const LIST_CHARS = 4000;
 
 type Memory = { file: string; date: string; scope: string; title: string; text: string; source: string };
@@ -51,6 +52,53 @@ function load(): Memory[] {
 
 const visible = (all: Memory[], cwd: string) => all.filter((m) => m.scope === "global" || m.scope === cwd);
 const oneLine = (s: string, n: number) => (s.replace(/\s+/g, " ").trim().length > n ? s.replace(/\s+/g, " ").trim().slice(0, n) + "…" : s.replace(/\s+/g, " ").trim());
+
+async function lexicalSearch(memories: Memory[], words: string[]): Promise<Memory[]> {
+	if (!words.length || !memories.length) return [];
+	try {
+		const { DatabaseSync } = await import("node:sqlite");
+		const db = new DatabaseSync(":memory:");
+		try {
+			db.exec("CREATE VIRTUAL TABLE fact USING fts5(title, body, tokenize='porter unicode61')");
+			const insert = db.prepare("INSERT INTO fact(rowid, title, body) VALUES (?, ?, ?)");
+			memories.forEach((m, i) => insert.run(i + 1, m.title, m.text));
+			const query = words.map(word => `"${word}"`).join(" OR ");
+			const matches = db.prepare("SELECT rowid FROM fact WHERE fact MATCH ? ORDER BY bm25(fact, 2.0, 1.0), rowid LIMIT 8").all(query);
+			return matches.map(hit => memories[Number(hit.rowid) - 1]);
+		} finally { db.close(); }
+	} catch {
+		return memories.map(m => ({ m, hits: words.filter(w => (m.title + " " + m.text).toLowerCase().includes(w)).length }))
+			.filter(x => x.hits).sort((a, b) => b.hits - a.hits).slice(0, 8).map(x => x.m);
+	}
+}
+
+async function semanticSearch(query: string, memories: Memory[]): Promise<Memory[]> {
+	if (process.env.PI_MEMORY_EMBEDDINGS !== "1" || !memories.length) return [];
+	try {
+		const settings = JSON.parse(readFileSync(join(agentDir, "models.json"), "utf8"));
+		const local = new URL(settings.providers.local.baseUrl);
+		if (local.protocol !== "http:" || local.port !== "11435" ||
+			!["127.0.0.1", "localhost", "host.docker.internal"].includes(local.hostname)) return [];
+		const response = await fetch(new URL("/api/embed", local), {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			redirect: "error",
+			signal: AbortSignal.timeout(10000),
+			body: JSON.stringify({ model: "qwen3-embedding:0.6b", keep_alive: "0s",
+				input: [query.slice(0, 300), ...memories.map(m => oneLine(m.title + "\n" + m.text, 1500))] }),
+		});
+		if (!response.ok) return [];
+		const { embeddings } = await response.json() as { embeddings: number[][] };
+		const [needle, ...vectors] = embeddings;
+		if (!needle.length || vectors.length !== memories.length) return [];
+		const needleNorm = Math.hypot(...needle);
+		return vectors.flatMap((v, i) => {
+			if (v.length !== needle.length || !v.every(Number.isFinite)) return [];
+			const similarity = v.reduce((sum, value, j) => sum + value * needle[j], 0) / (Math.hypot(...v) * needleNorm);
+			return similarity >= 0.35 ? [{ memory: memories[i], similarity }] : [];
+		}).sort((a, b) => b.similarity - a.similarity).slice(0, 4).map(x => x.memory);
+	} catch { return []; }
+}
 
 export default function (pi: ExtensionAPI) {
 	let list: string | undefined; // fixed for the session
@@ -117,15 +165,14 @@ export default function (pi: ExtensionAPI) {
 		promptGuidelines: ["Before a task that depends on how this user or project does things, call recall with a few words about it unless the memory list already answers it."],
 		parameters: Type.Object({ query: Type.String({ description: "A few words to look for" }) }),
 		async execute(_id, params, _signal, _onUpdate, ctx) {
-			const words = [...new Set(params.query.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3))];
-			const scored = visible(load(), ctx.cwd)
-				.map((m) => ({ m, hits: words.filter((w) => (m.title + " " + m.text).toLowerCase().includes(w)).length }))
-				.filter((x) => x.hits > 0)
-				.sort((a, b) => b.hits - a.hits)
-				.slice(0, 6);
-			if (!scored.length) return { content: [{ type: "text", text: `Nothing stored matches "${params.query}".` }], details: { found: 0 } };
-			const text = scored.map(({ m }) => `${m.date} ${m.scope === "global" ? "(global) " : ""}${m.title} [${m.source}, ${m.file}]\n${oneLine(m.text, 1500)}`).join("\n\n");
-			return { content: [{ type: "text", text }], details: { found: scored.length } };
+			const words = [...new Set(params.query.slice(0, 300).toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])].slice(0, 12);
+			const project = visible(load(), ctx.cwd);
+			const exact = await lexicalSearch(project, words);
+			const related = await semanticSearch(params.query, [...new Set([...exact, ...project])].slice(0, 24));
+			const matches = [...new Set([...exact.slice(0, 3), ...related, ...exact])].slice(0, 6);
+			if (!matches.length) return { content: [{ type: "text", text: "No matching memories." }], details: { found: 0 } };
+			const text = matches.map(m => `${m.date} ${m.scope === "global" ? "(global) " : ""}${m.title} [${m.source}, ${m.file}]\n${oneLine(m.text, 1500)}`).join("\n\n");
+			return { content: [{ type: "text", text }], details: { found: matches.length } };
 		},
 	});
 
