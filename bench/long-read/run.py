@@ -28,6 +28,7 @@ CONDITIONS = {
     "roomier+notes": ({"high_chars": 60000, "low_chars": 30000, "keep": 6}, ["notes.ts"]),
     # the same, with the proxy correcting a reply limit the agent set from output that has since been cleared
     "current+room":  ({"high_chars": 36000, "low_chars": 12000, "keep": 4, "context_tokens": 32768}, []),
+    "bob+lean":      ({"high_chars": 36000, "low_chars": 12000, "keep": 4, "context_tokens": 32768, "reply_cap": 8192}, ["lean-context.ts"]),
     "roomier+room":  ({"high_chars": 60000, "low_chars": 30000, "keep": 6, "context_tokens": 32768}, []),
     "roomier+room+notes": ({"high_chars": 60000, "low_chars": 30000, "keep": 6, "context_tokens": 32768}, ["notes.ts"]),
 }

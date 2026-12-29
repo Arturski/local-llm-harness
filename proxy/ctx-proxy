@@ -37,6 +37,8 @@ Files, next to this script (or in $CTX_PROXY_HOME):
   ctx-proxy --test FILE     rewrite a saved request body and print what would change
 """
 import base64, hashlib, http.client, http.server, json, os, re, secrets, select, socket, socketserver, sys, threading, time, urllib.parse
+from collections import Counter, deque
+from statistics import median
 
 HOME = os.environ.get("CTX_PROXY_HOME") or os.path.dirname(os.path.abspath(__file__))
 UPSTREAM = os.environ.get("CTX_PROXY_UPSTREAM", "127.0.0.1:11434")
@@ -557,8 +559,14 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 def show_stats(n):
-    try: rows = [json.loads(l) for l in open(LOG).read().splitlines()[-n:]]
+    try:
+        with open(LOG) as source:
+            lines = deque(source, maxlen=max(1, n))
     except OSError: print("no log yet:", LOG); return
+    rows = []
+    for line in lines:
+        try: rows.append(json.loads(line))
+        except ValueError: continue
     rows = [r for r in rows if "chars_before" in r]
     if not rows: print("no requests logged yet"); return
     before = sum(r["chars_before"] for r in rows); after = sum(r["chars_after"] for r in rows)
@@ -567,6 +575,16 @@ def show_stats(n):
     big = max(rows, key=lambda r: r["chars_before"])
     print(f"largest request: {big['chars_before']:,} -> {big['chars_after']:,} characters of tool output "
           f"({big['tool_results']} results, {big['cleared']} cleared, {big['capped']} cut, {big['t']})")
+    for model, count in Counter(row.get("model") or "(unknown)" for row in rows).most_common():
+        calls = [row for row in rows if (row.get("model") or "(unknown)") == model]
+        measured = [row["ttft"] for row in calls if isinstance(row.get("ttft"), (int, float))]
+        completions = [row for row in calls if row.get("finish_reason")]
+        truncated = sum(row["finish_reason"] == "length" for row in completions)
+        starved = sum(row.get("reply_budget_exhausted", False) for row in completions)
+        recovered = sum(bool(row.get("reply_limit")) for row in calls)
+        ttft = f"{median(measured):.2f}s" if measured else "unavailable"
+        print(f"{model}: {count} calls, median first token {ttft}, {recovered} raised reply budgets, "
+              f"{truncated}/{len(completions)} length stops, {starved} one-token truncations")
 
 
 if __name__ == "__main__":
