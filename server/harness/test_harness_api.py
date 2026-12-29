@@ -10,6 +10,8 @@ last = msg.split("The user now says:")[-1].strip()
 def step(cmd):
     with open(ev, "a") as f: f.write(json.dumps({"type": "tool_execution_start", "toolCallId": "x", "toolName": "bash", "args": {"command": cmd}, "_t": 1.0}) + "\n")
 step("ls -la")
+with open(os.environ["TEAM_CHECKPOINT"], "w") as checkpoint:
+    json.dump({"state": "running", "turns": 1}, checkpoint)
 if last.startswith("slow"): time.sleep(60)
 if last.startswith("wait"): time.sleep(2)
 if last.startswith("crash"): sys.exit(3)
@@ -53,6 +55,8 @@ class Api(unittest.TestCase):
     def test_answer_steps_and_files(self):
         j = self.run_job("make it", mode="deep", files=[{"path": "in/x.csv", "text": "a,b"}, {"path": "b.bin", "base64": base64.b64encode(b"\0\1").decode()}])
         self.assertEqual((j["status"], j["profile"], j["steps"], j["report"]), ("done", "developer", 2, "# Report\nall good"))
+        self.assertEqual(j["model_selection"], "default")
+        self.assertEqual(j["checkpoint"], {"state": "running", "turns": 1})
         self.assertEqual(sorted(f["path"] for f in j["files"]), ["REPORT.md", "out/a.txt"])
         self.assertEqual(self.call("GET", "/v1/chats/%s/files/out/a.txt" % j["chat_id"], raw=True), (200, b"hello"))
         self.assertEqual(self.call("GET", "/v1/chats/%s/files/b.bin" % j["chat_id"], raw=True), (200, b"\0\1"))
@@ -63,6 +67,10 @@ class Api(unittest.TestCase):
         self.assertEqual(len(self.call("GET", "/v1/chats/" + a["chat_id"])[1]["turns"]), 2)
 
     def test_message_that_looks_like_an_option(self): self.assertEqual(self.run_job("--help")["answer"], "ANSWER to --help")
+
+    def test_explicit_model_wins(self):
+        j = self.run_job("hello", model="qwen3.6:35b")
+        self.assertEqual((j["effective_model"], j["model_selection"]), ("qwen3.6:35b", "requested"))
 
     def test_keys(self):
         self.assertEqual(self.call("GET", "/v1/info", key="nope")[0], 401); self.assertEqual(self.call("GET", "/v1/info", key="")[0], 401)

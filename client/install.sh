@@ -14,7 +14,7 @@ CONF="$HOME/.config/local-llm"; BIN="$HOME/.local/bin"; PREFIX="$HOME/.local/sha
 LABEL="local.llm.tunnel"; PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 # Which client extensions to switch on. Tool extensions add prompt text; lean-context trims old conversation content.
 #   PI_EXTENSIONS="check-page tasks connection-safety lean-context notes" ./client/install.sh   to choose; re-run to change
-EXTENSIONS="${PI_EXTENSIONS:-check-page tasks connection-safety lean-context}"
+EXTENSIONS="${PI_EXTENSIONS:-check-page tasks connection-safety lean-context code-lookup memory}"
 step() { printf '\n==> %s\n' "$*"; }
 
 mkdir -p "$CONF" "$BIN" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"

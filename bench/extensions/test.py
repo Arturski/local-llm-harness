@@ -63,10 +63,10 @@ def main():
     json.dump({"defaultProvider": "local", "defaultModel": "qwen3.6:35b", "enableAnalytics": False, "retry": {"enabled": False}}, open(os.path.join(agent, "settings.json"), "w"))
     open(os.path.join(agent, "playbook.md"), "w").write("- [L1] (used 2, helped 1) Load three.js as an ES module.\n")
 
-    def pi(prompt, script):
+    def pi(prompt, script, cwd=work):
         model.script, model.requests = list(script), []
         r = subprocess.run([a.pi, "-p", "--no-mcp", "--no-skills", "--session-dir", os.path.join(home, "sessions"), prompt],
-                           env={**os.environ, "HOME": home, "PI_OFFLINE": "1"}, stdin=subprocess.DEVNULL, cwd=work, capture_output=True, text=True, timeout=120)
+                           env={**os.environ, "HOME": home, "PI_OFFLINE": "1"}, stdin=subprocess.DEVNULL, cwd=cwd, capture_output=True, text=True, timeout=120)
         return r, list(model.requests)
 
     results = []
@@ -106,6 +106,18 @@ def main():
     check("a new session starts with empty notes", reqs and all("<notes>" not in text_of(m) for m in reqs[0]["messages"]))
     tool_msgs = [text_of(m) for m in reqs[1]["messages"] if m.get("role") == "tool"] if len(reqs) > 1 else []
     check("recall finds the memory", any("heron" in t for t in tool_msgs), tool_msgs)
+    check("recall includes provenance", any("user-reported" in t for t in tool_msgs), tool_msgs)
+    other = os.path.join(home, "other")
+    os.mkdir(other)
+    _, reqs = pi("another project", [("call", "recall", {"query": "staging server"}), ("say", "done")], cwd=other)
+    check("project memory is hidden in another directory", len(reqs) == 2 and
+          all("heron" not in text_of(m) for request in reqs for m in request["messages"]))
+
+    with open(os.path.join(work, "example.py"), "w") as fixture:
+        fixture.write("def compute_total():\n    return 7\n\ncompute_total()\n")
+    _, reqs = pi("find the symbol", [("call", "code_lookup", {"symbol": "compute_total"}), ("say", "done")])
+    tool_msgs = [text_of(m) for m in reqs[1]["messages"] if m.get("role") == "tool"] if len(reqs) > 1 else []
+    check("code lookup returns the definition and reference", any("definition? ./example.py:1" in t and "./example.py:4" in t for t in tool_msgs), tool_msgs)
 
     # a note over the limit is refused and nothing is lost
     r, reqs = pi("third task", [("call", "notes", {"text": "keep this"}), ("call", "notes", {"text": "x" * 7000}), ("say", "ok")])

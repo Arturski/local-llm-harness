@@ -25,7 +25,7 @@ saying "done" is recorded as a claim; a claim the checks contradict is logged as
 Runs in the Docker sandbox (the `pi` command) unless --host is given (the `pi-host` command, your whole account).
 Routing uses the small decision model Laya when the model server has it, and keyword rules otherwise.
 """
-import argparse, datetime, difflib, hashlib, json, math, os, re, shutil, signal, subprocess, sys, time, urllib.request
+import argparse, datetime, difflib, hashlib, json, math, os, re, shutil, signal, subprocess, sys, tempfile, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DECIDE_URL = os.environ.get("PI_TEAM_DECIDE_URL", "http://127.0.0.1:11435/v1/systemone")
@@ -463,6 +463,19 @@ def save_cut_write(partial, cwd):
 
 
 
+def save_checkpoint(path, profile, result, state):
+    if not path: return
+    fields = ("turns", "tool_errors", "tokens_in", "tokens_out", "compactions", "stop", "tripped")
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=os.path.dirname(os.path.abspath(path)), delete=False) as target:
+            pending = target.name
+            json.dump({"state": state, "profile": profile, "updated": now(),
+                       **{field: result.get(field) for field in fields}}, target)
+        os.replace(pending, path)
+    except OSError as error:
+        print(f"checkpoint: {error}", file=sys.stderr)
+
+
 def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=3600, quiet=False, events=None):
     """Run the prompt to the end and return what happened. Stops the run when it uses up its steps, runs out of time
     or keeps repeating one identical call (tripped = "turns" | "timeout" | "loop")."""
@@ -479,6 +492,8 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
     try: p.stdin.write(prompt); p.stdin.close()
     except OSError: pass
     r = {"turns": 0, "tools": {}, "tool_errors": 0, "final": "", "stop": None, "tripped": None, "tokens_out": 0, "tokens_in": 0, "compactions": 0, "skills_read": []}
+    checkpoint = os.environ.get("TEAM_CHECKPOINT")
+    save_checkpoint(checkpoint, prof["name"], r, "running")
     calls, since, pending, log = [], [], {}, open(events, "a", buffering=1) if events else None   # line by line: harness-api shows it live
     partial = {}   # the raw arguments streamed so far for the reply's newest tool call, to rescue a write that is cut off
 
@@ -533,6 +548,7 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
                 if text.strip(): r["final"] = text
                 if r["stop"] == "length": r["saved"] = save_cut_write(partial, cwd)
                 if r["turns"] >= max_turns and r["stop"] in ("toolUse", "tool_use", "tool_calls"): stop("turns")
+                save_checkpoint(checkpoint, prof["name"], r, "running")
             if r["tripped"]: break
     finally:
         signal.alarm(0); signal.signal(signal.SIGALRM, old)
@@ -543,6 +559,7 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
         except OSError: pass
     err = (p.stderr.read() or "")[-800:] if p.stderr else ""
     r.update(wall_s=round(time.time() - t0, 1), exit=p.returncode, repeat_calls=len(calls) - len(set(calls)), stderr=err if not r["turns"] else "")
+    save_checkpoint(checkpoint, prof["name"], r, "attempt_finished")
     return r
 
 

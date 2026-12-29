@@ -2,6 +2,7 @@
 """Inspect the Mac clients and Bob without modifying their configuration."""
 import argparse
 import hashlib
+import html
 import json
 from pathlib import Path
 import subprocess
@@ -9,15 +10,39 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = Path.home() / ".pi"
-EXTENSIONS = ("check-page", "tasks", "connection-safety", "lean-context")
+EXTENSIONS = ("check-page", "tasks", "connection-safety", "lean-context", "code-lookup", "memory")
 BOB_STATUS = r"""
 import hashlib, json, pathlib, urllib.request
+from collections import defaultdict, deque
+from statistics import median
 def health(port, path):
     with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
         return json.load(response)
 root = pathlib.Path.home()
 proxy = root / 'ctx-proxy'
 config = json.loads((proxy / 'config.json').read_text())
+by_model = defaultdict(list)
+log = proxy / 'logs/ctx-proxy.log'
+if log.is_file():
+    with log.open() as stream:
+        for line in deque(stream, maxlen=500):
+            try: row = json.loads(line)
+            except ValueError: continue
+            if row.get('model'): by_model[row['model']].append(row)
+metrics = []
+for model, calls in sorted(by_model.items()):
+    latency = [r['ttft'] for r in calls if isinstance(r.get('ttft'), (float, int))]
+    finished = [r for r in calls if r.get('finish_reason')]
+    tokens = sum(r.get('prompt_tokens') or 0 for r in calls)
+    cache = sum(r.get('cached_tokens') or 0 for r in calls)
+    metrics.append({
+        'model': model, 'calls': len(calls), 'median_ttft_s': round(median(latency), 2) if latency else None,
+        'cache_percent': round(100 * cache / tokens) if tokens else None,
+        'budget_raises': sum(bool(r.get('reply_limit')) for r in calls),
+        'length_stops': sum(r['finish_reason'] == 'length' for r in finished),
+        'one_token_stops': sum(bool(r.get('reply_budget_exhausted')) for r in finished),
+        'measured_finishes': len(finished),
+    })
 print(json.dumps({
     'api': health(11437, '/health'),
     'ollama': health(11435, '/api/version'),
@@ -26,6 +51,7 @@ print(json.dumps({
     'context_tokens': config.get('context_tokens', 0),
     'reply_cap': config.get('reply_cap', 16384),
     'update': json.loads((root / 'harness-service/update.json').read_text()).get('result'),
+    'metrics': metrics,
 }))
 """
 
@@ -34,10 +60,45 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
 
 
+def write_dashboard(path, report):
+    """Write an offline HTML snapshot. The remote payload contains aggregate metrics only."""
+    bob = report["bob"]
+    cells = []
+    for row in bob.get("metrics", []):
+        value = row["median_ttft_s"]
+        cache = row["cache_percent"]
+        latency = f"{value:.2f} s" if value is not None else "—"
+        cache_text = f"{cache}%" if cache is not None else "—"
+        meter = f'<meter min="0" max="100" value="{max(0, min(100, cache))}" aria-label="Cached token share"></meter>' if cache is not None else ""
+        fields = [row["model"], row["calls"], latency, cache_text, row["budget_raises"],
+                  f'{row["length_stops"]}/{row["measured_finishes"]}', row["one_token_stops"]]
+        rendered = [f"<td>{html.escape(str(field))}</td>" for field in fields]
+        rendered[3] = f"<td>{html.escape(cache_text)} {meter}</td>"
+        cells.append("<tr>" + "".join(rendered) + "</tr>")
+    issues = "".join(f"<li>{html.escape(issue)}</li>" for issue in report["issues"])
+    issues = f"<ul>{issues}</ul>" if issues else "<p>No drift detected by doctor.</p>"
+    version = html.escape(bob.get("api", {}).get("version", "Unavailable"))
+    content = f"""<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bob inference</title>
+<style>
+body {{font: 16px/1.5 system-ui; margin: 3rem auto; max-width: 76rem; padding: 0 1.5rem; color: #172338; background:#f7f9fc}}
+table {{border-collapse: collapse; width: 100%; background: white}} th,td {{text-align: left; padding: .8rem; border-bottom: 1px solid #d5deeb}}
+th {{background:#203952; color:white}} meter {{width: 4rem}} .scroll {{overflow:auto}}
+</style>
+<h1>Bob inference</h1><p>Harness release <code>{version}</code></p>{issues}
+<h2>Recent proxy traffic</h2><p>Up to 500 log rows. Finish counts include calls with a recorded finish reason.</p>
+<div class="scroll"><table><thead><tr><th>Model</th><th>Calls</th><th>Median first token</th><th>Cached tokens</th>
+<th>Budget raises</th><th>Length stops</th><th>One-token stops</th></tr></thead><tbody>{''.join(cells)}</tbody></table></div>
+</html>"""
+    path.write_text(content, encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["status", "doctor"])
+    parser.add_argument("command", choices=["status", "doctor", "dashboard"])
     parser.add_argument("--host", help="SSH destination, defaults to the saved tunnel host")
+    parser.add_argument("--output", type=Path, default=Path("bob-dashboard.html"), help="dashboard file path")
     args = parser.parse_args()
     issues = []
     clients = {}
@@ -79,8 +140,13 @@ def main():
     except (OSError, ValueError):
         tunnel = None
         issues.append("The Mac inference tunnel did not answer")
-    print(json.dumps({"clients": clients, "tunnel": tunnel, "bob": bob, "issues": issues}, indent=2))
-    return int(args.command == "doctor" and bool(issues))
+    report = {"clients": clients, "tunnel": tunnel, "bob": bob, "issues": issues}
+    if args.command == "dashboard":
+        write_dashboard(args.output, report)
+        print(args.output.resolve())
+    else:
+        print(json.dumps(report, indent=2))
+    return int(args.command != "status" and bool(issues))
 
 
 if __name__ == "__main__":

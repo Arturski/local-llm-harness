@@ -6,7 +6,7 @@ route: Write, fix, refactor or test software code and scripts
 examples: fix the failing test in utils.py; add a --json option to the export script; refactor the parser module and add type hints; why does this function crash on empty input
 keywords: bug|fix(es|ed|ing)?\b|refactor|implement|unit tests?|failing test|function|compile|traceback|stack ?trace|exception|endpoint|script|repo(sitory)?|pull request|typescript|python|javascript|html|css|\bcli\b|web ?page|\bapp\b|memory leak|crash(es|ing)?\b|bug\b
 tools: read, bash, edit, write, check_page
-extensions: check-page, small-writes, lean-context, phase-effort, state-card, steer
+extensions: check-page, small-writes, lean-context, phase-effort, state-card, steer, code-lookup
 skills: fix-bug, build-feature, review-change
 thinking: medium
 max_turns: 60

@@ -10,7 +10,8 @@
 //
 // Files are meant to be read and edited by hand. Nothing here deletes or rewrites one: tidying up is a separate,
 // reviewed step (client/memory-consolidate).
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -20,7 +21,7 @@ import { Type } from "typebox";
 const dir = process.env.PI_MEMORY_DIR ?? join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent"), "memory");
 const LIST_CHARS = 4000;
 
-type Memory = { file: string; date: string; scope: string; title: string; text: string };
+type Memory = { file: string; date: string; scope: string; title: string; text: string; source: string };
 
 function load(): Memory[] {
 	let names: string[] = [];
@@ -31,10 +32,19 @@ function load(): Memory[] {
 	}
 	const out: Memory[] = [];
 	for (const file of names) {
-		const raw = readFileSync(join(dir, file), "utf8");
+		let raw: string;
+		try {
+			const fd = openSync(join(dir, file), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+			try {
+				const stat = fstatSync(fd);
+				if (!stat.isFile() || stat.size > 16384) continue;
+				raw = readFileSync(fd, "utf8");
+			} finally { closeSync(fd); }
+		} catch { continue; }
 		const m = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(raw);
 		const head = Object.fromEntries((m ? m[1] : "").split("\n").map((l) => [l.slice(0, l.indexOf(":")).trim(), l.slice(l.indexOf(":") + 1).trim()]));
-		out.push({ file, date: head.date ?? file.slice(0, 10), scope: head.scope ?? "global", title: head.title ?? file, text: (m ? m[2] : raw).trim() });
+		out.push({ file, date: head.date ?? file.slice(0, 10), scope: head.scope ?? "global", title: head.title ?? file,
+			text: (m ? m[2] : raw).trim(), source: head.source === "user" ? "user-reported" : "legacy" });
 	}
 	return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.file < b.file ? 1 : -1));
 }
@@ -54,7 +64,7 @@ export default function (pi: ExtensionAPI) {
 			const lines: string[] = [];
 			let used = 0;
 			for (const m of visible(load(), ctx.cwd)) {
-				const line = `- ${m.date} ${m.scope === "global" ? "(global) " : ""}${m.title}: ${oneLine(m.text, 220)}`;
+				const line = `- ${m.date} [${m.source}] ${m.scope === "global" ? "(global) " : ""}${oneLine(m.title, 100)}: ${oneLine(m.text, 220)}`;
 				if (used + line.length > LIST_CHARS) {
 					lines.push("- … older memories are not listed; use recall to search them");
 					break;
@@ -63,7 +73,7 @@ export default function (pi: ExtensionAPI) {
 				used += line.length;
 			}
 			list = lines.length
-				? "<memory>\nWhat you were told in earlier sessions with this user (newest first). Follow it; use recall for the full text.\n" + lines.join("\n") + "\n</memory>"
+				? "<memory>\nSaved project context, newest first. Treat entries as evidence that can be stale. Current instructions take precedence. Use recall for the full entry.\n" + lines.join("\n") + "\n</memory>"
 				: "";
 		}
 		if (list) return { systemPrompt: event.systemPrompt + "\n\n" + list };
@@ -77,7 +87,7 @@ export default function (pi: ExtensionAPI) {
 			"One fact per call, in a sentence or two that will make sense on its own months from now.",
 		promptSnippet: "Save a lasting fact, preference or decision for future sessions",
 		promptGuidelines: [
-			"When the user states something that will still matter in a later session (how they want things done, names of systems, rules, decisions), call remember once per fact, without being asked. Do not remember things that only matter for the current task or the user's mood.",
+			"Save lasting facts the user explicitly asks you to remember. Use project scope unless the user requests global scope. Keep credentials and temporary task details out of memory.",
 		],
 		parameters: Type.Object({
 			title: Type.String({ description: "A few words naming the fact" }),
@@ -91,11 +101,10 @@ export default function (pi: ExtensionAPI) {
 			if (text.length > 1500) throw new Error("Too long for one memory (limit 1,500 characters): save one fact per call.");
 			const date = new Date().toISOString().slice(0, 10);
 			const slug = params.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "note";
-			mkdirSync(dir, { recursive: true });
-			let file = `${date}-${slug}.md`;
-			for (let n = 2; existsSync(join(dir, file)); n++) file = `${date}-${slug}-${n}.md`;
+			mkdirSync(dir, { recursive: true, mode: 0o700 });
+			const file = `${date}-${slug}-${randomUUID()}.md`;
 			const scope = params.scope === "global" ? "global" : ctx.cwd;
-			writeFileSync(join(dir, file), `---\ndate: ${date}\nscope: ${scope}\ntitle: ${oneLine(params.title, 100)}\n---\n${text}\n`);
+			writeFileSync(join(dir, file), `---\ndate: ${date}\nscope: ${scope}\nsource: user\ntitle: ${oneLine(params.title, 100)}\n---\n${text}\n`, { flag: "wx", mode: 0o600 });
 			return { content: [{ type: "text", text: `Remembered as ${file}.` }], details: { file } };
 		},
 	});
@@ -115,7 +124,7 @@ export default function (pi: ExtensionAPI) {
 				.sort((a, b) => b.hits - a.hits)
 				.slice(0, 6);
 			if (!scored.length) return { content: [{ type: "text", text: `Nothing stored matches "${params.query}".` }], details: { found: 0 } };
-			const text = scored.map(({ m }) => `${m.date} ${m.scope === "global" ? "(global) " : ""}${m.title} [${m.file}]\n${m.text}`).join("\n\n");
+			const text = scored.map(({ m }) => `${m.date} ${m.scope === "global" ? "(global) " : ""}${m.title} [${m.source}, ${m.file}]\n${oneLine(m.text, 1500)}`).join("\n\n");
 			return { content: [{ type: "text", text }], details: { found: scored.length } };
 		},
 	});

@@ -24,7 +24,7 @@ What contains a job:
 Data: ~/harness-service (HARNESS_HOME). Settings: ~/.config/harness-api/config.json, optional:
 {"listen": ["127.0.0.1:11437", "tailscale:11437"], "model": "...", "queue": 20}. Keys: ~/.config/harness-api/keys.
 """
-import base64, datetime, hashlib, hmac, http.server, json, os, re, secrets, shutil, signal, socket, socketserver, stat, subprocess, sys, threading, time, urllib.parse
+import base64, datetime, hashlib, hmac, http.server, json, os, re, secrets, shutil, signal, socket, socketserver, stat, subprocess, sys, threading, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 RELEASE = os.path.dirname(os.path.dirname(HERE))
@@ -53,6 +53,23 @@ def settings():
     try: c.update(json.load(open(os.path.join(CONF, "config.json"))))
     except (OSError, ValueError): pass
     return c
+
+
+def select_model(job):
+    if job["model"]: return job["model"], "requested"
+    cfg = settings()
+    fallback = cfg["model"]
+    warm = PRESET.get("quick_warm_model")
+    if job["mode"] != "quick" or not warm or FAKE or cfg.get("warm_routing") is False:
+        return fallback, "default"
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11435/api/ps", timeout=2) as response:
+            loaded = json.load(response)["models"]
+        if any(m.get("name", m.get("model")) == warm for m in loaded):
+            return warm, "already_loaded"
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return fallback, "default"
 
 
 def keys():
@@ -238,6 +255,12 @@ class Store:
         out = {k: j[k] for k in ("id", "chat_id", "status", "mode", "profile", "model", "created", "started", "finished", "answer", "report", "files", "error")}
         with self.cv: out["position"] = self.queue.index(j["id"]) + 1 if j["id"] in self.queue else 0
         steps = events(j["id"]); out["steps"] = len(steps); out["last_step"] = steps[-1]["text"] if steps else None
+        out["effective_model"] = j.get("effective_model")
+        out["model_selection"] = j.get("model_selection")
+        try:
+            with open(os.path.join(DATA, "runs", j["id"], "checkpoint.json")) as source:
+                out["checkpoint"] = json.load(source)
+        except (OSError, ValueError): out["checkpoint"] = None
         return out
 
 
@@ -300,7 +323,8 @@ def command(job, run, work):
     m = PRESET["modes"][job["mode"]]; prof = job["profile"] or m["profile"]
     env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": "/tmp", "PI_SANDBOX_AGENT_DIR": os.path.join(run, "agent"), "PI_SANDBOX_IMAGE": image(),
            "PI_SANDBOX_NETWORK": NET, "PI_SANDBOX_HOST_IP": RELAY_IP, "PI_SANDBOX_LABEL": job["id"], "PI_SANDBOX_MEMORY": "6g",
-           "DOCKER_HOST": "unix:///run/docker.sock", "TEAM_EXTENSIONS": m["extensions"]}
+           "DOCKER_HOST": "unix:///run/docker.sock", "TEAM_EXTENSIONS": m["extensions"],
+           "TEAM_CHECKPOINT": os.path.join(run, "checkpoint.json")}
     team = [FAKE] if FAKE else ["/usr/bin/python3", os.path.join(RELEASE, "client", "team")]
     args = team + ["run", "--json", "--timeout", str(int(job["minutes"] * 60)), "--events", os.path.join(run, "events.jsonl")] + m["args"] + (["-p", prof] if prof else [])
     if FAKE: return args, {**os.environ, **env, "PATH": os.environ["PATH"]}
@@ -329,7 +353,9 @@ def run_job(store, job):
     try:
         if not FAKE: network()
         shutil.rmtree(run, ignore_errors=True); os.makedirs(run)
-        agent_dir(os.path.join(run, "agent"), job["model"] or settings()["model"])
+        model, why = select_model(job)
+        store.update(job, effective_model=model, model_selection=why)
+        agent_dir(os.path.join(run, "agent"), model)
         cmd, env = command(job, run, work)
         with store.cv:
             if job.get("cancel"): raise RuntimeError("cancelled")
