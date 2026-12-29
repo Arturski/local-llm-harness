@@ -296,7 +296,9 @@ def parse_reply(raw, content_type):
         except ValueError: return {"role": "assistant", "content": text[:2000]}, {}, None
         if isinstance(r, dict):
             choice = (r.get("choices") or [{}])[0]
-            return choice.get("message") or {"error": r.get("error")}, r.get("usage") or {}, r.get("model")
+            message = choice.get("message") or {"error": r.get("error")}
+            if choice.get("finish_reason"): message = {**message, "finish_reason": choice["finish_reason"]}
+            return message, r.get("usage") or {}, r.get("model")
         return msg, usage, model
     reasoning, calls = "", {}
     for line in text.splitlines():
@@ -353,6 +355,10 @@ def send_trace(lf, body, sent_msgs, stats, raw, content_type, status, t0, t_firs
                    "total": usage.get("total_tokens") or prompt_tokens + (usage.get("completion_tokens") or 0)}
         if cached is not None: details["input_cached"] = cached
         params = {k: body[k] for k in ("temperature", "top_p", "max_tokens", "max_completion_tokens", "stream", "reasoning_effort") if k in body}
+        budget = body.get("max_completion_tokens", body.get("max_tokens"))
+        effective = (stats.get("reply_limit") or [budget])[-1]
+        finish_reason = reply.get("finish_reason")
+        exhausted = effective == 1 and finish_reason == "length"
         name = first_line(last_user)[:80] or "model call"
         a = [attr("langfuse.observation.type", "generation"),
              attr("langfuse.observation.input", sent_msgs if len(json.dumps(sent_msgs)) < 600_000 else sent_msgs[-40:]),
@@ -372,6 +378,11 @@ def send_trace(lf, body, sent_msgs, stats, raw, content_type, status, t0, t_firs
              attr("langfuse.observation.metadata.tool_output_chars_from_agent", stats.get("chars_before", 0)),
              attr("langfuse.observation.metadata.tool_output_chars_sent", stats.get("chars_after", 0)),
              attr("http.response.status_code", status)]
+        for key, value in (("requested_output_tokens", budget), ("effective_output_tokens", effective), ("finish_reason", finish_reason)):
+            if value is not None: a.append(attr("langfuse.observation.metadata." + key, value))
+        if exhausted and status < 400:
+            a += [attr("langfuse.observation.level", "WARNING"),
+                  attr("langfuse.observation.status_message", "Generation exhausted a one-token reply budget")]
         if status >= 400: a += [attr("langfuse.observation.level", "ERROR"), attr("langfuse.observation.status_message", raw[:500].decode("utf-8", "replace"))]
         span = {"traceId": trace_id, "spanId": secrets.token_hex(8), "name": f"{model or body.get('model') or 'model'} call", "kind": 3,
                 "startTimeUnixNano": str(int(t0 * 1e9)), "endTimeUnixNano": str(int(t_end * 1e9)), "attributes": a,
@@ -390,7 +401,9 @@ def send_trace(lf, body, sent_msgs, stats, raw, content_type, status, t0, t_firs
             if r.status == 401 and attempt == 0: AUTH["basic"] = not AUTH["basic"]; continue
             if r.status >= 300: log({"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "trace_error": f"{r.status} {out.decode('utf-8', 'replace')[:200]}"})
             break
-        return {"session": sid, "prompt_tokens": prompt_tokens, "cached_tokens": cached, "completion_tokens": details["output"], "ttft": ttft}
+        return {"session": sid, "prompt_tokens": prompt_tokens, "cached_tokens": cached,
+                "completion_tokens": details["output"], "ttft": ttft, "finish_reason": finish_reason,
+                "requested_output_tokens": budget, "effective_output_tokens": effective, "reply_budget_exhausted": exhausted}
     except Exception as e:                                     # tracing must never affect a request
         log({"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "trace_error": f"{type(e).__name__}: {e}"})
         return {}

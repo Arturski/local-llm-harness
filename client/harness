@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Inspect the Mac clients and Bob without modifying their configuration."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+AGENTS = Path.home() / ".pi"
+EXTENSIONS = ("check-page", "tasks", "connection-safety", "lean-context")
+BOB_STATUS = r"""
+import hashlib, json, pathlib, urllib.request
+def health(port, path):
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
+        return json.load(response)
+root = pathlib.Path.home()
+proxy = root / 'ctx-proxy'
+config = json.loads((proxy / 'config.json').read_text())
+print(json.dumps({
+    'api': health(11437, '/health'),
+    'ollama': health(11435, '/api/version'),
+    'langfuse': health(3000, '/api/public/health'),
+    'proxy_sha256': hashlib.sha256((proxy / 'ctx-proxy').read_bytes()).hexdigest(),
+    'context_tokens': config.get('context_tokens', 0),
+    'reply_cap': config.get('reply_cap', 16384),
+    'update': json.loads((root / 'harness-service/update.json').read_text()).get('result'),
+}))
+"""
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["status", "doctor"])
+    parser.add_argument("--host", help="SSH destination, defaults to the saved tunnel host")
+    args = parser.parse_args()
+    issues = []
+    clients = {}
+    for launcher, name in (("pi", "sandbox-agent"), ("pi-host", "agent")):
+        folder = AGENTS / name
+        try:
+            settings = json.loads((folder / "settings.json").read_text())
+            models = json.loads((folder / "models.json").read_text())["providers"]["local"]["models"]
+            model = next(m for m in models if m["id"] == settings["defaultModel"])
+            clients[launcher] = {"model": model["id"], "context_tokens": model["contextWindow"]}
+        except (OSError, ValueError, KeyError, StopIteration):
+            issues.append(f"{launcher} has no readable local default model")
+        for ext in EXTENSIONS:
+            filename = ext + ".ts"
+            if digest(folder / "extensions" / filename) != digest(ROOT / "client/agent/extensions" / filename):
+                issues.append(f"{launcher} extension {ext} differs from this checkout")
+    bob = {}
+    try:
+        host = args.host or (Path.home() / ".config/local-llm/server-host").read_text().strip()
+        remote = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "--", host, "python3 -"],
+                                input=BOB_STATUS, capture_output=True, text=True, timeout=30, check=True)
+        bob = json.loads(remote.stdout)
+        if bob["proxy_sha256"] != digest(ROOT / "proxy/ctx-proxy"):
+            issues.append("Bob's proxy differs from this checkout")
+        if not bob["context_tokens"] or not bob["reply_cap"]:
+            issues.append("Bob's reply budget recovery is disabled")
+        for launcher, state in clients.items():
+            if bob["context_tokens"] and state["context_tokens"] != bob["context_tokens"]:
+                issues.append(f"{launcher} context window differs from Bob's proxy setting")
+        main = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "origin/main"],
+                              capture_output=True, text=True, check=True).stdout.strip()[:12]
+        if bob["api"]["version"] != main:
+            issues.append(f"Bob serves {bob['api']['version']}, the tracked main revision is {main}")
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        issues.append(f"Could not inspect Bob ({error})")
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11435/api/version", timeout=5) as response:
+            tunnel = json.load(response)
+    except (OSError, ValueError):
+        tunnel = None
+        issues.append("The Mac inference tunnel did not answer")
+    print(json.dumps({"clients": clients, "tunnel": tunnel, "bob": bob, "issues": issues}, indent=2))
+    return int(args.command == "doctor" and bool(issues))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

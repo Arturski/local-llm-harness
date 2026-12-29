@@ -13,7 +13,7 @@ Arms are interleaved task by task, so every comparison is between runs made minu
 Rows go to DIR/results.jsonl as they finish; a row that is already there is not run again, so a stopped run can be
 restarted with the same command. Read the numbers with bench/agents/report.py.
 """
-import argparse, importlib, json, os, shutil, subprocess, sys, time
+import argparse, importlib, json, os, shutil, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
@@ -31,6 +31,33 @@ def stop_containers(work):
     except (OSError, subprocess.SubprocessError): pass
 
 
+def record_manifest(out, args):
+    """Keep results from different commits, images or model snapshots in separate directories."""
+    manifest_path = os.path.join(out, "manifest.json")
+    endpoint = args.metadata_url
+    with urllib.request.urlopen(endpoint.rstrip("/") + "/api/tags", timeout=10) as response:
+        models = json.load(response)["models"]
+    digest = next((model["digest"] for model in models if model["name"] == args.model), None)
+    if not digest:
+        sys.exit(f"{args.model} isn't installed at {endpoint}")
+    manifest = {
+        "revision": subprocess.check_output(["git", "-C", REPO, "rev-parse", "HEAD"], text=True).strip(),
+        "image_id": subprocess.check_output(["docker", "image", "inspect", "--format", "{{.Id}}", args.image], text=True).strip(),
+        "model_digest": digest,
+        "options": {key: value for key, value in vars(args).items() if key != "out"},
+    }
+    if os.path.exists(manifest_path):
+        with open(manifest_path) as source:
+            if json.load(source) != manifest:
+                sys.exit("This output folder has different benchmark settings. Use a new --out folder.")
+    elif os.path.exists(os.path.join(out, "results.jsonl")):
+        sys.exit("Existing rows have no manifest. Use a new --out folder.")
+    else:
+        with open(manifest_path, "w") as target:
+            json.dump(manifest, target, indent=2)
+            target.write("\n")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True); ap.add_argument("--suites", default=""); ap.add_argument("--split", default="test")
@@ -39,8 +66,10 @@ def main():
     ap.add_argument("--timeout", type=int, default=1500); ap.add_argument("--max-turns", type=int, default=60)
     ap.add_argument("--no-reasoning", action="store_true", help="for a model that has no thinking mode: Pi then sends no reasoning setting")
     ap.add_argument("--image", default="pi-sandbox", help="the sandbox image for every arm and every check (pi-sandbox:tools adds the data stack and scanners)")
+    ap.add_argument("--metadata-url", help="Ollama/proxy URL reachable from this host. Records model and image identities and checks them on resume.")
     a = ap.parse_args()
     out = os.path.abspath(a.out); os.makedirs(os.path.join(out, "work"), exist_ok=True); os.makedirs(os.path.join(out, "events"), exist_ok=True)
+    if a.metadata_url: record_manifest(out, a)
     names = [s for s in a.suites.split(",") if s] or sorted(f[:-3] for f in os.listdir(os.path.join(HERE, "suites")) if f.endswith(".py") and not f.startswith("_"))
     agent = os.path.join(out, "agent")
     pirun.agent_dir(agent, a.model, a.base_url, reasoning=not a.no_reasoning)
