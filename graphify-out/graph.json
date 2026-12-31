@@ -1,0 +1,203 @@
+{
+  "directed": false,
+  "multigraph": false,
+  "graph": {},
+  "nodes": [
+    {
+      "label": "connection-safety.ts",
+      "file_type": "code",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "graphify_src_connection_safety",
+      "community": 0,
+      "norm_label": "connection-safety.ts"
+    },
+    {
+      "label": "GLOBAL",
+      "file_type": "code",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L18",
+      "_origin": "ast",
+      "id": "graphify_src_connection_safety_global",
+      "community": 0,
+      "norm_label": "global"
+    },
+    {
+      "label": "SCOPED",
+      "file_type": "code",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L24",
+      "_origin": "ast",
+      "id": "graphify_src_connection_safety_scoped",
+      "community": 0,
+      "norm_label": "scoped"
+    },
+    {
+      "label": "RECOVERY",
+      "file_type": "code",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L32",
+      "_origin": "ast",
+      "id": "graphify_src_connection_safety_recovery",
+      "community": 0,
+      "norm_label": "recovery"
+    },
+    {
+      "label": "sshHost()",
+      "file_type": "code",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L42",
+      "_origin": "ast",
+      "id": "graphify_src_connection_safety_sshhost",
+      "community": 1,
+      "norm_label": "sshhost()"
+    },
+    {
+      "label": "iface()",
+      "file_type": "code",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L49",
+      "_origin": "ast",
+      "id": "graphify_src_connection_safety_iface",
+      "community": 1,
+      "norm_label": "iface()"
+    },
+    {
+      "label": "Hit",
+      "file_type": "code",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L53",
+      "_origin": "ast",
+      "id": "graphify_src_connection_safety_hit",
+      "community": 0,
+      "norm_label": "hit"
+    },
+    {
+      "label": "classify()",
+      "file_type": "code",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L56",
+      "_origin": "ast",
+      "id": "graphify_src_connection_safety_classify",
+      "community": 1,
+      "norm_label": "classify()"
+    },
+    {
+      "label": "reason()",
+      "file_type": "code",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L64",
+      "_origin": "ast",
+      "id": "graphify_src_connection_safety_reason",
+      "community": 0,
+      "norm_label": "reason()"
+    }
+  ],
+  "links": [
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L56",
+      "weight": 1.0,
+      "source": "graphify_src_connection_safety",
+      "target": "graphify_src_connection_safety_classify",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L18",
+      "weight": 1.0,
+      "source": "graphify_src_connection_safety",
+      "target": "graphify_src_connection_safety_global",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L53",
+      "weight": 1.0,
+      "source": "graphify_src_connection_safety",
+      "target": "graphify_src_connection_safety_hit",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L49",
+      "weight": 1.0,
+      "source": "graphify_src_connection_safety",
+      "target": "graphify_src_connection_safety_iface",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L64",
+      "weight": 1.0,
+      "source": "graphify_src_connection_safety",
+      "target": "graphify_src_connection_safety_reason",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L32",
+      "weight": 1.0,
+      "source": "graphify_src_connection_safety",
+      "target": "graphify_src_connection_safety_recovery",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L24",
+      "weight": 1.0,
+      "source": "graphify_src_connection_safety",
+      "target": "graphify_src_connection_safety_scoped",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L42",
+      "weight": 1.0,
+      "source": "graphify_src_connection_safety",
+      "target": "graphify_src_connection_safety_sshhost",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L59",
+      "weight": 1.0,
+      "source": "graphify_src_connection_safety_classify",
+      "target": "graphify_src_connection_safety_sshhost",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": ".graphify-src/connection-safety.ts",
+      "source_location": "L59",
+      "weight": 1.0,
+      "source": "graphify_src_connection_safety_classify",
+      "target": "graphify_src_connection_safety_iface",
+      "confidence_score": 1.0
+    }
+  ],
+  "hyperedges": [],
+  "built_at_commit": "1ad136ceeba20efaa27b38649228d49a25e102a8"
+}
