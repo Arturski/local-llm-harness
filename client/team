@@ -484,6 +484,16 @@ def save_checkpoint(path, profile, result, state):
             except OSError: pass
 
 
+def context_limit_error(message):
+    if message.get("stopReason") != "error": return False
+    error = str(message.get("errorMessage") or "").lower()
+    return any(s in error for s in ("prompt is longer than the context length", "context_length_exceeded",
+                                    "maximum context length", "exceeds the context window"))
+
+
+CONTEXT_LIMIT_HELP = "The model server rejected the prompt because it exceeds the context window. Move bulky input into workspace files and ask the agent to read the relevant sections."
+
+
 def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=3600, quiet=False, events=None):
     """Run the prompt to the end and return what happened. Stops the run when it uses up its steps, runs out of time
     or keeps repeating one identical call (tripped = "turns" | "timeout" | "loop")."""
@@ -554,6 +564,7 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
                 r["thought_out"] = "toolCall" not in kinds and sum(len(c.get("thinking", "")) for c in m.get("content", [])) > sum(len(c.get("text", "")) for c in m.get("content", []))
                 text = "\n".join(c.get("text", "") for c in m.get("content", []) if c.get("type") == "text")
                 if text.strip(): r["final"] = text
+                if context_limit_error(m): stop("context")
                 if r["stop"] == "length": r["saved"] = save_cut_write(partial, cwd)
                 if r["turns"] >= max_turns and r["stop"] in ("toolUse", "tool_use", "tool_calls"): stop("turns")
                 save_checkpoint(checkpoint, prof["name"], r, "running")
@@ -567,6 +578,7 @@ def run_pi(env, prof, prompt, cwd, session_dir=None, max_turns=None, timeout=360
         except OSError: pass
     err = (p.stderr.read() or "")[-800:] if p.stderr else ""
     r.update(wall_s=round(time.time() - t0, 1), exit=p.returncode, repeat_calls=len(calls) - len(set(calls)), stderr=err if not r["turns"] else "")
+    if r["tripped"] == "context": r["stderr"] = CONTEXT_LIMIT_HELP
     save_checkpoint(checkpoint, prof["name"], r, "attempt_finished")
     return r
 
@@ -840,6 +852,7 @@ def attempt(env, state, doc, task, failure=None, quiet=False):
     text, forced = with_skill(env, prof, brief(state, doc, task, failure))
     r = run_pi(env, prof, text, state.cwd, os.path.join(state.dir, "sessions", tag), task["budget"],
                quiet=quiet, events=os.path.join(state.dir, "sessions", tag + ".jsonl"))
+    task["last_stop"] = r.get("tripped")
     state.untouched()
     rep = parse_report(r["final"])
     flag = decide(r["final"][-1200:], {"evidence": {"type": "choice", "instructions": "Does this work report show output from a command or test that was actually run?",
@@ -859,7 +872,7 @@ def attempt(env, state, doc, task, failure=None, quiet=False):
     rel = os.path.relpath(ev_path, state.cwd)
     task["summary"] = rep["summary"]
     if r["tripped"] or (rep["claim"] != "done" and not checks):
-        why = {"loop": "it repeated the same step until it was stopped", "turns": "it used up its %d steps" % (task["budget"] or prof["max_turns"]),
+        why = {"context": CONTEXT_LIMIT_HELP, "loop": "it repeated the same step until it was stopped", "turns": "it used up its %d steps" % (task["budget"] or prof["max_turns"]),
                "timeout": "it ran out of time"}.get(r["tripped"], "it reported: " + (rep["claim"] or "nothing") + ". " + rep["summary"])
         if not (checks and not failed): return False, "The run ended early: " + why
     if failed:
@@ -912,16 +925,23 @@ def go(env, state, quiet=False):
             task["status"] = "waiting"; state.log("waiting", task=task["id"]); state.save(doc)
             print("%s needs your yes before it runs: %s\n   team approve %s" % (task["id"], task["title"], task["id"])); continue
         ok, failure = attempt(env, state, doc, task, quiet=quiet)
-        if not ok:
+        if not ok and task.get("last_stop") != "context":
             state.log("retry", task=task["id"], why=failure[:400])
             ok, failure = attempt(env, state, doc, task, failure, quiet=quiet)
-        if not ok and not split(env, state, doc, task, failure, quiet):
+        if not ok and (task.get("last_stop") == "context" or not split(env, state, doc, task, failure, quiet)):
             task["status"] = "blocked"; task["summary"] = failure[:400]
             state.ledger("%s blocked after %d tries: %s" % (task["id"], task["attempts"], re.sub(r"\s+", " ", failure)[:200]))
             state.log("blocked", task=task["id"]); state.save(doc)
             if not quiet: print("   %s is blocked; see .team/evidence and .team/results" % task["id"], flush=True)
         doc = state.load()
     return doc
+
+
+def task_status(t):
+    status = {k: t[k] for k in ("id", "status", "profile", "attempts", "verified")}
+    if t["status"] == "blocked" and t.get("last_stop") == "context":
+        status["error"] = {"code": "context", "message": CONTEXT_LIMIT_HELP}
+    return status
 
 
 def status_text(doc, state):
@@ -1115,7 +1135,7 @@ def main():
         task = normalise_tasks(env, [{"title": a.request.strip().splitlines()[0], "objective": a.request, "profile": name, "checks": a.check}])[0][0]
         state.save({"goal": a.request, "approved": True, "created": now(), "tasks": [task]}); state.log("do", profile=name)
         doc = go(env, state, quiet=a.json)
-        print(json.dumps({"tasks": [{k: t[k] for k in ("id", "status", "profile", "attempts", "verified")} for t in doc["tasks"]]}) if a.json else "\n" + status_text(doc, state))
+        print(json.dumps({"tasks": [task_status(t) for t in doc["tasks"]]}) if a.json else "\n" + status_text(doc, state))
         return 0 if all(t["status"] in ("done", "split") for t in doc["tasks"]) else 1
     elif a.cmd == "plan":
         state = State(cwd); doc, problems = plan(env, state, a.goal, a.yes, critique=not a.no_review)
@@ -1131,7 +1151,7 @@ def main():
         state.save(doc); state.log("approved", task=a.task or "list"); print("approved " + (a.task or "the task list"))
     elif a.cmd == "go":
         state = State(cwd); doc = go(env, state, quiet=a.json)
-        print(json.dumps({"tasks": [{k: t[k] for k in ("id", "status", "profile", "attempts", "verified")} for t in doc["tasks"]]}) if a.json else "\n" + status_text(doc, state))
+        print(json.dumps({"tasks": [task_status(t) for t in doc["tasks"]]}) if a.json else "\n" + status_text(doc, state))
         return 0 if all(t["status"] in ("done", "split") for t in doc["tasks"]) else 1
     elif a.cmd == "status":
         state = State(cwd); text = status_text(state.load(), state); print(text)

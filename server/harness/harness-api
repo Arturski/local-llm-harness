@@ -391,7 +391,9 @@ def run_job(store, job):
         if trip: done["error"] = {"code": "stopped_early", "message": {"timeout": "it ran out of time", "turns": "it used up its steps", "loop": "it repeated itself and was stopped"}.get(trip, trip) + "; the answer is what it had so far"}
     else:
         if err or result.get("stderr"): print("job %s: %s" % (job["id"], (err or result["stderr"])[-600:]), file=sys.stderr, flush=True)
-        done.update(status="failed", error={"code": trip or "no_answer", "message": "the agent ended without an answer" + (" (%s)" % trip if trip else "")})
+        message = ("the prompt exceeds the model context window. Move bulky input into workspace files and send a shorter request"
+                   if trip == "context" else "the agent ended without an answer" + (" (%s)" % trip if trip else ""))
+        done.update(status="failed", error={"code": trip or "no_answer", "message": message})
     chat["turns"].append({"job": job["id"], "at": done["finished"], "message": job["message"], "answer": done["answer"] or done["report"], "status": done["status"]})
     save(os.path.join(chatdir, "chat.json"), chat)
     shutil.rmtree(os.path.join(run, "agent"), ignore_errors=True)

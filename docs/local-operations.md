@@ -16,6 +16,10 @@ API jobs expose the effective model and selection reason. An explicit model wins
 
 Each running API job publishes a durable per-attempt checkpoint with turn counts and stop reason. A restart leaves the workspace intact and marks the interrupted job failed. Send `POST /v1/jobs/ID/resume` to queue a new attempt in that workspace with the original request. The runner asks the model to inspect existing work before changing files. A caller can also send a follow-up to the same chat with new instructions.
 
+If Ollama rejects an oversized prompt, `pi-team` stops after the rejected attempt and explains how to continue. Move bulky input into workspace files and ask Pi to read the relevant sections. This differs from a one-token reply after tool output trimming, which the proxy can sometimes recover automatically.
+
+For a checked task use `pi-team do --profile developer --check 'python3 -m unittest -q' "Fix the pagination behavior"` from the project directory. Put the acceptance command up front. The runner records what ran in `.team/evidence/` and marks it done when the agreed checks pass.
+
 Ordinary Pi exposes `remember` for facts you ask it to save. Entries are scoped to the current project by default and carry their source and date. SQLite builds a full-text index of the visible Markdown entries in memory, so the editable files stay authoritative. Set `PI_MEMORY_EMBEDDINGS=1` when launching `pi` or `pi-host` to also search a bounded set of visible entries with Bob's local embedding model. When local embeddings are unavailable, recall still uses keyword search. The developer profile and the ordinary launchers also have `code_lookup`, a bounded symbol search that returns file and line numbers. It marks likely declarations for inspection.
 
 ## Comparing changes on the laptop

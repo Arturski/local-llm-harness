@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regression checks for promotion and rollback state in harness-update."""
-import importlib.machinery, importlib.util, os, unittest
+import importlib.machinery, importlib.util, json, os, subprocess, sys, tempfile, unittest
+from pathlib import Path
 from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,6 +38,30 @@ class RollbackState(unittest.TestCase):
         self.assertIn("test_harness_api.py", paths)
         self.assertEqual(result["proxy_tests"], "passed")
         self.assertEqual(result["sandbox_smoke"], "sandbox smoke fixture")
+
+    def test_oversize_prompt_stops_without_retrying_or_splitting(self):
+        project = Path(HERE).parents[1]
+        with tempfile.TemporaryDirectory() as work:
+            fixture = Path(work) / "fake-pi"
+            message = {"role": "assistant", "content": [], "stopReason": "error",
+                       "errorMessage": "400: the prompt is longer than the context length currently available"}
+            event = json.dumps({"type": "turn_end", "message": message})
+            fixture.write_text("#!/usr/bin/env python3\nimport sys\nsys.stdin.read()\nprint(" + repr(event) + ", flush=True)\n")
+            fixture.chmod(0o700)
+            env = {**os.environ, "PI_TEAM_PI": str(fixture), "PI_TEAM_HOME": str(project / "client/agent/team")}
+            result = subprocess.run([sys.executable, str(project / "client/team"), "--host", "do", "--json",
+                                     "-p", "developer", "--check", "test -f expected.txt", "Synthetic long task"],
+                                    cwd=work, env=env, capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            response = json.loads(result.stdout)["tasks"][0]
+            self.assertEqual(response["error"]["code"], "context")
+            self.assertIn("Move bulky input", response["error"]["message"])
+            task = json.loads((Path(work) / ".team/tasks.json").read_text())["tasks"][0]
+            self.assertEqual((task["status"], task["attempts"], task["last_stop"]), ("blocked", 1, "context"))
+            self.assertIn("Move bulky input into workspace files", task["summary"])
+            progress = (Path(work) / ".team/progress.jsonl").read_text()
+            self.assertNotIn('"event": "retry"', progress)
+            self.assertNotIn('"event": "split_failed"', progress)
 
 
 if __name__ == "__main__": unittest.main()

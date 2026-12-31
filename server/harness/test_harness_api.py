@@ -15,6 +15,9 @@ with open(os.environ["TEAM_CHECKPOINT"], "w") as checkpoint:
 if last.startswith("slow"): time.sleep(60)
 if last.startswith("wait"): time.sleep(2)
 if last.startswith("crash"): sys.exit(3)
+if last.startswith("context-limit"):
+    print(json.dumps({"final": "", "tripped": "context"}))
+    sys.exit(1)
 if last.startswith("link"): os.symlink("/etc/passwd", "REPORT.md"); os.symlink("/etc", "dir"); os.symlink("/etc/passwd", "leak.txt")
 if last.startswith("make"): open("REPORT.md", "w").write("# Report\nall good"); os.makedirs("out", exist_ok=True); open("out/a.txt", "w").write("hello")
 step("echo done")
@@ -103,6 +106,9 @@ class Api(unittest.TestCase):
     def test_failures(self):
         j = self.run_job("crash"); self.assertEqual((j["status"], j["error"]["code"]), ("failed", "no_answer"))
         j = self.run_job("late"); self.assertEqual((j["status"], j["error"]["code"]), ("done", "stopped_early"))
+        j = self.run_job("context-limit fixture")
+        self.assertEqual((j["status"], j["error"]["code"]), ("failed", "context"))
+        self.assertIn("Move bulky input", j["error"]["message"])
 
     def test_resume_reuses_workspace_and_is_idempotent(self):
         j = self.run_job("crash while processing fixture", files=[{"path": "fixture.txt", "text": "preserve"}])
